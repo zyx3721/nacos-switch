@@ -599,6 +599,7 @@ The project has **two independent version lines**: the application (backend + fr
 
 | Version | Date | Notes |
 | --- | --- | --- |
+| [v1.0.0](verchanglog/v1.0.0.md) | 2026-12-04 | First stable release: environment and instance management, batch online/offline, nginx coupling, agent hosting and audit logs |
 
 ### Agent
 
