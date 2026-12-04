@@ -81,7 +81,7 @@
 - **实例管理**：环境切换、实例表格、批量上下线与实时进度。
 - **环境配置**：多套 Nacos 环境维护与测试。
 - **Nginx 配置**：目标维护、探测、解析、变更查看、按地址/备份恢复、test/reload。
-- **Agent 管理**：Agent 列表、注册令牌管理、Linux amd64/arm64 二进制托管与批量推送更新。
+- **Agent 管理**：Agent 列表、注册令牌管理、Linux amd64/arm64 二进制托管与批量推送更新；同一架构重复上传直接覆盖槽位。
 - **审计日志**：实例、环境、nginx 与 Agent 管理操作留痕，支持筛选、详情、导出与清空。
 
 ## 怎么工作
@@ -497,7 +497,7 @@ server {
 | `nginx_target` | nginx 目标与 Agent 绑定 |
 | `agent` | Agent 注册、心跳与版本 |
 | `agent_token` | Agent 首次注册令牌、绑定主机、启用状态与最后使用时间 |
-| `agent_binary` | 托管的 Agent 二进制与 Go 版本 |
+| `agent_binary` | 托管的 Agent 二进制与 Go 版本，按平台与架构唯一 |
 | `agent_task` | Agent 任务与回执 |
 | `operation` / `operation_item` | 批次与实例结果 |
 | `nginx_change` | nginx 注释/恢复记录 |

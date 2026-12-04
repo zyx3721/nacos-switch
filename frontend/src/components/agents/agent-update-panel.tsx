@@ -435,7 +435,7 @@ export function AgentUpdatePanel() {
           <SectionHeading
             step="01"
             title="上传托管"
-            description="服务端按平台校验 ELF 文件类型与架构，并按版本归档到 amd64 / arm64 槽位"
+            description="服务端按平台校验 ELF 文件类型与架构，同架构重复上传直接覆盖 amd64 / arm64 槽位"
           />
           <span
             className={cn(

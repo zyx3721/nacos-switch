@@ -81,7 +81,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 - **Instances**: environment switch, instance table, batch actions and live progress.
 - **Environments**: multiple Nacos environments and connectivity tests.
 - **nginx**: target maintenance, probe, scan, change history, restore by address/backup, test/reload.
-- **Agents**: agent list, registration token management, Linux amd64/arm64 binary hosting and batch update push.
+- **Agents**: agent list, registration token management, Linux amd64/arm64 binary hosting and batch update push; re-uploading the same architecture replaces its slot.
 - **Audit trail**: instance, environment, nginx and agent management activity with filters, details, export and clear.
 
 ## How it works
@@ -497,7 +497,7 @@ Swagger UI: `/swagger/index.html` (OpenAPI JSON: `/swagger/doc.json`). The full 
 | `nginx_target` | nginx targets bound to agents |
 | `agent` | Agent registration, heartbeat and version |
 | `agent_token` | Registration tokens, bound hostname, enabled state and last use |
-| `agent_binary` | Hosted agent binaries with Go version |
+| `agent_binary` | Hosted agent binaries with Go version, one per platform and architecture |
 | `agent_task` | Agent tasks and results |
 | `operation` / `operation_item` | Batches and instance results |
 | `nginx_change` | nginx comment/restore records |

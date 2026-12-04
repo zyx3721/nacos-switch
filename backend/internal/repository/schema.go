@@ -1,5 +1,12 @@
 package repository
 
+import (
+	"errors"
+	"fmt"
+	"log"
+	"os"
+)
+
 // schemaStatements 是启动时幂等执行的建表语句。
 var schemaStatements = []string{
 	`CREATE TABLE IF NOT EXISTS nacos_env (
@@ -147,4 +154,60 @@ var schemaStatements = []string{
 	`CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_audit_module ON audit_log(module)`,
 	`CREATE INDEX IF NOT EXISTS idx_audit_result ON audit_log(result)`,
+}
+
+// ensureAgentBinarySlots 将历史重复的托管二进制收敛为每个平台与架构仅保留最新一份。
+func (s *Store) ensureAgentBinarySlots() error {
+	rows, err := s.db.Query(`SELECT id,platform,arch,file_path FROM agent_binary ORDER BY id DESC`)
+	if err != nil {
+		return fmt.Errorf("query agent binaries for slot migration: %w", err)
+	}
+	seen := make(map[string]bool)
+	staleIDs := make([]int64, 0)
+	stalePaths := make([]string, 0)
+	for rows.Next() {
+		var id int64
+		var platform, arch, path string
+		if err := rows.Scan(&id, &platform, &arch, &path); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan agent binary for slot migration: %w", err)
+		}
+		key := platform + "\x00" + arch
+		if seen[key] {
+			staleIDs = append(staleIDs, id)
+			if path != "" {
+				stalePaths = append(stalePaths, path)
+			}
+			continue
+		}
+		seen[key] = true
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("iterate agent binaries for slot migration: %w", err)
+	}
+	_ = rows.Close()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin agent binary slot migration: %w", err)
+	}
+	for _, id := range staleIDs {
+		if _, err := tx.Exec(`DELETE FROM agent_binary WHERE id=?`, id); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("delete duplicate agent binary %d: %w", id, err)
+		}
+	}
+	if _, err := tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_binary_slot ON agent_binary(platform, arch)`); err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("create agent binary slot index: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit agent binary slot migration: %w", err)
+	}
+	for _, path := range stalePaths {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("remove duplicate agent binary file %s: %v", path, err)
+		}
+	}
+	return nil
 }

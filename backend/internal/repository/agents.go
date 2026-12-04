@@ -123,16 +123,26 @@ func (s *Store) DeleteAgent(id int64) error {
 	return err
 }
 
-// CreateAgentBinary 保存托管的 Agent 二进制记录。
-func (s *Store) CreateAgentBinary(binary domain.AgentBinary) (int64, error) {
-	result, err := s.db.Exec(`INSERT INTO agent_binary(platform,arch,version,go_version,file_name,file_path,sha256,size,created_at)
-		VALUES(?,?,?,?,?,?,?,?,?)`,
+// SaveAgentBinary 按平台与架构槽位保存托管的 Agent 二进制记录，已存在时覆盖。
+func (s *Store) SaveAgentBinary(binary domain.AgentBinary) (int64, error) {
+	createdAt := binary.CreatedAt
+	if createdAt == "" {
+		createdAt = Now()
+	}
+	_, err := s.db.Exec(`INSERT INTO agent_binary(platform,arch,version,go_version,file_name,file_path,sha256,size,created_at)
+		VALUES(?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(platform,arch) DO UPDATE SET
+			version=excluded.version,go_version=excluded.go_version,file_name=excluded.file_name,
+			file_path=excluded.file_path,sha256=excluded.sha256,size=excluded.size,created_at=excluded.created_at`,
 		binary.Platform, binary.Arch, binary.Version, binary.GoVersion, binary.FileName, binary.FilePath,
-		binary.SHA256, binary.Size, Now())
+		binary.SHA256, binary.Size, createdAt)
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	var id int64
+	err = s.db.QueryRow(`SELECT id FROM agent_binary WHERE platform=? AND arch=?`,
+		binary.Platform, binary.Arch).Scan(&id)
+	return id, err
 }
 
 // ListAgentBinaries 返回全部托管的二进制。

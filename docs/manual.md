@@ -1070,7 +1070,7 @@ server {
 
 - **Agent 列表**：展示主机、平台/架构、版本、在线状态、最近心跳；可单独启用自动更新、推送单机更新与查看最近任务。
 - **Agent 令牌**：维护多个注册令牌，支持名称、绑定主机、启用/停用、删除与复制；令牌表记录最后使用时间。Agent 全程使用该令牌直连，停用或删除后下一次心跳即失效。
-- **Agent 更新**：仅托管 Linux amd64/arm64 二进制，记录 SHA-256；上传后按文件架构自动归档槽位，支持向全部主机或指定 IP/CIDR/IP 范围批量推送更新。
+- **Agent 更新**：仅托管 Linux amd64/arm64 二进制，记录 SHA-256；上传后按文件架构自动归档槽位，同一架构重复上传会直接覆盖旧包，并支持向全部主机或指定 IP/CIDR/IP 范围批量推送更新。
 
 ## 5.5 审计日志
 
@@ -1168,7 +1168,7 @@ server {
 | --- | --- | --- |
 | GET | `/api/agents` | 获取 Agent 列表（含 `online` 实时连接状态） |
 | GET | `/api/agents/binaries` | 获取 Agent 二进制列表 |
-| POST | `/api/agents/binaries` | 上传 Agent 二进制（Linux 按文件架构自动归档） |
+| POST | `/api/agents/binaries` | 上传 Agent 二进制（Linux 按文件架构自动归档，同架构覆盖） |
 | DELETE | `/api/agents/binaries/{id}` | 删除 Agent 二进制 |
 | POST | `/api/agents/push` | 按架构批量推送更新（`arch=amd64/arm64`） |
 | GET | `/api/agents/{id}` | 获取 Agent 详情与任务 |
@@ -1210,7 +1210,7 @@ server {
 | `nginx_target` | 名称、Agent、配置文件、启用、备注 |
 | `agent` | UUID、主机、平台/架构、版本、IP、状态、自动更新、心跳 |
 | `agent_token` | 注册令牌、名称、绑定主机、启用状态、最后使用时间 |
-| `agent_binary` | 平台、架构、版本、Go 版本、文件名、路径、SHA-256、大小 |
+| `agent_binary` | 平台、架构、版本、Go 版本、文件名、路径、SHA-256、大小；平台与架构唯一 |
 | `agent_task` | 任务键、Agent、类型、参数、状态、结果、错误、来源 IP |
 | `operation` | 环境、动作、nginx 目标、来源 IP、计数、状态、时间 |
 | `operation_item` | 批次、服务、IP、端口、集群、原状态、结果、nginx 结果、耗时 |

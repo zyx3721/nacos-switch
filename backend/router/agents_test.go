@@ -1,12 +1,19 @@
 package router
 
 import (
+	"bytes"
 	"encoding/binary"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"nacos-switch-backend/config"
 	"nacos-switch-backend/internal/domain"
+	"nacos-switch-backend/internal/repository"
 )
 
 func TestReadGoVersionFromCurrentExecutable(t *testing.T) {
@@ -21,6 +28,64 @@ func TestReadGoVersionFromCurrentExecutable(t *testing.T) {
 	version := readGoVersion(data)
 	if !strings.HasPrefix(version, "go") {
 		t.Fatalf("readGoVersion(%q) = %q, want go-prefixed version", executable, version)
+	}
+}
+
+func fakeAgentBinary(version string) []byte {
+	header := make([]byte, 64)
+	copy(header, []byte{0x7f, 'E', 'L', 'F'})
+	binary.LittleEndian.PutUint16(header[18:20], 0x3e)
+	return append(header, []byte(" nacos-nginx-agent-version:"+version)...)
+}
+
+func TestUploadAgentBinaryReplacesSlot(t *testing.T) {
+	dataDir := t.TempDir()
+	store, err := repository.Open(filepath.Join(dataDir, "agents.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	app, err := New(config.Config{DataDir: dataDir}, store, nil)
+	if err != nil {
+		t.Fatalf("new app: %v", err)
+	}
+	upload := func(version string) {
+		body := &bytes.Buffer{}
+		writer := multipart.NewWriter(body)
+		part, err := writer.CreateFormFile("file", "nacos-nginx-agent")
+		if err != nil {
+			t.Fatalf("create form file: %v", err)
+		}
+		if _, err := part.Write(fakeAgentBinary(version)); err != nil {
+			t.Fatalf("write form file: %v", err)
+		}
+		if err := writer.WriteField("platform", "linux"); err != nil {
+			t.Fatalf("write platform: %v", err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatalf("close multipart writer: %v", err)
+		}
+		request := httptest.NewRequest(http.MethodPost, "/api/agents/binaries", body)
+		request.Header.Set("Content-Type", writer.FormDataContentType())
+		recorder := httptest.NewRecorder()
+		app.uploadAgentBinary(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("upload %s status = %d, body = %s", version, recorder.Code, recorder.Body.String())
+		}
+	}
+	upload("1.0.2")
+	upload("1.0.3")
+
+	list, err := store.ListAgentBinaries()
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %#v, err = %v, want one slot", list, err)
+	}
+	if list[0].Version != "1.0.3" || list[0].FilePath != filepath.Join(dataDir, "agents", "linux-amd64", "nacos-nginx-agent") {
+		t.Fatalf("slot = %#v, want replaced binary", list[0])
+	}
+	entries, err := os.ReadDir(filepath.Join(dataDir, "agents", "linux-amd64"))
+	if err != nil || len(entries) != 1 || entries[0].Name() != "nacos-nginx-agent" {
+		t.Fatalf("directory entries = %#v, err = %v, want only slot file", entries, err)
 	}
 }
 

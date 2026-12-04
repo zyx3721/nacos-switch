@@ -63,7 +63,7 @@ func (s *Store) ensureSchema() error {
 			return fmt.Errorf("execute schema statement: %w", err)
 		}
 	}
-	return nil
+	return s.ensureAgentBinarySlots()
 }
 
 // Now 返回 UTC RFC3339 时间字符串。

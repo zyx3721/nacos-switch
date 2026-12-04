@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/netip"
 	"os"
@@ -25,6 +26,12 @@ import (
 	"nacos-switch-backend/internal/repository"
 	"nacos-switch-backend/internal/service"
 )
+
+// agentBinaryFileName 是托管槽位内固定的二进制文件名。
+const agentBinaryFileName = "nacos-nginx-agent"
+
+// agentBinaryUploadMu 串行化二进制上传，避免同一槽位的文件与记录竞争。
+var agentBinaryUploadMu sync.Mutex
 
 var (
 	agentVersionPattern      = regexp.MustCompile(`(?i)v?(\d+\.\d+\.\d+)`)
@@ -374,19 +381,17 @@ func (a *App) uploadAgentBinary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	storedName := version + "-" + fileName
-	destination := filepath.Join(directory, storedName)
-	if _, err := os.Stat(destination); err == nil {
-		storedName = fmt.Sprintf("%s-%d-%s", version, time.Now().Unix(), strings.TrimPrefix(fileName, version+"-"))
-		destination = filepath.Join(directory, storedName)
-	}
-	temp := destination + ".tmp"
-	if err := os.WriteFile(temp, data, 0o755); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+	agentBinaryUploadMu.Lock()
+	defer agentBinaryUploadMu.Unlock()
+	previous, previousErr := a.store.LatestAgentBinary(platform, arch)
+	if previousErr != nil && !errors.Is(previousErr, repository.ErrNotFound) {
+		writeError(w, http.StatusInternalServerError, previousErr.Error())
 		return
 	}
-	if err := os.Rename(temp, destination); err != nil {
-		_ = os.Remove(temp)
+	storedName := agentBinaryFileName
+	destination := filepath.Join(directory, storedName)
+	temp := destination + ".tmp"
+	if err := os.WriteFile(temp, data, 0o755); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -402,11 +407,26 @@ func (a *App) uploadAgentBinary(w http.ResponseWriter, r *http.Request) {
 		SHA256:    hex.EncodeToString(digest[:]),
 		Size:      int64(len(data)),
 	}
-	id, err := a.store.CreateAgentBinary(binary)
+	id, err := a.store.SaveAgentBinary(binary)
 	if err != nil {
-		_ = os.Remove(destination)
+		_ = os.Remove(temp)
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if err := os.Rename(temp, destination); err != nil {
+		if previousErr == nil {
+			_, _ = a.store.SaveAgentBinary(previous)
+		} else {
+			_ = a.store.DeleteAgentBinary(id)
+		}
+		_ = os.Remove(temp)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if previousErr == nil && previous.FilePath != "" && previous.FilePath != destination {
+		if err := os.Remove(previous.FilePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("remove replaced agent binary file %s: %v", previous.FilePath, err)
+		}
 	}
 	detail := service.AgentBinaryUploadDetail(fileName, binary.Platform, binary.Arch,
 		binary.GoVersion, binary.Size, binary.SHA256)
