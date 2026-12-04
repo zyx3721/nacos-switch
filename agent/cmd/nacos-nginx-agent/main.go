@@ -120,7 +120,7 @@ func run() int {
 		logger.Printf("未配置 Agent 注册令牌，请设置 token 或使用 -token")
 		return 1
 	}
-	uuid, idErr := identity.Get()
+	uuid, idErr := identity.Get(cfg.Hostname)
 	if idErr != nil {
 		logger.Printf("读取机器标识失败，使用备用标识: %v", idErr)
 	}

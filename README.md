@@ -202,7 +202,7 @@ sudo ./nacos-nginx-agent -install
 sudo systemctl status nacos-nginx-agent
 ```
 
-必须填写 `serverUrl` 与 `token`（「Agent 管理 → Agent 令牌」中创建）。nginx 可执行文件由 Agent 自动从 PATH 与常见路径探测，配置文件在控制台「Nginx 配置」目标中按行填写；机器标识自动读取，无需在 JSON 中配置。
+必须填写 `serverUrl` 与 `token`（「Agent 管理 → Agent 令牌」中创建）。nginx 可执行文件由 Agent 自动从 PATH 与常见路径探测，配置文件在控制台「Nginx 配置」目标中按行填写；Agent 以 `hostname` 作为机器标识（留空使用系统主机名），同一台主机部署多个 Agent 时需为每个实例配置不同 `hostname`。
 
 ### 4. 接入与验证
 

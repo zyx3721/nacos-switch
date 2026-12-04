@@ -5,9 +5,9 @@
 | 请求 | 凭据 | 位置 |
 | --- | --- | --- |
 | 心跳 / WebSocket / 下载 | Agent 注册令牌（Agent 管理 → Agent 令牌） | `X-Agent-Token` 请求头（也支持 `?token=`） |
-| Agent 标识 | 机器标识 | 心跳请求体 `uuid`；WebSocket 查询参数 `uuid` |
+| Agent 标识 | 主机名（hostname，作为 Agent 唯一标识） | 心跳请求体 `uuid`；WebSocket 查询参数 `uuid` |
 
-Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid` 新增 Agent，后续全部请求使用同一个注册令牌直连。令牌可在「Agent 管理 → Agent 令牌」创建、停用或删除；绑定主机名时，心跳/WS 的 `hostname` 必须一致。
+Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（主机名）新增 Agent，后续全部请求使用同一个注册令牌直连。令牌可在「Agent 管理 → Agent 令牌」创建、停用或删除；绑定主机名时，心跳/WS 的 `hostname` 必须一致。同一台主机部署多个 Agent 实例时必须配置不同的 `hostname`，否则会被服务端识别为同一 Agent 并互相踢掉长连接。
 
 ## 2. HTTP 接口
 
@@ -23,7 +23,7 @@ Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid` 新
 
 ```json
 {
-  "uuid": "机器标识（Linux machine-id 或本地回退 UUID）",
+  "uuid": "机器标识（Agent 上报的 hostname）",
   "hostname": "nginx-01",
   "platform": "linux",
   "arch": "amd64",

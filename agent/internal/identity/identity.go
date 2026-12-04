@@ -12,8 +12,12 @@ import (
 
 const fallbackFileName = ".agent-id"
 
-// Get 返回稳定的节点标识，优先使用系统机器标识，其次使用同目录持久化文件。
-func Get() (string, error) {
+// Get 返回稳定的节点标识：优先使用主机名，其次系统机器标识，最后使用同目录持久化文件。
+func Get(hostname string) (string, error) {
+	if value := normalize(hostname); value != "" {
+		return value, nil
+	}
+
 	if value := normalize(systemID()); value != "" {
 		return value, nil
 	}

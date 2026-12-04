@@ -202,7 +202,7 @@ sudo ./nacos-nginx-agent -install
 sudo systemctl status nacos-nginx-agent
 ```
 
-`serverUrl` and `token` are required (`token` is created under **Agents → Agent tokens**). The agent auto-detects nginx from PATH and common paths; config file paths are managed per nginx target in the console, and the machine identity is read automatically.
+`serverUrl` and `token` are required (`token` is created under **Agents → Agent tokens**). The agent auto-detects nginx from PATH and common paths; config file paths are managed per nginx target in the console. The agent uses `hostname` as its machine identity (falls back to the system hostname); when running multiple agents on one host, give each instance a distinct `hostname`.
 
 ### 4. Onboard and verify
 

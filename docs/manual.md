@@ -257,13 +257,15 @@ vim config.json
 |:--|:--|:--|:--|
 | `serverUrl` | 服务端地址，必须是 http/https 绝对地址 | 空 | `NS_SERVER_URL` |
 | `token` | Agent 注册令牌，对应请求头 `X-Agent-Token` | 空 | `NS_AGENT_TOKEN` |
-| `hostname` | 上报主机名，留空使用系统主机名 | 空 | `NS_HOSTNAME` |
+| `hostname` | 上报主机名，同时作为 Agent 机器标识；留空使用系统主机名。同一台主机部署多个 Agent 时必须为每个实例配置不同值 | 系统主机名 | `NS_HOSTNAME` |
 | `heartbeatSec` | 心跳间隔（秒）；0 使用默认值 30，负数启动失败 | `30` | 无 |
 | `logFile` | 日志文件路径，留空写入二进制同目录 `agent.log` | 同目录 `agent.log` | `NS_LOG_FILE` |
 | `logMaxMb` | 单个日志文件上限（MB）；0 使用默认值 10，负数启动失败 | `10` | `NS_LOG_MAX_MB` |
 | `logBackups` | 保留的历史日志文件个数；0 表示不保留历史，负数启动失败 | `2`（共 3 个文件） | `NS_LOG_BACKUPS` |
 
 配置加载优先级为**命令行参数 > 环境变量 > JSON 配置文件 > 默认值**。配置文件查找顺序：`-config` 指定路径 → 环境变量 `NS_CONFIG_FILE` → 可执行文件同目录 `config.json` → `/etc/nacos-nginx-agent/config.json`。
+
+Agent 以 `hostname` 作为服务端识别的主机标识。同一台主机部署多个 Agent 实例时，必须为每个实例配置不同的 `hostname`，否则服务端会视为同一 Agent 并互相踢掉长连接。
 
 3. 运行 Agent 服务：
 

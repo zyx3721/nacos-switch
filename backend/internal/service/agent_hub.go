@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -52,6 +53,7 @@ func (h *AgentHub) ServeWS(agentID int64, conn *websocket.Conn) {
 	client := &agentConn{conn: conn, send: make(chan []byte, 32), done: make(chan struct{})}
 	h.mu.Lock()
 	if existing := h.conns[agentID]; existing != nil {
+		log.Printf("agent %d reconnected, closing previous websocket connection", agentID)
 		existing.close()
 		_ = existing.conn.Close()
 	}
