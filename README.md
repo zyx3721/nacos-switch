@@ -605,6 +605,7 @@ cd agent && go build ./... && go vet ./... && go test ./...
 
 | 版本 | 发布日期 | 更新日志 |
 | --- | --- | --- |
+| [agent-v1.0.0](verchanglog/agent-v1.0.0.md) | 2026-12-04 | 首个正式版本：注册心跳、WebSocket 任务、nginx 解析与注释恢复、自更新与服务安装 |
 
 两类产物与发布说明都在 [GitHub Releases](https://github.com/zyx3721/nacos-switch/releases)，通过标签前缀区分。
 

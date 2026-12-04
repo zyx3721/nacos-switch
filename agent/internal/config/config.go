@@ -13,7 +13,7 @@ import (
 )
 
 // Version 是 Agent 版本号，可通过 -ldflags -X 注入，上传二进制时与服务端版本比较。
-var Version = "1.0.1"
+var Version = "1.0.0"
 
 // Config 是 Agent 本地配置。
 type Config struct {

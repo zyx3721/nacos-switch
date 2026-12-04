@@ -99,7 +99,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dis
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
-  -ldflags "-s -w -X nacos-switch-agent/internal/config.Version=1.0.1" \
+  -ldflags "-s -w -X nacos-switch-agent/internal/config.Version=1.0.0" \
   -o dist/nacos-nginx-agent-linux-amd64 ./cmd/nacos-nginx-agent
 ```
 
