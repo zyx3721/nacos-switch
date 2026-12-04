@@ -1,0 +1,301 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"nacos-switch-backend/internal/domain"
+	"nacos-switch-backend/internal/repository"
+)
+
+// AgentService 负责 Agent 注册、认证、任务下发与自动更新。
+type AgentService struct {
+	store       *repository.Store
+	hub         *AgentHub
+	autoUpdate  bool
+	taskTimeout time.Duration
+	mu          sync.Mutex
+	updating    map[int64]string
+}
+
+// NewAgentService 创建 Agent 服务。
+func NewAgentService(store *repository.Store, hub *AgentHub, autoUpdate bool, taskTimeout time.Duration) *AgentService {
+	return &AgentService{
+		store:       store,
+		hub:         hub,
+		autoUpdate:  autoUpdate,
+		taskTimeout: taskTimeout,
+		updating:    make(map[int64]string),
+	}
+}
+
+// HeartbeatRequest 是 Agent 心跳上报。
+type HeartbeatRequest struct {
+	UUID     string `json:"uuid"`
+	Hostname string `json:"hostname"`
+	Platform string `json:"platform"`
+	Arch     string `json:"arch"`
+	Version  string `json:"version"`
+	IP       string `json:"ip"`
+}
+
+// EnsureAgentTokens 初始化注册令牌，环境变量令牌优先。
+func EnsureAgentTokens(store *repository.Store, configured string) error {
+	configured = strings.TrimSpace(configured)
+	if configured != "" {
+		exists, err := store.AgentTokenExists(configured)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := store.CreateAgentToken(domain.AgentToken{
+				Name:     "环境变量令牌",
+				Token:    configured,
+				Hostname: "",
+				Enabled:  true,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	count, err := store.CountAgentTokens()
+	if err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	_, err = store.CreateAgentToken(domain.AgentToken{
+		Name:     "默认令牌",
+		Token:    randomToken(),
+		Hostname: "",
+		Enabled:  true,
+	})
+	return err
+}
+
+// AuthenticateToken 校验服务端注册令牌并刷新最后使用时间。
+func (s *AgentService) AuthenticateToken(token, hostname string) error {
+	record, err := s.store.FindEnabledAgentToken(strings.TrimSpace(token))
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return errors.New("Agent 注册令牌无效")
+		}
+		return err
+	}
+	boundHostname := strings.TrimSpace(record.Hostname)
+	if boundHostname != "" && strings.TrimSpace(hostname) != "" && !strings.EqualFold(boundHostname, strings.TrimSpace(hostname)) {
+		return errors.New("注册令牌与当前主机名不匹配")
+	}
+	_ = s.store.TouchAgentToken(record.ID, repository.Now())
+	return nil
+}
+
+// Heartbeat 按机器标识刷新 Agent 并触发自动更新检查。
+func (s *AgentService) Heartbeat(request HeartbeatRequest) (int64, error) {
+	if strings.TrimSpace(request.UUID) == "" {
+		return 0, errors.New("缺少 Agent 机器标识")
+	}
+	agentID, err := s.store.UpsertAgentHeartbeat(domain.Agent{
+		UUID:       strings.TrimSpace(request.UUID),
+		Hostname:   strings.TrimSpace(request.Hostname),
+		Platform:   strings.ToLower(strings.TrimSpace(request.Platform)),
+		Arch:       strings.ToLower(strings.TrimSpace(request.Arch)),
+		Version:    strings.TrimSpace(request.Version),
+		IP:         strings.TrimSpace(request.IP),
+		AutoUpdate: true,
+	})
+	if err != nil {
+		return 0, err
+	}
+	agent, err := s.store.GetAgent(agentID)
+	if err != nil {
+		return agentID, nil
+	}
+	if s.shouldAutoUpdate(agent) {
+		go func(target domain.Agent) {
+			updateCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			if err := s.PushUpdate(updateCtx, target.ID, target.IP, false); err != nil {
+				return
+			}
+			binary, err := s.store.LatestAgentBinary(target.Platform, target.Arch)
+			if err != nil {
+				return
+			}
+			name := strings.TrimSpace(target.Hostname)
+			if name == "" {
+				name = fmt.Sprintf("#%d", target.ID)
+			}
+			detail := AgentPushAuditDetail(target.Platform, []string{binary.Version},
+				[]string{firstNonEmptyValue(target.IP, name)}, nil, nil)
+			if err := s.store.AddAudit(domain.AuditLog{
+				Module: AuditModuleAgents, IP: target.IP, Action: "推送 Agent 二进制",
+				Target: "Agent " + binary.Version, Detail: detail, Result: AuditResultSuccess,
+			}); err != nil {
+				log.Printf("write agent push audit failed: %v", err)
+			}
+		}(agent)
+	}
+	return agentID, nil
+}
+
+// CallTask 记录任务并通过 WebSocket 下发，等待回执。
+func (s *AgentService) CallTask(ctx context.Context, agentID int64, taskType string, payload any, operatorIP string) (json.RawMessage, error) {
+	payloadRaw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	task := domain.AgentTask{
+		TaskKey:    randomToken(),
+		AgentID:    agentID,
+		Type:       taskType,
+		Payload:    string(payloadRaw),
+		OperatorIP: operatorIP,
+	}
+	if err := s.store.CreateAgentTask(task); err != nil {
+		return nil, err
+	}
+	_ = s.store.MarkAgentTaskRunning(task.TaskKey)
+	result, err := s.hub.Call(ctx, agentID, task.TaskKey, taskType, payload, s.taskTimeoutValue())
+	if err != nil {
+		_ = s.store.FinishAgentTask(task.TaskKey, "failed", "", err.Error())
+		return nil, err
+	}
+	_ = s.store.FinishAgentTask(task.TaskKey, "success", string(result), "")
+	return result, nil
+}
+
+// PushUpdate 向指定 Agent 推送最新二进制。
+func (s *AgentService) PushUpdate(ctx context.Context, agentID int64, operatorIP string, force bool) error {
+	agent, err := s.store.GetAgent(agentID)
+	if err != nil {
+		return err
+	}
+	binary, err := s.store.LatestAgentBinary(agent.Platform, agent.Arch)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return errors.New("尚未上传该平台与架构的 Agent 二进制")
+		}
+		return err
+	}
+	if !force && compareVersions(binary.Version, agent.Version) <= 0 {
+		return fmt.Errorf("Agent 已是较新版本（当前 %s，最新 %s）", agent.Version, binary.Version)
+	}
+	if !s.hub.Online(agentID) {
+		return ErrAgentOffline
+	}
+
+	s.mu.Lock()
+	if s.updating[agentID] == binary.Version {
+		s.mu.Unlock()
+		return nil
+	}
+	s.updating[agentID] = binary.Version
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.updating, agentID)
+		s.mu.Unlock()
+	}()
+
+	payload := map[string]any{
+		"version":     binary.Version,
+		"sha256":      binary.SHA256,
+		"size":        binary.Size,
+		"downloadUrl": fmt.Sprintf("/api/agent/download?platform=%s&arch=%s&version=%s", agent.Platform, agent.Arch, binary.Version),
+	}
+	_, err = s.CallTask(ctx, agentID, "update", payload, operatorIP)
+	return err
+}
+
+// Online 返回 Agent 是否存在活动 WebSocket 连接。
+func (s *AgentService) Online(agentID int64) bool {
+	return s.hub.Online(agentID)
+}
+
+// LatestForAgent 返回 Agent 平台架构下最新二进制与是否有更新。
+func (s *AgentService) LatestForAgent(agent domain.Agent) (*domain.AgentBinary, bool, error) {
+	binary, err := s.store.LatestAgentBinary(agent.Platform, agent.Arch)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return &binary, compareVersions(binary.Version, agent.Version) > 0, nil
+}
+
+func (s *AgentService) shouldAutoUpdate(agent domain.Agent) bool {
+	if !s.hub.Online(agent.ID) {
+		return false
+	}
+	if !agent.AutoUpdate && !s.autoUpdate {
+		return false
+	}
+	binary, err := s.store.LatestAgentBinary(agent.Platform, agent.Arch)
+	if err != nil {
+		return false
+	}
+	return compareVersions(binary.Version, agent.Version) > 0
+}
+
+func (s *AgentService) taskTimeoutValue() time.Duration {
+	if s.taskTimeout > 0 {
+		return s.taskTimeout
+	}
+	return 30 * time.Second
+}
+
+func randomToken() string {
+	buffer := make([]byte, 24)
+	if _, err := rand.Read(buffer); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
+	}
+	return hex.EncodeToString(buffer)
+}
+
+// compareVersions 比较形如 1.2.3 的版本号。
+func compareVersions(left, right string) int {
+	parse := func(value string) []int {
+		value = strings.TrimPrefix(strings.TrimSpace(value), "v")
+		parts := strings.FieldsFunc(value, func(r rune) bool { return r == '.' || r == '-' || r == '+' })
+		result := make([]int, 0, len(parts))
+		for _, part := range parts {
+			number, _ := strconv.Atoi(part)
+			result = append(result, number)
+		}
+		return result
+	}
+	a, b := parse(left), parse(right)
+	length := len(a)
+	if len(b) > length {
+		length = len(b)
+	}
+	for index := 0; index < length; index++ {
+		var x, y int
+		if index < len(a) {
+			x = a[index]
+		}
+		if index < len(b) {
+			y = b[index]
+		}
+		if x > y {
+			return 1
+		}
+		if x < y {
+			return -1
+		}
+	}
+	return 0
+}

@@ -1,0 +1,446 @@
+package router
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"nacos-switch-backend/internal/domain"
+	"nacos-switch-backend/internal/nacos"
+	"nacos-switch-backend/internal/repository"
+	"nacos-switch-backend/internal/service"
+)
+
+type environmentRequest struct {
+	Name          string `json:"name"`
+	Version       string `json:"version"`
+	ServerURL     string `json:"serverUrl"`
+	Namespace     string `json:"namespace"`
+	Group         string `json:"group"`
+	Cluster       string `json:"cluster"`
+	Username      string `json:"username"`
+	Password      string `json:"password"`
+	AccessToken   string `json:"accessToken"`
+	Parallel      int    `json:"parallel"`
+	NginxTargetID *int64 `json:"nginxTargetId"`
+	Enabled       *bool  `json:"enabled"`
+	Remark        string `json:"remark"`
+}
+
+func (a *App) listEnvironments(w http.ResponseWriter, _ *http.Request) {
+	items, err := a.store.ListEnvironments()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeOK(w, items)
+}
+
+func (a *App) getEnvironment(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	env, err := a.store.GetEnvironment(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeOK(w, env)
+}
+
+func (a *App) createEnvironment(w http.ResponseWriter, r *http.Request) {
+	var request environmentRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	env, err := a.environmentFromRequest(request, nil)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	id, err := a.store.CreateEnvironment(env)
+	if err != nil {
+		if repository.IsUniqueViolation(err, "nacos_env.name") {
+			writeError(w, http.StatusConflict, fmt.Sprintf("环境名称 %s 已存在", env.Name))
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	a.recordAudit(r, service.AuditModuleEnvironments, "创建环境", env.Name,
+		fmt.Sprintf("环境 %s 已创建（Nacos %s，服务地址 %s）", env.Name, env.Version, env.ServerURL),
+		service.AuditResultSuccess)
+	created, err := a.store.GetEnvironment(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeOK(w, created)
+}
+
+func (a *App) updateEnvironment(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	existing, err := a.store.GetEnvironment(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	var request environmentRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	env, err := a.environmentFromRequest(request, &existing)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	env.ID = id
+	if err := a.store.UpdateEnvironment(env); err != nil {
+		if repository.IsUniqueViolation(err, "nacos_env.name") {
+			writeError(w, http.StatusConflict, fmt.Sprintf("环境名称 %s 已存在", env.Name))
+			return
+		}
+		writeStoreError(w, err)
+		return
+	}
+	if changes := environmentChangeItems(existing, env); len(changes) > 0 {
+		a.recordAudit(r, service.AuditModuleEnvironments, "更新环境", existing.Name,
+			"环境 "+existing.Name+" 已更新"+service.AuditChangeSuffix(changes),
+			service.AuditResultSuccess)
+	}
+	updated, _ := a.store.GetEnvironment(id)
+	writeOK(w, updated)
+}
+
+func (a *App) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	running, err := a.store.HasRunningOperation(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if running {
+		writeError(w, http.StatusConflict, "该环境存在运行中的批次，暂不能删除")
+		return
+	}
+	env, _ := a.store.GetEnvironment(id)
+	if err := a.store.DeleteEnvironment(id); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	a.recordAudit(r, service.AuditModuleEnvironments, "删除环境", env.Name,
+		"环境 "+env.Name+" 已删除", service.AuditResultSuccess)
+	writeOK(w, map[string]bool{"deleted": true})
+}
+
+func (a *App) copyEnvironment(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	source, err := a.store.GetEnvironment(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	items, err := a.store.ListEnvironments()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	names := make(map[string]bool, len(items))
+	for _, item := range items {
+		names[item.Name] = true
+	}
+	base := source.Name + " 副本"
+	name := base
+	for index := 2; names[name]; index++ {
+		name = fmt.Sprintf("%s %d", base, index)
+	}
+	copied := source
+	copied.ID = 0
+	copied.Name = name
+	copied.Enabled = false
+	newID, err := a.store.CreateEnvironment(copied)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	a.recordAudit(r, service.AuditModuleEnvironments, "复制环境", source.Name,
+		"环境 "+source.Name+" 已复制为 "+name, service.AuditResultSuccess)
+	created, _ := a.store.GetEnvironment(newID)
+	writeOK(w, created)
+}
+
+func (a *App) testEnvironment(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	env, err := a.store.GetEnvironment(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	env, err = a.decryptEnvironment(env)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "读取环境凭据失败: "+err.Error())
+		return
+	}
+	started := time.Now()
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	message, probeErr := nacos.New(env, 15*time.Second).Probe(ctx)
+	elapsed := time.Since(started).Milliseconds()
+	if probeErr != nil {
+		a.recordAudit(r, service.AuditModuleEnvironments, "测试环境连接", env.Name,
+			probeErr.Error(), service.AuditResultFailure)
+		writeOK(w, map[string]any{"ok": false, "message": probeErr.Error(), "elapsedMs": elapsed})
+		return
+	}
+	a.recordAudit(r, service.AuditModuleEnvironments, "测试环境连接", env.Name,
+		message, service.AuditResultSuccess)
+	writeOK(w, map[string]any{"ok": true, "message": message, "elapsedMs": elapsed})
+}
+
+func (a *App) loadInstances(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	env, err := a.store.GetEnvironment(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	env, err = a.decryptEnvironment(env)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "读取环境凭据失败: "+err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	result, err := a.instances.Load(ctx, env, 30*time.Second)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+
+	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
+	filtered := make([]nacos.Instance, 0, len(result.Instances))
+	for _, instance := range result.Instances {
+		if query != "" {
+			haystack := strings.ToLower(instance.ServiceName + " " + instance.IP + " " + instance.Cluster)
+			if !strings.Contains(haystack, query) {
+				continue
+			}
+		}
+		switch status {
+		case "enabled":
+			if !instance.Enabled {
+				continue
+			}
+		case "disabled":
+			if instance.Enabled {
+				continue
+			}
+		case "unhealthy":
+			if instance.Healthy {
+				continue
+			}
+		}
+		filtered = append(filtered, instance)
+	}
+	result.Instances = filtered
+	writeOK(w, result)
+}
+
+func (a *App) environmentFromRequest(request environmentRequest, existing *domain.Environment) (domain.Environment, error) {
+	name := strings.TrimSpace(request.Name)
+	if name == "" {
+		return domain.Environment{}, errors.New("环境名称不能为空")
+	}
+	serverURL := strings.TrimRight(strings.TrimSpace(request.ServerURL), "/")
+	if serverURL == "" {
+		return domain.Environment{}, errors.New("Nacos 地址不能为空")
+	}
+	if !strings.HasPrefix(serverURL, "http://") && !strings.HasPrefix(serverURL, "https://") {
+		return domain.Environment{}, errors.New("Nacos 地址必须以 http:// 或 https:// 开头")
+	}
+	version, err := normalizeVersion(request.Version)
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	namespace := strings.TrimSpace(request.Namespace)
+	if namespace == "" {
+		namespace = "public"
+	}
+	group := strings.TrimSpace(request.Group)
+	if group == "" {
+		group = "DEFAULT_GROUP"
+	}
+	cluster := strings.TrimSpace(request.Cluster)
+	if cluster == "" {
+		cluster = "DEFAULT"
+	}
+	parallel := request.Parallel
+	if parallel == 0 {
+		parallel = 8
+	}
+	if parallel < 1 || parallel > 64 {
+		return domain.Environment{}, errors.New("并发数必须在 1-64 之间")
+	}
+	enabled := true
+	if request.Enabled != nil {
+		enabled = *request.Enabled
+	} else if existing != nil {
+		enabled = existing.Enabled
+	}
+
+	passwordCipher := ""
+	tokenCipher := ""
+	if existing != nil {
+		passwordCipher = existing.PasswordCipher
+		tokenCipher = existing.AccessTokenCipher
+	}
+	if request.Password != "" && request.Password != "******" {
+		encrypted, err := a.cipher.Encrypt(request.Password)
+		if err != nil {
+			return domain.Environment{}, fmt.Errorf("加密 Nacos 密码失败: %w", err)
+		}
+		passwordCipher = encrypted
+	}
+	if request.AccessToken != "" && request.AccessToken != "******" {
+		encrypted, err := a.cipher.Encrypt(request.AccessToken)
+		if err != nil {
+			return domain.Environment{}, fmt.Errorf("加密 AccessToken 失败: %w", err)
+		}
+		tokenCipher = encrypted
+	}
+
+	return domain.Environment{
+		Name:              name,
+		Version:           version,
+		ServerURL:         serverURL,
+		Namespace:         namespace,
+		Group:             group,
+		Cluster:           cluster,
+		Username:          strings.TrimSpace(request.Username),
+		PasswordCipher:    passwordCipher,
+		AccessTokenCipher: tokenCipher,
+		Parallel:          parallel,
+		NginxTargetID:     request.NginxTargetID,
+		Enabled:           enabled,
+		Remark:            strings.TrimSpace(request.Remark),
+	}, nil
+}
+
+func (a *App) decryptEnvironment(env domain.Environment) (domain.Environment, error) {
+	password, err := a.cipher.Decrypt(env.PasswordCipher)
+	if err != nil {
+		return env, err
+	}
+	token, err := a.cipher.Decrypt(env.AccessTokenCipher)
+	if err != nil {
+		return env, err
+	}
+	env.Password = password
+	env.AccessToken = token
+	return env, nil
+}
+
+func normalizeVersion(raw string) (string, error) {
+	value := strings.ToLower(strings.TrimSpace(raw))
+	switch {
+	case value == "" || value == "2" || value == "2.x":
+		return "2.x", nil
+	case value == "1" || value == "1.x":
+		return "1.x", nil
+	case value == "3" || value == "3.x":
+		return "3.x", nil
+	default:
+		return "", errors.New("Nacos 版本必须是 1.x、2.x 或 3.x")
+	}
+}
+
+func environmentChangeItems(before, after domain.Environment) []string {
+	changes := make([]string, 0, 12)
+	if before.Name != after.Name {
+		changes = append(changes, "名称")
+	}
+	if before.Version != after.Version {
+		changes = append(changes, "Nacos 版本")
+	}
+	if before.ServerURL != after.ServerURL {
+		changes = append(changes, "服务地址")
+	}
+	if before.Namespace != after.Namespace {
+		changes = append(changes, "命名空间")
+	}
+	if before.Group != after.Group {
+		changes = append(changes, "分组")
+	}
+	if before.Cluster != after.Cluster {
+		changes = append(changes, "集群")
+	}
+	if before.Username != after.Username {
+		changes = append(changes, "用户名")
+	}
+	if before.PasswordCipher != after.PasswordCipher {
+		changes = append(changes, "密码")
+	}
+	if before.AccessTokenCipher != after.AccessTokenCipher {
+		changes = append(changes, "AccessToken")
+	}
+	if before.Parallel != after.Parallel {
+		changes = append(changes, "并发数")
+	}
+	if !sameInt64Ptr(before.NginxTargetID, after.NginxTargetID) {
+		changes = append(changes, "默认 nginx 目标")
+	}
+	if before.Enabled != after.Enabled {
+		changes = append(changes, "启用")
+	}
+	if before.Remark != after.Remark {
+		changes = append(changes, "备注")
+	}
+	return changes
+}
+
+func sameInt64Ptr(left, right *int64) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return *left == *right
+}
+
+func parseID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "ID 无效")
+		return 0, false
+	}
+	return id, true
+}
+
+func writeStoreError(w http.ResponseWriter, err error) {
+	if errors.Is(err, repository.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "记录不存在")
+		return
+	}
+	writeError(w, http.StatusInternalServerError, err.Error())
+}

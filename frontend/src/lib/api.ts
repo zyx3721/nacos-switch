@@ -1,0 +1,316 @@
+export type Environment = {
+  id: number;
+  name: string;
+  version: string;
+  serverUrl: string;
+  namespace: string;
+  group: string;
+  cluster: string;
+  username: string;
+  hasPassword: boolean;
+  hasToken: boolean;
+  parallel: number;
+  nginxTargetId: number | null;
+  enabled: boolean;
+  remark: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type NginxTarget = {
+  id: number;
+  name: string;
+  agentId: number;
+  agentName: string;
+  agentStatus: string;
+  confPath: string;
+  enabled: boolean;
+  remark: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Agent = {
+  id: number;
+  uuid: string;
+  hostname: string;
+  platform: string;
+  arch: string;
+  version: string;
+  ip: string;
+  status: string;
+  autoUpdate: boolean;
+  lastSeenAt: string;
+  createdAt: string;
+  updatedAt: string;
+  latestVersion: string;
+  latestSha256: string;
+  updateAvailable: boolean;
+  online: boolean;
+};
+
+export type AgentToken = {
+  id: number;
+  name: string;
+  token: string;
+  hostname: string;
+  enabled: boolean;
+  lastSeenAt: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AgentPushResult = {
+  agentId: number;
+  hostname: string;
+  ip: string;
+  arch: string;
+  agentVersion: string;
+  targetVersion: string;
+  status: 'pushed' | 'skipped' | 'failed';
+  message: string;
+};
+
+export type AgentPushResponse = {
+  arch: string;
+  total: number;
+  pushed: number;
+  skipped: number;
+  failed: number;
+  results: AgentPushResult[];
+};
+
+export type AgentBinary = {
+  id: number;
+  platform: string;
+  arch: string;
+  version: string;
+  goVersion: string;
+  fileName: string;
+  sha256: string;
+  size: number;
+  createdAt: string;
+};
+
+export type AgentTask = {
+  id: number;
+  taskKey: string;
+  agentId: number;
+  type: string;
+  payload: string;
+  status: string;
+  result: string;
+  error: string;
+  operatorIp: string;
+  createdAt: string;
+  startedAt: string;
+  finishedAt: string;
+};
+
+export type Instance = {
+  serviceName: string;
+  cluster: string;
+  ip: string;
+  port: number;
+  weight: number;
+  app: string;
+  metadata: Record<string, string>;
+  enabled: boolean;
+  healthy: boolean;
+  ephemeral: boolean;
+};
+
+export type InstanceLoadResult = {
+  instances: Instance[];
+  services: number;
+  warnings: string[];
+  elapsedMs: number;
+};
+
+export type Operation = {
+  id: number;
+  envId: number;
+  envName: string;
+  action: string;
+  nginxTargetId: number | null;
+  nginxTarget: string;
+  sourceIp: string;
+  note: string;
+  total: number;
+  success: number;
+  skipped: number;
+  failed: number;
+  status: string;
+  message: string;
+  startedAt: string;
+  finishedAt: string;
+};
+
+export type OperationItem = {
+  id: number;
+  operationId: number;
+  serviceName: string;
+  ip: string;
+  port: number;
+  cluster: string;
+  prevEnabled: boolean;
+  result: string;
+  nginxResult: string;
+  message: string;
+  durationMs: number;
+};
+
+export type NginxChange = {
+  id: number;
+  targetId: number;
+  operationId: number | null;
+  address: string;
+  kind: string;
+  lineStart: number;
+  lineEnd: number;
+  backupFile: string;
+  state: string;
+  createdAt: string;
+  restoredAt: string;
+};
+
+export type NginxScan = {
+  locations: {
+    start: number;
+    end: number;
+    addresses: string[];
+    proxyPasses: string[];
+    file?: string;
+  }[];
+  servers: {
+    line: number;
+    address: string;
+    upstream: string;
+    upstreamStart: number;
+    serverCount: number;
+    file?: string;
+  }[];
+  markers: {
+    address: string;
+    kind: string;
+    lineStart: number;
+    lineEnd: number;
+    file?: string;
+  }[];
+};
+
+export type AuditEntry = {
+  id: number;
+  at: string;
+  module: string;
+  ip: string;
+  action: string;
+  target: string;
+  detail: string;
+  result: string;
+  operationId: number;
+};
+
+export type AuditResponse = {
+  items: AuditEntry[];
+  total: number;
+  allTotal: number;
+  limit: number;
+  offset: number;
+};
+
+export type DashboardTrendPoint = {
+  date: string;
+  success: number;
+  partial: number;
+  failed: number;
+  running: number;
+};
+
+export type DashboardData = {
+  environments: { total: number; enabled: number };
+  agents: { total: number; online: number };
+  nginxTargets: { total: number; enabled: number };
+  operations24h: { operations: number; success: number; failed: number; successRate: number };
+  activeNginxChanges: number;
+  operationTrend: DashboardTrendPoint[];
+  recentOperations: Operation[];
+  recentAudits: AuditEntry[];
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (!(init?.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const response = await fetch(path, { ...init, headers });
+  let payload: { code?: number; message?: string; data?: T } = {};
+  try {
+    payload = await response.json();
+  } catch {
+    payload = {};
+  }
+  if (!response.ok || payload.code !== 0) {
+    throw new Error(payload.message || `请求失败（HTTP ${response.status}）`);
+  }
+  return payload.data as T;
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>(path),
+  post: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+  put: <T>(path: string, body: unknown) =>
+    request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
+  del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  upload: async <T>(path: string, form: FormData) => {
+    const response = await fetch(path, { method: 'POST', body: form });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.code !== 0) {
+      throw new Error(payload.message || `上传失败（HTTP ${response.status}）`);
+    }
+    return payload.data as T;
+  },
+};
+
+export type OperationEvent = {
+  type: string;
+  data: Record<string, unknown>;
+};
+
+export function subscribeOperation(
+  operationId: number,
+  onEvent: (event: OperationEvent) => void
+): () => void {
+  const source = new EventSource(`/api/operations/${operationId}/events`);
+  const types = ['snapshot', 'operation_started', 'item_finished', 'operation_finished'];
+  const handlers: { type: string; handler: (event: MessageEvent) => void }[] = [];
+  for (const type of types) {
+    const handler = (event: MessageEvent) => {
+      try {
+        const data = JSON.parse(event.data) as Record<string, unknown>;
+        onEvent({ type, data });
+        if (type === 'operation_finished') {
+          source.close();
+          return;
+        }
+        if (type === 'snapshot') {
+          const operation = data.operation as { status?: string } | undefined;
+          if (operation?.status && operation.status !== 'running') {
+            source.close();
+          }
+        }
+      } catch {
+        return;
+      }
+    };
+    source.addEventListener(type, handler);
+    handlers.push({ type, handler });
+  }
+  return () => {
+    for (const item of handlers) {
+      source.removeEventListener(item.type, item.handler);
+    }
+    source.close();
+  };
+}

@@ -1,0 +1,634 @@
+<div align="center">
+
+<h1>nacos-switch</h1>
+
+<p><b>Nacos instance batch switching with nginx orchestration</b> — environments · instances · batch actions · nginx agent · audit trail</p>
+
+<p><a href="README.md">简体中文</a> · <b>English</b></p>
+
+The three shell scripts that used to run only on the nginx host are now one **browser-operated, no-login** self-hosted system: nginx + TanStack Start console + Go API + nginx agent + single-file SQLite.  
+Environments and nginx targets live in SQLite and can be switched at any time. Nacos is reached over its OpenAPI; nginx files are changed by an agent deployed on the target host.
+
+<p>
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&logoColor=white&labelColor=1f2937" alt="Go 1.25+"></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white&labelColor=1f2937" alt="React 19"></a>
+  <a href="https://www.sqlite.org/"><img src="https://img.shields.io/badge/SQLite-single%20file-003B57?logo=sqlite&logoColor=white&labelColor=1f2937" alt="SQLite"></a>
+  <img src="https://img.shields.io/badge/Agent-Linux-0ea5e9?labelColor=1f2937" alt="Agent Linux">
+  <img src="https://img.shields.io/badge/auth-none-059669?labelColor=1f2937" alt="No login">
+</p>
+
+<p>
+  <b><a href="#project-preview">Preview</a></b> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#stack">Stack</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#deployment">Deployment</a> ·
+  <a href="#security-boundary">Security</a> ·
+  <a href="#api-summary">API</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="#repository-layout">Layout</a> ·
+  <a href="#documentation">Docs</a>
+</p>
+
+</div>
+
+---
+
+The server uses a pure-Go SQLite driver — **no CGO, no GCC, no external database**. The console is React 19 + TanStack Start, built by Nitro into `.output` and reverse-proxied by nginx. The agent is an independent Go module shipped as a single binary to nginx hosts.
+
+## Project preview
+
+### Overview
+
+Six key metrics for environments, agents, nginx targets, 24-hour batches, success rate and unrecovered comments, plus a 14-day operation trend, batch status distribution, recent operations and recent audit entries.
+
+![Overview page](.github/images/ns-home.png)
+
+### Instances
+
+Load every service and instance for an environment; search, filter, select, select the current page, and run batch online/offline. Progress is streamed with SSE and failed items can be retried.
+
+![Instance Management Page](.github/images/ns-instances.png)
+
+### Environments and nginx targets
+
+Environments store the Nacos version, address, namespace, group, cluster, credentials, concurrency and default nginx target. nginx targets store the agent, configuration paths, enabled state and remark; the agent handles the nginx binary and backup location automatically, with probe, scan, comment/restore and backup restore support.
+
+![Environment Configuration Page](.github/images/ns-environments.png)
+
+![Nginx Configuration Page](.github/images/ns-nginx.png)
+
+## What it does
+
+### Core capabilities
+
+| Area | Highlights |
+| --- | --- |
+| Environments | Nacos 1.x / 2.x / 3.x add, edit, copy, delete, enable/disable and connectivity test |
+| Instance loading | Concurrent service and instance loading, empty services skipped, pagination, health/state/weight/metadata |
+| Batch actions | Multi-select across services, select the current page, attribute preservation per Nacos version, skip already-targeted instances, retry failures |
+| nginx orchestration | Offline: comment location / upstream server, reload, then call Nacos; online: call Nacos, then restore and reload |
+| Config safety | Backup before change, atomic replacement, `nginx -t`, reload and automatic rollback with verification; the backup is removed after a successful reload and kept only for failed changes |
+| Agent management | Registration tokens, heartbeat, online state, version, task records, Linux binary hosting and update push |
+| Batch execution | Batches, instance results, nginx changes, source IP, duration, errors and CSV export |
+| Audit trail | Instance, environment, nginx and agent management activity with module/result/time filters, details, export and clear; batch details can expand per-instance results |
+| UI | Light/dark themes with a consistent sidebar, cards, tables, dialogs, pagination and selects |
+
+### Pages
+
+- **Overview**: six key metrics, a 14-day trend, batch status distribution, recent operations and recent audit entries.
+- **Instances**: environment switch, instance table, batch actions and live progress.
+- **Environments**: multiple Nacos environments and connectivity tests.
+- **nginx**: target maintenance, probe, scan, change history, restore by address/backup, test/reload.
+- **Agents**: agent list, registration token management, Linux amd64/arm64 binary hosting and batch update push.
+- **Audit trail**: instance, environment, nginx and agent management activity with filters, details, export and clear.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser"]
+    UI["React console"]
+  end
+
+  subgraph Server["nacos-switch server"]
+    NGINX["nginx<br/>TanStack Start console + reverse proxy"]
+    API["Go chi API"]
+    ORCH["Batch orchestrator"]
+    NACOS["Nacos adapter"]
+    AGM["Agent manager"]
+    DB[("SQLite")]
+  end
+
+  subgraph NginxHost["business nginx host"]
+    AGENT["nacos-nginx-agent"]
+    CONF["nginx config"]
+  end
+
+  subgraph NacosCluster["Nacos"]
+    NS["OpenAPI"]
+  end
+
+  UI -->|"UI / REST / SSE"| NGINX
+  NGINX -->|"/api /swagger /download"| API
+  API --> DB
+  API --> NACOS
+  API --> ORCH
+  ORCH --> NACOS
+  ORCH --> AGM
+  NACOS --> NS
+  AGM <-->|"WebSocket / HTTP"| AGENT
+  AGENT --> CONF
+```
+
+1. The server loads services and instances concurrently for the selected environment and returns them for multi-select.
+2. For offline, the server first asks the agent to comment the matching nginx target and reload, then calls Nacos.
+3. For online, the server first calls Nacos, then asks the agent to restore the marked block and reload.
+4. Every instance result is stored in the batch record; SSE streams progress and failed items can be retried.
+5. The agent stays online through heartbeat and WebSocket; the server can push binary updates.
+
+### Agent protocol at a glance
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/agent/heartbeat` | Direct token auth with machine identity, heartbeat and version |
+| `GET` | `/api/agent/ws` | WebSocket for tasks and updates |
+| `GET` | `/api/agent/download` | Download an agent binary |
+| `GET` | `/download/nacos-nginx-agent` | Public download for first deployment |
+
+Authentication header: `X-Agent-Token`; the agent identity is passed as `uuid` in the heartbeat body and WebSocket query parameters. See [docs/agent-protocol.md](docs/agent-protocol.md).
+
+## Stack
+
+| Layer | Choice |
+| --- | --- |
+| Backend | Go 1.25, chi v5, modernc.org/sqlite, gorilla/websocket |
+| Frontend | React 19, TypeScript 5, Vite 7, TanStack Start + Nitro, TanStack Router / Query, Tailwind CSS 4, Radix UI |
+| Agent | Go 1.22+, single binary, Linux |
+| Storage | Single-file SQLite (WAL, `MaxOpenConns(1)`) |
+| Deployment | nginx + TanStack Start (Node 5173) + Go API; optional Docker Compose / systemd |
+
+## Quick start
+
+### 1. Start the server
+
+```bash
+cd backend
+cp .env.example .env
+go run ./cmd/server
+```
+
+Defaults: `127.0.0.1:8080`, database `./data/nacos_switch.db`. The server accepts `-env` to select a config file; otherwise it loads `.env` from the current directory, `backend/.env`, or the executable directory, with existing environment variables taking precedence. Task timeout, nginx backup retention, audit log retention, CIDR allowlist and agent auto-update accept environment variables, `.env` entries and command-line flags; see section 2.3 of [docs/manual.md](docs/manual.md).
+
+### 2. Start the console
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Default `http://127.0.0.1:5173`; `/api`, `/swagger` and `/download` are proxied to the server. Production builds use `npm run build`, which emits `.output` through Nitro; in development, point `VITE_API_BASE_URL` at the backend.
+
+### 3. Deploy the agent
+
+If a hosted binary is already uploaded, the target host can download it without a token:
+
+```bash
+curl -fLo nacos-nginx-agent "http://<server>/download/nacos-nginx-agent?platform=linux&arch=amd64"
+chmod +x nacos-nginx-agent
+```
+
+Or build from source:
+
+```bash
+cd agent
+go build -trimpath -ldflags "-s -w" -o nacos-nginx-agent ./cmd/nacos-nginx-agent
+```
+
+On Linux:
+
+```bash
+sudo mkdir -p /etc/nacos-nginx-agent
+sudo tee /etc/nacos-nginx-agent/config.json >/dev/null <<'EOF'
+{
+  "serverUrl": "http://10.0.0.10:8080",
+  "token": "<AGENT_TOKEN>",
+  "hostname": ""
+}
+EOF
+sudo ./nacos-nginx-agent -install
+sudo systemctl status nacos-nginx-agent
+```
+
+`serverUrl` and `token` are required (`token` is created under **Agents → Agent tokens**). The agent auto-detects nginx from PATH and common paths; config file paths are managed per nginx target in the console, and the machine identity is read automatically.
+
+### 4. Onboard and verify
+
+1. Open the console and add a Nacos environment under **Environments**, then test it.
+2. Confirm the agent is online under **Agents**.
+3. Add an nginx target under **nginx** and run **Probe** and **Scan**.
+4. Select instances under **Instances** and run online/offline; inspect **Audit trail** for the batch result.
+
+## Deployment
+
+Only two options are supported: **Docker deployment** (recommended) and **Release binary deployment**. See chapter 4 of [docs/manual.md](docs/manual.md) for source builds, systemd and the full nginx setup.
+
+### Option 1: Docker deployment
+
+The image contains the Go backend, nginx and the Nitro SSR frontend, supervised as multiple processes and exposing only port 80. No repository checkout is required:
+
+```bash
+docker run -d \
+  --name nacos-switch \
+  --privileged \
+  --restart unless-stopped \
+  -p 80:80 \
+  -v "$(pwd)/data:/app/data" \
+  registry.cn-shenzhen.aliyuncs.com/zyx3721/nacos-switch:latest
+```
+
+On startup a `data/` directory is created in the current directory and mounted at `/app/data`:
+
+```bash
+data/
+├── nacos_switch.db     # SQLite database (created on first start)
+├── agents/             # hosted agent binaries (created after upload)
+└── logs/               # runtime logs
+```
+
+Available environment variables:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `ADDR` | `127.0.0.1:8080` | Backend listen address; keep the default behind the in-container nginx |
+| `PORT` | `8080` | Used when `ADDR` is unset |
+| `DB_PATH` | `./data/nacos_switch.db` | SQLite path relative to `/app` inside the container |
+| `AGENT_TOKEN` | empty | Initial agent registration token; generated and stored in SQLite when empty |
+| `TASK_TIMEOUT_SEC` | `60` | Agent task timeout in seconds, range 5-600 |
+| `NGINX_BACKUP_KEEP` | `20` | Maximum retained nginx backups for failed/rolled-back changes, range 1-200 |
+| `AUDIT_LOG_DAYS` | `180` | Audit log retention in days, range 1-3650 |
+| `ACCESS_ALLOWLIST` | empty | Comma-separated CIDR or IP allowlist; empty means unrestricted |
+| `AUTO_UPDATE` | `false` | Agent auto-update switch, `true` / `false` |
+
+The credential encryption key is generated on first start and stored in the `app_secret` table; no environment variable is required.
+
+A Compose file is also included for source checkouts:
+
+```bash
+cd deploy
+cp .env.example .env
+docker compose up -d
+```
+
+To use a locally built image, `deploy/Dockerfile` requires the repository source:
+
+```bash
+git clone https://github.com/zyx3721/nacos-switch.git && cd nacos-switch/deploy
+docker build -f Dockerfile -t nacos-switch:latest --build-arg ALPINE_MIRROR=mirrors.aliyun.com ..
+```
+
+Then replace the image name at the end of the `docker run` command above with `nacos-switch:latest` and recreate the container.
+
+Service management:
+
+```bash
+docker ps --filter name=nacos-switch      # status
+docker logs -f nacos-switch               # live logs
+docker restart nacos-switch               # restart
+docker stop nacos-switch                  # stop
+docker stop nacos-switch && docker rm nacos-switch   # stop and remove (data stays in ./data)
+
+# Upgrade: pull the new image and recreate the container with the original docker run command
+docker pull registry.cn-shenzhen.aliyuncs.com/zyx3721/nacos-switch:latest
+```
+
+**Access**
+
+- Console: `http://your-host/`
+- API docs: `http://your-host/swagger/index.html`
+- Health check: `http://your-host/api/health`
+
+To terminate domains, HTTPS or multiple sites on the host, change the port mapping away from 80 (for example `-p 80:80` to `-p 8080:80`) and reverse-proxy to the container from the host nginx. See section 3.7 of [docs/manual.md](docs/manual.md) for a complete example.
+
+### Option 2: Release binary deployment
+
+Open [GitHub Releases](https://github.com/zyx3721/nacos-switch/releases), download the archive for your OS and CPU architecture, then verify, extract, configure and start it as follows.
+
+**Which package do I need?**
+
+| Your machine | Download |
+| --- | --- |
+| Linux x86_64 | `nacos-switch_<version>_linux_amd64.tar.gz` |
+| Linux ARM64 (Kunpeng, Phytium, etc.) | `nacos-switch_<version>_linux_arm64.tar.gz` |
+| macOS Intel | `nacos-switch_<version>_darwin_amd64.tar.gz` |
+| macOS Apple silicon | `nacos-switch_<version>_darwin_arm64.tar.gz` |
+| Windows x86_64 | `nacos-switch_<version>_windows_amd64.zip` |
+| Windows ARM64 | `nacos-switch_<version>_windows_arm64.zip` |
+| Frontend (required on every platform) | `nacos-switch-frontend_<version>.tar.gz` |
+| Agent (Linux only, pick the nginx host architecture, from the Agent release) | `nacos-nginx-agent_<version>_linux_amd64.tar.gz`, `nacos-nginx-agent_<version>_linux_arm64.tar.gz` |
+| Checksums | `SHA256SUMS` |
+
+The backend package contains the `nacos-switch` executable, `.env.example` and `README.txt`; the frontend package contains the Nitro SSR `.output` artifacts. The backend binary has no external runtime dependencies; the frontend SSR process requires Node.js on the target host.
+
+The agent binary is **not part of the application release**: it has its own version line and tags (`agent-vX.Y.Z`), and its version does not track the application. Look for the release titled `Agent vX.Y.Z`. You can also skip the download and upload it under **Agents** so the server distributes it to hosts.
+
+**1. Verify the download**
+
+```bash
+VERSION=1.0.0
+mkdir -p /data/nacos-switch && cd /data/nacos-switch
+sha256sum -c SHA256SUMS
+```
+
+**2. Extract**
+
+```bash
+mkdir -p backend frontend/.output
+tar -xzf nacos-switch_${VERSION}_linux_amd64.tar.gz -C backend --strip-components=1
+tar -xzf nacos-switch-frontend_${VERSION}.tar.gz -C frontend/.output
+```
+
+The resulting layout:
+
+```text
+/data/nacos-switch/
+├── backend/
+│   ├── nacos-switch         # backend binary
+│   ├── .env.example
+│   └── data/                # created on first start: nacos_switch.db, agents/, logs/
+└── frontend/
+    └── .output/
+        ├── public/          # browser static assets
+        └── server/
+            └── index.mjs    # Nitro SSR entry
+```
+
+**3. Configure and start the backend**
+
+```bash
+cd /data/nacos-switch/backend
+cp .env.example .env
+vim .env
+./nacos-switch
+```
+
+The backend listens on `127.0.0.1:8080` by default and creates `data/nacos_switch.db` in the working directory.
+
+The backend also accepts command-line flags, which take precedence over environment variables and `.env`; `./nacos-switch -v` prints version information (version, commit, build time) and `./nacos-switch -h` lists all flags:
+
+| Flag | Equivalent environment variable | Description |
+| --- | --- | --- |
+| `-env` | none | Path to the `.env` config file |
+| `-addr` | `ADDR` | Backend listen address |
+| `-port` | `PORT` | Backend listen port, used when `-addr` is unset |
+| `-db` | `DB_PATH` | SQLite database path |
+| `-agent-token` | `AGENT_TOKEN` | Initial agent registration token; generated when empty |
+| `-task-timeout` | `TASK_TIMEOUT_SEC` | Agent task timeout in seconds, range 5-600 |
+| `-nginx-backup-keep` | `NGINX_BACKUP_KEEP` | Maximum retained nginx backups for failed/rolled-back changes, range 1-200 |
+| `-audit-log-days` | `AUDIT_LOG_DAYS` | Audit log retention in days, range 1-3650 |
+| `-access-allowlist` | `ACCESS_ALLOWLIST` | Comma-separated CIDR or IP allowlist |
+| `-auto-update` | `AUTO_UPDATE` | Agent auto-update switch, e.g. `-auto-update=true` |
+| `-v`, `-version` | none | Print version information and exit |
+
+To keep it running, use systemd:
+
+```bash
+# /etc/systemd/system/nacos-switch.service
+[Unit]
+Description=Nacos Switch Backend
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/data/nacos-switch/backend
+ExecStart=/data/nacos-switch/backend/nacos-switch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload && systemctl enable --now nacos-switch
+```
+
+**4. Start the frontend SSR**
+
+```bash
+cd /data/nacos-switch/frontend
+HOST=127.0.0.1 PORT=5173 node .output/server/index.mjs
+```
+
+**5. Put nginx in front**
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+    
+    client_max_body_size 500m;
+
+    # static build artifacts
+    location ^~ /assets/ {
+        root /data/nacos-switch/frontend/.output/public;
+        try_files $uri =404;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    
+    location /download/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /swagger/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+    }
+
+    location = /api/health {
+        proxy_pass http://127.0.0.1:8080/api/health;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:5173;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+The frontend must be served by `node .output/server/index.mjs`; **configuring only `.output/public` as a static root breaks server-rendered pages**. See section 4.5 of [docs/manual.md](docs/manual.md) for HTTPS and 80→443 redirect examples.
+
+**6. Access**
+
+Same as Docker: console at `http://your-domain.com`, API docs at `/swagger/index.html`, health check at `/api/health`.
+
+## Security boundary
+
+The console has **no login**. Anyone who can reach the port can take instances offline and modify nginx configuration. At minimum:
+
+- The Go API binds to `127.0.0.1:8080` by default; nginx serves the console and proxies it on port 80 for the internal network.
+- Configure a CIDR allowlist in production with the `ACCESS_ALLOWLIST` environment variable.
+- Do not expose it directly to the internet; use a VPN or zero-trust gateway if required.
+- Nacos passwords and access tokens are encrypted with AES-256-GCM, with the key stored in the `app_secret` table; agents use registration tokens and a path allowlist.
+- Logs never print plaintext credentials; backend logs are English.
+
+## API summary
+
+| Group | Paths |
+| --- | --- |
+| Health | `GET /api/health` |
+| Dashboard | `GET /api/dashboard` |
+| Environments | `GET/POST /api/environments`, `GET/PUT/DELETE /api/environments/{id}`, `POST /{id}/test`, `POST /{id}/copy`, `GET /{id}/instances` |
+| nginx targets | `GET/POST /api/nginx-targets`, `GET/PUT/DELETE /{id}`, `POST /{id}/probe`, `POST /{id}/scan`, `GET /{id}/changes`, `POST /{id}/restore`, `POST /{id}/test`, `POST /{id}/reload` |
+| Operations | `POST /api/operations`, `GET /api/operations/{id}`, `GET /api/operations/{id}/events` |
+| Audit | `GET /api/audit`, `POST /api/audit/clear` |
+| Agents | `GET /api/agents` (with live `online` state), `GET/POST /api/agents/binaries`, `DELETE /api/agents/binaries/{id}`, `POST /api/agents/push`, `POST /api/agents/{id}/update` |
+| Agent tokens | `GET/POST /api/agent-tokens`, `PUT/DELETE /api/agent-tokens/{id}` |
+| Agent channel | `/api/agent/heartbeat`, `/api/agent/ws`, `/api/agent/download` |
+
+Swagger UI: `/swagger/index.html` (OpenAPI JSON: `/swagger/doc.json`). The full interface list is in [docs/manual.md](docs/manual.md).
+
+## Database
+
+| Table | Purpose |
+| --- | --- |
+| `nacos_env` | Nacos environments and encrypted credentials |
+| `nginx_target` | nginx targets bound to agents |
+| `agent` | Agent registration, heartbeat and version |
+| `agent_token` | Registration tokens, bound hostname, enabled state and last use |
+| `agent_binary` | Hosted agent binaries with Go version |
+| `agent_task` | Agent tasks and results |
+| `operation` / `operation_item` | Batches and instance results |
+| `nginx_change` | nginx comment/restore records |
+| `audit_log` | Configuration and operation audit with module, action, target, detail, result and linked batch |
+| `app_secret` | Credential encryption key generated and persisted on first start |
+
+## FAQ
+
+### Why must nginx operations go through an agent?
+
+The nginx configuration lives on the target host, which the server cannot read or write. The agent only executes fixed tasks and owns backup, rollback, `nginx -t` and reload.
+
+### nginx did not change after an offline action
+
+Run **nginx → Scan** and confirm the address matches. If it does not, the result is `not_found` and nginx is skipped. Loopback addresses fall back to `127.0.0.1:<port>`.
+
+### A temporary instance comes back after being offline
+
+Temporary instances are kept alive by client heartbeats. Combine the action with your release process; the UI marks temporary instances.
+
+## Repository layout
+
+```text
+nacos-switch/
+├── .github/workflows/             GitHub Actions: application and agent releases
+├── backend/                       Go server
+│   ├── cmd/server/                Entry point
+│   ├── config/                    Environment and .env loading
+│   ├── internal/
+│   │   ├── buildinfo/             Build-time version info
+│   │   ├── domain/                Models
+│   │   ├── repository/            schema.go, store.go and domain queries
+│   │   ├── nacos/                 1.x / 2.x / 3.x adapter
+│   │   ├── security/              AES-GCM
+│   │   └── service/               Instance loading, orchestration, agent hub, SSE
+│   ├── data/                      SQLite database and logs (runtime)
+│   ├── docs/                      Generated Swagger/OpenAPI artifacts
+│   ├── router/                    app.go, response.go and domain handlers
+│   │   └── swagger/               OpenAPI annotations, models and Swagger UI
+│   └── .env.example               Environment template
+├── agent/                          nginx host agent
+│   ├── README.md                   Chinese README
+│   ├── README.en.md                English README
+│   ├── cmd/nacos-nginx-agent/     Entry point: flags, run modes and version marker
+│   └── internal/
+│       ├── api/                    HTTP client
+│       ├── config/                 Local config and version
+│       ├── identity/               Machine identity and local UUID fallback
+│       ├── logging/                Log rotation
+│       ├── service/                systemd service install/uninstall
+│       ├── nginx/                  Parse, comment, restore, test/reload
+│       ├── update/                 Self-update
+│       └── wshb/                   WebSocket and reconnect
+├── frontend/                      React console
+│   ├── src/
+│   │   ├── routes/                File routes and root document
+│   │   ├── pages/                 Six page components
+│   │   ├── components/            Layout, status, dialogs, agent panels and base UI
+│   │   ├── lib/                   API, SSE, utilities
+│   │   ├── router.tsx             getRouter entry
+│   │   ├── routeTree.gen.ts       Generated route tree
+│   │   ├── server.ts              TanStack Start server entry
+│   │   ├── start.ts               Application start instance
+│   │   └── styles.css             Theme and component styles
+│   ├── .env.example               Development proxy target
+│   └── package.json
+├── deploy/                        Dockerfile, nginx, supervisor, compose
+├── docs/                          Full manual, agent protocol
+└── scripts/                       Frontend and backend running scripts, upgrade scripts
+```
+
+## Local verification
+
+```bash
+# Backend
+cd backend && go build ./... && go vet ./... && go test ./...
+
+# Frontend
+cd frontend && npm run type-check && npm run lint && npm run build
+
+# Agent
+cd agent && go build ./... && go vet ./... && go test ./...
+```
+
+## Documentation
+
+| Document | Content |
+| --- | --- |
+| [docs/manual.md](docs/manual.md) | Full manual: local development, Docker and production deployment, usage, complete API list, database and agent protocol, troubleshooting |
+| [docs/agent-protocol.md](docs/agent-protocol.md) | Agent registration, heartbeat, WebSocket messages, task types and update flow |
+| [agent/README.md](agent/README.md) ([English](agent/README.en.md)) | Agent build, configuration, run, service installation, task protocol, upgrade and rollback |
+| [README.md](README.md) | Chinese README (aligned with this document) |
+
+## Release history
+
+The project has **two independent version lines**: the application (backend + frontend + image) uses `vX.Y.Z`, the agent uses `agent-vX.Y.Z`.
+
+### Application
+
+| Version | Date | Notes |
+| --- | --- | --- |
+
+### Agent
+
+| Version | Date | Notes |
+| --- | --- | --- |
+
+Both artifact sets and release notes live under [GitHub Releases](https://github.com/zyx3721/nacos-switch/releases), distinguished by tag prefix.
+
+## Acknowledgements
+
+Thanks to these open-source projects and communities:
+
+- [go-chi/chi](https://github.com/go-chi/chi) — lightweight, fast Go HTTP router
+- [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) — pure-Go SQLite driver
+- [gorilla/websocket](https://github.com/gorilla/websocket) — WebSocket client and server
+- [swaggo/swag](https://github.com/swaggo/swag) — Swagger documentation generator
+- [TanStack](https://tanstack.com/) — Router / Query / Start frontend suite
+- [Tailwind CSS](https://tailwindcss.com/) — utility-first CSS framework
+- [Radix UI](https://www.radix-ui.com/) — unstyled, accessible component primitives
+
+## License
+
+Released under the [MIT License](LICENSE). You may use, copy, modify, merge, publish, distribute, sublicense and sell copies, provided the copyright and permission notices are retained in all copies or substantial portions.
+
+## Contact
+
+- **Email**: 416685476@qq.com
+- **GitHub Issues**: [zyx3721/nacos-switch/issues](https://github.com/zyx3721/nacos-switch/issues)
+- **Project homepage**: [github.com/zyx3721/nacos-switch](https://github.com/zyx3721/nacos-switch)
+
+---
+
+**⭐ If this project helps you, please consider giving it a Star!**

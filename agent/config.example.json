@@ -1,0 +1,9 @@
+{
+  "serverUrl": "",
+  "token": "",
+  "hostname": "",
+  "heartbeatSec": 30,
+  "logFile": "",
+  "logMaxMb": 10,
+  "logBackups": 2
+}

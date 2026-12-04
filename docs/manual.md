@@ -1,0 +1,1356 @@
+# nacos-switch — 完整手册
+
+> Nacos 实例批量上下线与 nginx 联动平台（Go + React + nginx Agent）。本手册面向部署、运维与二次开发者，覆盖本地开发、Docker 与生产部署、使用流程、接口清单、数据库、Agent 协议与排障。
+
+## 目录
+
+- [一、项目介绍](#一项目介绍)
+- [二、本地开发快速启动](#二本地开发快速启动)
+- [三、Docker Compose 快速部署（推荐）](#三docker-compose-快速部署推荐)
+- [四、生产环境部署](#四生产环境部署)
+- [五、使用说明](#五使用说明)
+- [六、API 文档](#六api-文档)
+- [七、数据库说明](#七数据库说明)
+- [八、Agent 协议](#八agent-协议)
+- [九、常见问题与排障](#九常见问题与排障)
+- [十、安全建议](#十安全建议)
+- [十一、开发与验证](#十一开发与验证)
+- [十二、文档与版本](#十二文档与版本)
+
+# 一、项目介绍
+
+## 1.1 项目简介
+
+nacos-switch 把原来只能在 nginx 服务器终端执行的 Nacos 实例批量上下线脚本，改造成一套自托管 Web 平台：
+
+- 服务端：Go + chi + SQLite，提供 REST API 与 SSE
+- 控制台：React 19 + TanStack Start（Nitro），由 nginx 反向代理，无登录，左侧菜单直接操作
+- Agent：独立 Go module，部署在 nginx 服务器，负责配置解析、注释/恢复、`nginx -t` 与 reload
+- 存储：SQLite 单文件，保存环境、nginx 目标、Agent、审计日志与运行配置
+
+## 1.2 核心功能
+
+| 能力 | 说明 |
+| --- | --- |
+| 多环境 | Nacos 1.x / 2.x / 3.x，地址、命名空间、分组、集群、凭据、并发数保存到 SQLite |
+| 实例加载 | 并发拉取服务与实例，空服务跳过，自动分页，展示健康、上下线、临时实例、权重与元数据 |
+| 批量上下线 | 多选、全选本页、按版本保护原属性、已达标跳过、失败项重试 |
+| nginx 联动 | location / upstream server 注释与恢复，`nginx -t`、reload、失败回滚、幂等 |
+| Agent 管理 | 注册令牌、心跳、WebSocket、任务记录、Linux 二进制托管、单机/批量推送更新 |
+| 审计日志 | 实例、环境、nginx 与 Agent 管理操作留痕，支持模块/结果/时间筛选、详情、导出与清空 |
+| 运行配置 | 任务超时、备份保留、审计日志保留、CIDR 白名单与 Agent 自动更新通过环境变量配置 |
+| 界面 | 浅色/深色主题、侧边栏、卡片、表格、弹窗、分页与自定义下拉控件 |
+
+## 1.3 数据与安全边界
+
+- SQLite 默认路径 `data/nacos_switch.db`，WAL 模式，连接固定 `MaxOpenConns(1)`。
+- Nacos 密码与 AccessToken 使用 AES-256-GCM 加密，密钥首次启动时生成并保存在数据库 `app_secret` 表；重建数据库会生成新密钥，原 Nacos 凭据需要重新录入。
+- 控制台**无登录**；默认监听 `127.0.0.1:8080`，生产环境必须通过反向代理、CIDR 白名单与内网边界控制。
+- Agent 使用服务端注册令牌直连；只接受固定任务类型，配置文件路径由控制台 nginx 目标指定（支持多行与通配符）。
+- 后端日志统一英文；前端与 API `message` 为用户可见中文。
+
+## 1.4 技术栈
+
+### 1.4.1 后端
+
+| 项 | 选型 |
+| --- | --- |
+| 语言 | Go 1.25+ |
+| HTTP 路由 | go-chi/chi v5 |
+| 数据库 | modernc.org/sqlite（纯 Go，无 CGO） |
+| 实时通信 | SSE（浏览器进度）、gorilla/websocket（Agent） |
+| 安全 | AES-256-GCM、Agent 注册令牌独立管理 |
+
+### 1.4.2 前端
+
+| 项 | 选型 |
+| --- | --- |
+| 框架 | React 19 + TypeScript 5 |
+| 构建 | Vite 7 + TanStack Start + Nitro |
+| 路由与数据 | TanStack Router / Query（文件路由） |
+| 样式与组件 | Tailwind CSS 4、Radix UI、lucide-react、sonner |
+| 主题 | 浅色 / 深色，CSS 变量 `ns-*` |
+
+### 1.4.3 Agent
+
+| 项 | 选型 |
+| --- | --- |
+| 语言 | Go 1.22+ |
+| 通信 | HTTP + gorilla/websocket |
+| 依赖 | 标准库 + WebSocket |
+| 平台 | Linux amd64/arm64、Windows amd64/arm64 |
+
+## 1.5 项目结构
+
+```text
+nacos-switch/
+├── .github/workflows/             GitHub Actions：应用与 Agent 发布
+├── backend/                       Go 服务端
+│   ├── cmd/server/                服务端入口
+│   ├── config/                    环境变量与 .env 加载
+│   ├── internal/
+│   │   ├── buildinfo/             编译期版本信息
+│   │   ├── domain/                数据模型
+│   │   ├── repository/            schema.go、store.go 与各域查询
+│   │   ├── nacos/                 1.x / 2.x / 3.x 适配
+│   │   ├── security/              AES-GCM
+│   │   └── service/               实例加载、批量编排、Agent 通道、SSE
+│   ├── data/                      SQLite 数据库与日志目录（运行时生成）
+│   ├── docs/                      Swagger/OpenAPI 生成产物
+│   ├── router/                    app.go、response.go 与各域处理器
+│   │   └── swagger/               OpenAPI 注解、文档模型与 Swagger UI
+│   └── .env.example               环境变量模板
+├── agent/                         部署在 nginx 服务器的 Agent
+│   ├── README.md                  Agent 中文说明
+│   ├── README.en.md               Agent English README
+│   ├── cmd/nacos-nginx-agent/     Agent 入口：参数解析、运行模式与版本标记
+│   └── internal/
+│       ├── api/                   服务端 HTTP 客户端
+│       ├── config/                本地配置与版本
+│       ├── identity/              机器标识与本地 UUID 回退
+│       ├── logging/               日志轮转
+│       ├── service/               systemd 服务安装与卸载
+│       ├── nginx/                 解析、注释、恢复、test/reload
+│       ├── update/                自更新
+│       └── wshb/                  WebSocket 与重连
+├── frontend/                      React 控制台
+│   ├── src/
+│   │   ├── routes/                文件路由与根文档
+│   │   ├── pages/                 六个页面组件
+│   │   ├── components/            布局、状态、弹窗、Agent 面板与基础 UI
+│   │   ├── lib/                   API、SSE、工具
+│   │   ├── router.tsx             getRouter 入口
+│   │   ├── routeTree.gen.ts       自动生成的路由树
+│   │   ├── server.ts              TanStack Start 服务端入口
+│   │   ├── start.ts               应用启动实例
+│   │   └── styles.css             主题与组件样式
+│   ├── .env.example               开发代理目标
+│   └── package.json
+├── deploy/                        Dockerfile、nginx、supervisor、compose
+├── docs/                          本手册、Agent 协议
+└── scripts/                       前后端运行脚本、升级脚本
+```
+
+# 二、本地开发快速启动
+
+## 2.1 环境要求
+
+- Go 1.25+（后端）
+- Node.js 22+（前端）
+
+> 后端使用纯 Go SQLite 驱动（`modernc.org/sqlite`），无需安装 GCC 或 CGO 环境。
+>
+
+## 2.2 克隆项目
+
+```bash
+git clone https://github.com/zyx3721/nacos-switch.git
+cd nacos-switch
+```
+
+## 2.3 后端配置与启动
+
+1. 进入后端目录下载依赖：
+
+```bash
+cd backend
+go mod download
+```
+
+2. 配置环境变量：
+
+```bash
+# 步骤1：复制模板文件
+cp .env.example .env
+
+# 步骤2：编辑 .env，按实际环境修改监听地址、密钥等信息
+vim .env
+# 后端监听地址
+ADDR=127.0.0.1:8080
+
+# SQLite 数据库文件路径
+DB_PATH=./data/nacos_switch.db
+
+# Agent 注册令牌初始值；留空时自动生成并保存到 SQLite
+AGENT_TOKEN=
+
+# Agent 任务超时（秒），范围 5-600
+TASK_TIMEOUT_SEC=60
+
+# 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会立即清理
+NGINX_BACKUP_KEEP=20
+
+# 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
+AUDIT_LOG_DAYS=180
+
+# 访问白名单；逗号分隔的 CIDR 或 IP，留空表示不限制
+# 示例：10.0.0.0/8,192.168.1.0/24,192.168.1.10
+# 格式不合法时服务端启动失败
+ACCESS_ALLOWLIST=
+
+# 是否在心跳发现新版本时自动更新 Agent；true / false
+AUTO_UPDATE=false
+```
+
+后端启动时自动按自定义 `-env` 路径 → `.env` → `backend/.env` → 可执行文件同目录 `.env` 的顺序读取首个存在的文件（环境变量中已显式设置的项优先）。
+
+后端同时支持命令行参数，显式传入的参数优先于环境变量与 `.env` 文件；`./nacos-switch -v` 可查看版本信息（版本、commit、构建时间），`./nacos-switch -h` 查看全部参数：
+
+| 参数 | 等价环境变量 | 说明 |
+| --- | --- | --- |
+| `-env` | 无 | 指定 `.env` 配置文件路径，默认按 `./.env`、`backend/.env`、可执行文件同目录顺序查找 |
+| `-addr` | `ADDR` | 后端监听地址 |
+| `-port` | `PORT` | 后端监听端口，未设置 `-addr` 时生效 |
+| `-db` | `DB_PATH` | SQLite 数据库路径 |
+| `-agent-token` | `AGENT_TOKEN` | Agent 注册令牌初始值；留空自动生成 |
+| `-task-timeout` | `TASK_TIMEOUT_SEC` | Agent 任务超时秒数，范围 5-600 |
+| `-nginx-backup-keep` | `NGINX_BACKUP_KEEP` | 失败或回滚时保留的 nginx 备份上限，范围 1-200 |
+| `-audit-log-days` | `AUDIT_LOG_DAYS` | 审计日志保留天数，范围 1-3650 |
+| `-access-allowlist` | `ACCESS_ALLOWLIST` | 访问白名单，逗号分隔的 CIDR 或 IP |
+| `-auto-update` | `AUTO_UPDATE` | Agent 自动更新开关，如 `-auto-update=true` |
+| `-v`、`-version` | 无 | 显示版本信息并退出 |
+
+凭据加密密钥不再通过参数或环境变量配置：首次启动自动生成 32 字节随机密钥并保存到数据库 `app_secret` 表，后续启动直接读取；删除数据库会生成新密钥，原 Nacos 凭据需要重新录入。
+
+3. 运行后端服务：
+
+```bash
+# 方式1：前台运行（终端关闭则服务停止）
+go run cmd/server/main.go
+
+# 方式2：后台运行（日志输出到 app.log）
+nohup go run cmd/server/main.go > app.log 2>&1 &
+```
+
+后端服务默认运行在 `http://localhost:8080` ，如需指定地址和端口，可修改环境变量文件内的 `ADDR` 参数，或直接使用 `-addr` 命令行参数（优先级高于环境变量）。
+
+## 2.4 Agent 配置与启动
+
+**注：这一步只在 Nginx 服务器上，并只需配置启动 Agent。**
+
+1. 在 Nginx 服务器上进入 Agent 目录，下载相关依赖：
+
+```bash
+cd agent
+go mod download
+```
+
+2. 创建 `config.json` 文件配置信息：
+
+```bash
+vim config.json
+# Agent 配置
+{
+  "serverUrl": "",
+  "token": "",
+  "hostname": "",
+  "heartbeatSec": 30,
+  "logFile": "",
+  "logMaxMb": 10,
+  "logBackups": 2
+}
+```
+
+**配置参数说明**：
+
+| 字段 | 说明 | 默认值 | 等价环境变量 |
+|:--|:--|:--|:--|
+| `serverUrl` | 服务端地址，必须是 http/https 绝对地址 | 空 | `NS_SERVER_URL` |
+| `token` | Agent 注册令牌，对应请求头 `X-Agent-Token` | 空 | `NS_AGENT_TOKEN` |
+| `hostname` | 上报主机名，留空使用系统主机名 | 空 | `NS_HOSTNAME` |
+| `heartbeatSec` | 心跳间隔（秒）；0 使用默认值 30，负数启动失败 | `30` | 无 |
+| `logFile` | 日志文件路径，留空写入二进制同目录 `agent.log` | 同目录 `agent.log` | `NS_LOG_FILE` |
+| `logMaxMb` | 单个日志文件上限（MB）；0 使用默认值 10，负数启动失败 | `10` | `NS_LOG_MAX_MB` |
+| `logBackups` | 保留的历史日志文件个数；0 表示不保留历史，负数启动失败 | `2`（共 3 个文件） | `NS_LOG_BACKUPS` |
+
+配置加载优先级为**命令行参数 > 环境变量 > JSON 配置文件 > 默认值**。配置文件查找顺序：`-config` 指定路径 → 环境变量 `NS_CONFIG_FILE` → 可执行文件同目录 `config.json` → `/etc/nacos-nginx-agent/config.json`。
+
+3. 运行 Agent 服务：
+
+```bash
+# 本地开发：显式指定当前目录的配置文件
+go run ./cmd/nacos-nginx-agent --config config.json
+
+# 编译出二进制后再运行
+go build -o nacos-nginx-agent ./cmd/nacos-nginx-agent
+./nacos-nginx-agent --config config.json
+```
+
+> **说明**：`go run` 编译出的临时可执行文件在系统临时目录下，因此「可执行文件同目录 `config.json`」这条默认查找**在 `go run` 下不生效**，本地开发必须用 `--config` 或环境变量 `NS_CONFIG_FILE` 指定配置；编译成二进制并放在配置文件同目录后，才可以省掉 `--config`。
+>
+> **注意**：`go run ./cmd/nacos-nginx-agent` 指向**包目录**，会编译该目录下全部源文件（含 `version_marker.go` 的版本标记）；`go run ./cmd/nacos-nginx-agent/main.go` 只编译单个文件，虽能启动，但产物不含版本标记，上传到管理端时无法自动识别版本。对外发布的二进制请始终使用包目录构建，详见 [4.3](#43-agent-构建与配置)。
+>
+> 日志默认写入二进制同目录的 `agent.log`，轮转上限与保留个数可调：`-log-max-mb`（默认 10 MB）、`-log-backups`（默认 2，即共 3 个文件），对应环境变量 `NS_LOG_MAX_MB`、`NS_LOG_BACKUPS`；日志路径可用 `-log` 或 `logFile` 覆盖。需要安装为系统服务时用 `-install`，见 [4.3](#43-agent-构建与配置)。
+
+## 2.5 前端配置与启动
+
+1. 进入前端目录下载相关依赖：
+
+```bash
+cd frontend
+npm install
+```
+
+2. 配置 API 地址（可选）：
+
+```bash
+# 配置说明：
+# - 后端端口 = 8080：无需创建 .env 文件（默认值为 http://127.0.0.1:8080）
+# - 后端端口 ≠ 8080：需要创建 .env 文件（指定正确端口，例如后端端口改为 8090）
+#   创建 .env 文件，例如：
+echo "VITE_API_BASE_URL=http://localhost:8080" > .env
+```
+
+3. 启动前端服务：
+
+```bash
+# 方式1：前台运行（终端关闭则服务停止）
+npm run dev
+# 如果要指定外部访问和监听端口，可执行例如：
+npm run dev -- --host --port 5173
+
+# 方式2：后台运行（日志输出到 ns-frontend.log）
+nohup npm run dev > ns-frontend.log 2>&1 &
+```
+
+前端服务默认运行在 `http://localhost:5173/` 。
+
+## 2.6 访问系统
+
+- **首页**：`http://localhost:5173`
+- **API 文档**：`http://localhost:8080/swagger/index.html`
+- **健康检查**：`http://localhost:8080/api/health`
+
+# 三、Docker Compose 快速部署（推荐）
+
+## 3.1 部署目录结构
+
+Docker Compose 部署相关文件统一放在 `deploy/` 目录下。`nacos-switch` 单镜像内包含 Go 后端、Nginx 和前端 Nitro SSR 服务，并通过 Supervisor 管理多进程。
+
+仓库内置文件结构：
+
+```bash
+deploy/
+├── Dockerfile            # 多阶段镜像构建：前端构建、后端构建、运行时镜像
+├── docker-compose.yml    # 服务编排配置
+├── entrypoint.sh         # 容器启动入口，交给 Supervisor 拉起各进程
+├── nginx.conf            # 容器内 Nginx 配置，负责静态资源、API 与页面反代
+├── supervisord.conf      # 容器内多进程管理配置
+└── .env.example          # 环境变量模板
+```
+
+首次部署时需要从 `.env.example` 复制生成 `.env`，运行后会在 `deploy/` 下生成持久化目录：
+
+```bash
+deploy/
+├── .env                  # 实际环境变量文件
+├── data/                 # 应用数据挂载目录
+│   ├── nacos_switch.db   # SQLite 数据库（首次启动自动创建）
+│   └── logs/             # 运行日志
+```
+
+镜像构建时会分别生成前端 `.output` 产物和后端二进制；运行时由 Supervisor 同时管理 Go 后端、Nginx 和前端 Nitro SSR 服务。
+
+运行时只复制前端 `.output` 产物，并在 `/app/frontend` 执行 `node .output/server/index.mjs`。Nginx 直接托管 `.output/public/assets` 等静态资源，并将 `/api/`、`/download/` 和 `/swagger/` 反向代理到后端。
+
+## 3.2 准备配置文件
+
+进入 `deploy` 目录，创建 `.env` 环境变量文件：
+
+```bash
+cd deploy
+vim .env
+```
+
+`.env` 文件内容参考：
+
+```bash
+# Agent 注册令牌初始值；留空则自动生成并保存到 SQLite
+AGENT_TOKEN=
+
+# Agent 任务超时（秒），范围 5-600
+TASK_TIMEOUT_SEC=60
+
+# 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会立即清理
+NGINX_BACKUP_KEEP=20
+
+# 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
+AUDIT_LOG_DAYS=180
+
+# 访问白名单；逗号分隔的 CIDR 或 IP，留空表示不限制
+# 示例：10.0.0.0/8,192.168.1.0/24,192.168.1.10
+# 格式不合法时服务端启动失败
+ACCESS_ALLOWLIST=
+
+# 是否在心跳发现新版本时自动更新 Agent；true / false
+AUTO_UPDATE=false
+```
+
+**配置参数说明详情见 [2.3](#23-后端配置与启动)。** 
+
+## 3.3 构建镜像（可选）
+
+如果不想使用阿里云镜像仓库的镜像，可直接在本地手动构建（默认使用阿里云镜像仓库地址）：
+
+```bash
+# 在 deploy/ 目录下构建（构建上下文为项目根目录）
+cd deploy
+docker build \
+  -f Dockerfile \
+  -t nacos-switch:latest \
+  --build-arg ALPINE_MIRROR=mirrors.aliyun.com \
+  ..
+```
+
+然后修改 `deploy/docker-compose.yml` 中 `nacos-switch` 服务的 `image` 字段为 `nacos-switch:latest`。
+
+常用构建参数：
+
+| 参数                                            | 默认值                           | 说明                                         |
+| ----------------------------------------------- | -------------------------------- | -------------------------------------------- |
+| `ALPINE_MIRROR`                                 | 空                               | Alpine apk 镜像源（如 `mirrors.aliyun.com`） |
+| `NPM_REGISTRY`                                  | `https://registry.npmmirror.com` | 前端 npm 镜像源                              |
+| `GOPROXY`                                       | `https://goproxy.cn,direct`      | Go 模块代理                                  |
+| `APP_VERSION` / `APP_COMMIT` / `APP_BUILD_DATE` | `dev` / `unknown`                | 版本信息注入（CI 构建时传入）                |
+
+## 3.4 启动服务
+
+```bash
+cd deploy
+docker compose up -d
+```
+
+compose 文件默认将 `80` 端口映射到宿主机，并把 `./data` 挂载到容器内 `/app/data`；如需修改端口或数据目录，编辑 `docker-compose.yml` 后重新执行 `docker compose up -d`。
+
+## 3.5 服务管理
+
+```bash
+# 查看服务状态
+docker compose ps
+
+# 查看实时日志
+docker compose logs -f
+
+# 重启服务
+docker compose restart
+
+# 停止所有服务
+docker compose down
+
+# 停止并删除数据卷（谨慎！数据会丢失）
+docker compose down -v
+```
+
+## 3.6 访问系统
+
+服务启动后，访问以下地址：
+
+- **首页**：`http://your-domain.com`
+- **API 文档**：`http://your-domain.com/swagger/index.html`
+- **健康检查**：`https://your-domain.com/api/health`
+
+## 3.7 宿主机 Nginx 反代（可选）
+
+如需通过宿主机 Nginx 统一配置公网域名、HTTPS 证书或多站点入口，可将 `deploy/docker-compose.yml` 中的端口映射改为非 80 端口（如 `8080:80`），再由宿主机 Nginx 反向代理到容器内 Nginx。
+
+此时请求链路为：
+
+```text
+浏览器 -> 宿主机 Nginx -> nacos-switch 容器内 Nginx -> Go 后端 / 前端 SSR 服务
+```
+
+### 3.7.1 HTTP 示例
+
+```bash
+server {
+    listen 80;
+    server_name your-domain.com;
+
+    # 限制上传文件大小（可选）
+    client_max_body_size 500m;
+
+    # 日志配置
+    access_log /usr/local/nginx/logs/nacos-switch-access.log;
+    error_log /usr/local/nginx/logs/nacos-switch-error.log warn;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 超时配置
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+### 3.7.2 HTTPS 示例
+
+> HTTPS 示例（含 80→443 跳转，请替换证书路径）：
+
+```nginx
+# HTTP 80端口配置，自动重定向到HTTPS
+server {
+    listen 80;
+    server_name your-domain.com;   # 修改为你的域名/主机名，例如：nacos-switch.cn
+    return 301 https://$host$request_uri;
+}
+
+# nacos-switch 站点 HTTPS 配置
+server {
+    # listen 443 ssl http2;  # Nginx 1.25 以下版本写法
+    listen 443 ssl;
+    http2 on;
+    server_name your-domain.com;   # 修改为你的域名/主机名，例如：nacos-switch.cn
+
+    # 证书路径（替换为实际证书文件）
+    ssl_certificate     /usr/local/nginx/ssl/your-domain.com.pem;  # 例如：/usr/local/nginx/ssl/nacos-switch.cn.pem
+    ssl_certificate_key /usr/local/nginx/ssl/your-domain.com.key;  # 例如：/usr/local/nginx/ssl/nacos-switch.cn.key
+
+    # SSL安全优化
+    ssl_protocols              TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers  on;
+    ssl_ciphers                ECDHE-RSA-AES256-GCM-SHA512:DHE-RSA-AES256-GCM-SHA512:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384;
+    ssl_session_timeout        10m;
+    ssl_session_cache          shared:SSL:10m;
+
+    # 限制上传文件大小（可选）
+    client_max_body_size 500m;
+
+    # 日志配置
+    access_log /usr/local/nginx/logs/nacos-switch-access.log;
+    error_log /usr/local/nginx/logs/nacos-switch-error.log warn;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 超时配置
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+# 四、生产环境部署
+
+## 4.1 克隆项目
+
+```bash
+git clone https://github.com/zyx3721/nacos-switch.git /data/nacos-switch
+cd /data/nacos-switch
+```
+
+## 4.2 后端构建与配置
+
+1. 进入后端目录下载相关依赖：
+
+```bash
+cd backend
+go mod download
+```
+
+2. 配置环境变量：
+
+```bash
+# 步骤1：复制模板文件
+cp .env.example .env
+
+# 步骤2：编辑 .env，按实际环境修改监听地址、密钥等信息
+vim .env
+# 后端监听地址
+ADDR=127.0.0.1:8080
+
+# SQLite 数据库文件路径
+DB_PATH=./data/nacos_switch.db
+
+# Agent 注册令牌初始值；留空时自动生成并保存到 SQLite
+AGENT_TOKEN=
+
+# Agent 任务超时（秒），范围 5-600
+TASK_TIMEOUT_SEC=60
+
+# 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会立即清理
+NGINX_BACKUP_KEEP=20
+
+# 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
+AUDIT_LOG_DAYS=180
+
+# 访问白名单；逗号分隔的 CIDR 或 IP，留空表示不限制
+# 示例：10.0.0.0/8,192.168.1.0/24,192.168.1.10
+# 格式不合法时服务端启动失败
+ACCESS_ALLOWLIST=
+
+# 是否在心跳发现新版本时自动更新 Agent；true / false
+AUTO_UPDATE=false
+```
+
+**配置参数说明详情见 [2.3](#23-后端配置与启动)。**
+
+3. 构建后端可执行文件：
+
+```bash
+go build -o nacos-switch cmd/server/main.go
+```
+
+4. 运行后端服务： 
+
+```bash
+# 方式1：前台运行（终端关闭则服务停止）
+./nacos-switch
+
+# 方式2：后台运行（日志输出到 app.log）
+nohup ./nacos-switch > app.log 2>&1 &
+```
+
+`./nacos-switch -v` 可查看版本信息（版本、commit、构建时间），`-h` 查看全部命令行参数，各参数优先级高于同名环境变量，详见 [2.3](#23-后端配置与启动) 的命令行参数表。
+
+```bash
+# 方法3：加入 systemd 管理启动运行
+# 服务配置参考如下，请自行修改相应目录路径
+cat > /etc/systemd/system/nacos-switch.service <<EOF
+[Unit]
+Description=Nacos Switch Golang Service
+After=network.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/data/nacos-switch/backend
+ExecStart=/data/nacos-switch/backend/nacos-switch
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65535
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nacos-switch
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# 重载服务配置并启动
+systemctl daemon-reload
+systemctl start nacos-switch
+
+# 设置开机自启
+systemctl enable --now nacos-switch
+```
+
+## 4.3 Agent 构建与配置
+
+**注：这一步只在 Nginx 服务器上，并只需配置启动 Agent。**
+
+1. 在 Nginx 服务器上进入 Agent 目录，下载相关依赖：
+
+```bash
+cd agent
+go mod download
+```
+
+2. 创建 `config.json` 文件配置信息：
+
+```bash
+vim config.json
+# Agent 配置
+{
+  "serverUrl": "",
+  "token": "",
+  "hostname": "",
+  "heartbeatSec": 30,
+  "logFile": "",
+  "logMaxMb": 10,
+  "logBackups": 2
+}
+```
+
+**配置参数说明详情见 [2.4](#24-Agent 配置与启动)。**
+
+3. 构建 Agent 可执行文件：
+
+```bash
+# Linux amd64
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/nacos-nginx-agent ./cmd/nacos-nginx-agent
+
+# Linux arm64
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/nacos-nginx-agent-arm64 ./cmd/nacos-nginx-agent
+```
+
+> **参数解释**：
+>
+> - `CGO_ENABLED`：是否启用 CGO，`0` 表示关闭。关掉后不链接系统 libc，产物是纯静态二进制，放到任何发行版（含 Alpine、精简镜像）都能直接跑，不依赖目标机的 glibc 版本
+> - `GOOS`：目标操作系统，`linux` 或 `windows`。交叉编译时在这里指定，与当前构建机无关
+> - `GOARCH`：目标 CPU 架构，`amd64` 对应 x86_64，`arm64` 对应 ARM 64 位（鲲鹏、飞腾、Apple 芯片等）
+> - `-trimpath`：编译时抹掉源码绝对路径，产物里只留模块相对路径。既避免泄露构建机目录，也让同样源码多次构建的结果可复现
+> - `-ldflags`：传给链接器的参数，这里用于裁剪体积
+>   - `-s`：去掉符号表与调试符号表
+>   - `-w`：去掉 DWARF 调试信息
+>   - 两项合用通常能再缩小 20%~30% 体积，代价是产物无法用 dlv、gdb 直接调试；需要线上排查时请另编一份不带裁剪的版本
+>
+> **说明**：**必须使用包目录 `./cmd/nacos-nginx-agent`**：该目录下的 `version_marker.go` 会写入 `nacos-nginx-agent-version:X.Y.Z` 标记，管理端上传二进制时据此自动识别版本。若只编译 `cmd/nacos-nginx-agent/main.go`，程序仍能运行，但产物不含该标记，上传时只能手工填写版本号。
+>
+> 发布新版本时同步修改两处版本号：`internal/config/config.go` 的 `Version`（运行期上报）与 `cmd/nacos-nginx-agent/version_marker.go` 的 `embeddedVersion`（服务端识别）。
+
+4. 运行 Agent 服务：
+
+```bash
+./nacos-nginx-agent -install
+systemctl status nacos-nginx-agent
+```
+
+`-install` 会自动写入 `/etc/systemd/system/nacos-nginx-agent.service`（`ExecStart` 为安装时二进制的绝对路径并带 `-config`，`StandardOutput` 与 `StandardError` 为 `null`，`SyslogIdentifier=nacos-nginx-agent`），日志由 Agent 自己写入二进制同目录的 `agent.log`。
+
+二进制放在哪个目录都可以（当前目录、`/opt/nacos-nginx-agent/`、`/usr/local/bin/` 均可），只要满足：
+
+- **路径稳定**：不要放在 `/tmp`、解压即弃的目录或会被清理的位置
+- **就位后再安装**：安装后再移动或改名二进制，需 `-uninstall` 重新安装
+
+若希望手工接管单元文件，等价写法如下：
+
+```bash
+# 配置 systemd
+cat > /etc/systemd/system/nacos-nginx-agent.service <<EOF
+[Unit]
+Description=Nacos Switch Nginx Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 改成二进制的实际绝对路径
+ExecStart=/data/nacos-switch/agent/nacos-nginx-agent -config /data/nacos-switch/agent/config.json
+StandardOutput=null
+StandardError=null
+SyslogIdentifier=nacos-nginx-agent
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+# 重载服务配置并启动
+systemctl daemon-reload
+systemctl start nacos-nginx-agent
+# 设置开机自启
+systemctl enable --now nacos-nginx-agent
+```
+
+5. 升级与回滚：
+
+升级通过管理端「Agent 管理 → Agent 更新」完成（Agent 仅以 Linux 服务方式部署）：先按架构上传新版本二进制（`linux/amd64`、`linux/arm64`），再在 Agent 列表点击「更新」推送单机，或在「Agent 更新」中按全部主机 / 指定 IP / CIDR / IP 范围批量推送。开启全局 `AUTO_UPDATE` 或单台 Agent 的自动更新后，Agent 心跳发现服务端存在更高版本时会自动下发更新；服务端按 Agent 上报的架构选择对应最新二进制，版本不高于当前版本时跳过，未上传对应架构二进制的主机也会跳过并给出提示。
+
+Agent 收到 `update` 任务后下载到 `<二进制>.new`，校验 SHA-256，把当前二进制备份为 `<二进制>.bak` 并替换，随后启动新进程并退出旧进程；新版本启动后会重新心跳并上报版本。升级失败或新版本无法启动时，把 `<二进制>.bak` 改回原文件名并执行 `systemctl restart nacos-nginx-agent`（安装时自定义的服务名以其为准）即可回滚；回滚后服务端会在下一次心跳中恢复为旧版本号。
+
+## 4.4 前端构建与配置
+
+1. 进入前端目录下载相关依赖：
+
+```bash
+cd frontend
+npm install
+```
+
+2. 构建前端项目：
+
+```bash
+npm run build
+```
+
+构建产物在 `.output` 目录。当前前端使用 TanStack React Start + Nitro，构建后会生成可直接运行的 Node 服务端入口和静态资源目录：
+
+- `.output/server/index.mjs`：生产环境 Node SSR 入口；
+- `.output/public/`：浏览器静态资源，包含 JS、CSS、favicon 等文件；
+- 生产环境浏览器侧的 `/api/` 请求统一通过 Nginx 将 `/api/` 反向代理到后端，前端无需单独配置 API 地址；但 SSR 进程启动时会主动访问后端拉取品牌配置，把站点名与图标直出进首帧 HTML。
+
+因此生产部署时需要先启动 `.output/server/index.mjs`，再由 Nginx 将页面请求反向代理到该前端服务；不要只把 `.output/public` 配置为 Nginx 静态根目录，否则服务端渲染页面无法正常返回。
+
+3. 启动前端 SSR 服务：
+
+```bash
+# 方式1：前台运行（终端关闭则服务停止）
+HOST=127.0.0.1 PORT=5173 npm run start
+
+# 方式2：后台运行（日志输出到 ns-frontend.log）
+nohup env HOST=127.0.0.1 PORT=5173 npm run start > ns-frontend.log 2>&1 &
+```
+
+## 4.5 配置 Nginx 反向代理
+
+在服务器上准备前端目录（例如 `/data/nacos-switch/frontend/.output`），**将本地 `.output` 目录中的所有文件和子目录整体上传到该目录**，保持 `public/` 与 `server/` 结构不变，例如：
+
+```bash
+/data/nacos-switch/frontend/.output/
+├── public/
+│   ├── assets/             # 前端浏览器端 JS/CSS 静态资源
+│   └── favicon.svg         # 站点图标
+└── server/
+    └── index.mjs           # Nitro 生产 SSR 入口
+```
+
+上传完成后，在 `.output` 所属的前端项目目录执行 `HOST=127.0.0.1 PORT=5173 npm run start` 启动前端服务。Nginx 的 `/` 请求应反向代理到该服务，例如下方示例中的 `127.0.0.1:5173`；`/api/` 和 `/swagger/` 仍反向代理到 Go 后端 `127.0.0.1:8080`。
+
+### 4.5.1 HTTP 示例
+
+> 配置 Nginx （按需替换域名/路径/证书），`HTTP 示例` ：
+
+```bash
+server {
+    listen 80;
+    server_name your-domain.com;   # 修改为你的域名/主机名，例如：nacos-switch.cn
+    
+    # 限制上传文件大小（可选）
+    client_max_body_size 500m;
+    
+    # 日志配置
+    access_log /usr/local/nginx/logs/nacos-switch-access.log;
+    error_log /usr/local/nginx/logs/nacos-switch-error.log warn;
+
+    # 前端静态资源：直接读取 .output/public，避免 JS/CSS 经过 SSR 服务
+    location ^~ /assets/ {
+        root /data/nacos-switch/frontend/.output/public;
+        try_files $uri =404;
+        access_log off;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+    
+    # 站点图标
+    location = /favicon.svg {
+        root /data/nacos-switch/frontend/.output/public;
+        try_files $uri =404;
+        access_log off;
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+
+    # 后端 API 反向代理
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;  # 与后端 API 相同地址
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+        proxy_buffering off;
+    }
+    
+    # 后端 downlaod 反向代理
+    location /download/ {
+        proxy_pass http://127.0.0.1:8080;  # 与后端 API 相同地址
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+
+    # 后端 API 文档
+    location /swagger/ {
+        proxy_pass http://127.0.0.1:8080;  # 与后端 API 相同地址
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    
+    location = /swagger {
+        return 302 /swagger/index.html;
+    }
+
+    # 前端 Nitro SSR 服务
+    location / {
+        proxy_pass http://127.0.0.1:5173;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 健康检查
+    location = /health {
+        proxy_pass http://127.0.0.1:8080/api/health;
+    }
+}
+```
+
+### 4.5.2 HTTPS 示例
+
+> HTTPS 示例（含 80→443 跳转，请替换证书路径）：
+
+```bash
+# HTTP 80端口配置，自动重定向到HTTPS
+server {
+    listen 80;
+    server_name your-domain.com;   # 修改为你的域名/主机名，例如：nacos-switch.cn
+    return 301 https://$host$request_uri;
+}
+
+# nacos-switch 站点 HTTPS 配置
+server {
+    # listen 443 ssl http2;  # Nginx 1.25 以下版本写法
+    listen 443 ssl;
+    http2 on;
+    server_name your-domain.com;   # 修改为你的域名/主机名，例如：nacos-switch.cn
+    
+    # 证书路径（替换为实际证书文件）
+    ssl_certificate     /usr/local/nginx/ssl/your-domain.com.pem;  # 例如：/usr/local/nginx/ssl/nacos-switch.cn.pem
+    ssl_certificate_key /usr/local/nginx/ssl/your-domain.com.key;  # 例如：/usr/local/nginx/ssl/nacos-switch.cn.key
+    
+    # SSL安全优化
+    ssl_protocols              TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers  on;
+    ssl_ciphers                ECDHE-RSA-AES256-GCM-SHA512:DHE-RSA-AES256-GCM-SHA512:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384;
+    ssl_session_timeout        10m;
+    ssl_session_cache          shared:SSL:10m;
+    
+    # 限制上传文件大小（可选）
+    client_max_body_size 500m;
+    
+    # 日志配置
+    access_log /usr/local/nginx/logs/nacos-switch-access.log;
+    error_log /usr/local/nginx/logs/nacos-switch-error.log warn;
+
+    # 前端静态资源：直接读取 .output/public，避免 JS/CSS 经过 SSR 服务
+    location ^~ /assets/ {
+        root /data/nacos-switch/frontend/.output/public;
+        try_files $uri =404;
+        access_log off;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+    
+    # 站点图标
+    location = /favicon.svg {
+        root /data/nacos-switch/frontend/.output/public;
+        try_files $uri =404;
+        access_log off;
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+
+    # 后端 API 反向代理
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;  # 与后端 API 相同地址
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+        proxy_buffering off;
+    }
+    
+    # 后端 downlaod 反向代理
+    location /download/ {
+        proxy_pass http://127.0.0.1:8080;  # 与后端 API 相同地址
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+
+    # 后端 API 文档
+    location /swagger/ {
+        proxy_pass http://127.0.0.1:8080;  # 与后端 API 相同地址
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    
+    location = /swagger {
+        return 302 /swagger/index.html;
+    }
+
+    # 前端 Nitro SSR 服务
+    location / {
+        proxy_pass http://127.0.0.1:5173;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 健康检查
+    location = /health {
+        proxy_pass http://127.0.0.1:8080/api/health;
+    }
+}
+```
+
+## 4.6 访问系统
+
+服务启动后，访问以下地址：
+
+- **首页**：`http://your-domain.com`
+- **API 文档**：`http://your-domain.com/swagger/index.html`
+- **健康检查**：`http://your-domain.com/api/health`
+
+
+
+# 五、使用说明
+
+## 5.1 环境配置
+
+字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| 名称 | 唯一，如 `UAT-ERP` |
+| 版本 | 1.x / 2.x / 3.x |
+| 地址 | Nacos 地址，不带尾部斜杠 |
+| 命名空间 / 分组 / 集群 | 默认 `public` / `DEFAULT_GROUP` / `DEFAULT` |
+| 用户名 / 密码 | 开启鉴权时填写；密码加密存储 |
+| AccessToken | 可手工指定；为空自动登录获取 |
+| 并发数 | 1-64 |
+| 默认 nginx 目标 | 可在执行时覆盖 |
+| 启用 | 停用后不出现在执行页 |
+
+操作：添加、编辑、复制、启用/停用、删除、测试连通性。复制会打开表单预填副本，删除前会检查是否有运行中的批次。
+
+## 5.2 实例管理
+
+1. 选择环境，页面自动加载服务与实例。
+2. 使用搜索与状态筛选；多选或「全选本页」。
+3. 点击「上线」或「下线」，确认弹窗展示数量与 nginx 目标。
+4. 执行中通过 SSE 查看进度；结束后可「重试失败项」。
+
+执行语义：
+
+| 动作 | 顺序 | 失败处理 |
+| --- | --- | --- |
+| 下线 | 注释 nginx → `nginx -t` → reload → Nacos 下线 | nginx 失败：不下线；Nacos 失败：nginx 保持注释并提示 |
+| 上线 | Nacos 上线 → 恢复 nginx → test → reload | Nacos 失败：不处理 nginx；nginx 失败：实例已上线并提示 |
+
+## 5.3 Nginx 配置
+
+目标字段：Agent、配置文件（多行文本，一行一个绝对路径，支持 `*` 等通配符）、启用状态、备注。nginx 可执行文件由 Agent 自动探测，备份默认写在配置文件同目录；`nginx -t` 与 reload 成功后立即删除本次备份，失败或回滚时保留备份以便排查。
+
+- **探测**：检查文件可读写、nginx 版本与 `nginx -t`。
+- **解析**：列出 location 块、upstream server 行与当前标记。
+- **变更**：查看注释/恢复记录。
+- **恢复**：按地址恢复或从备份文件整体恢复。
+- **test / reload**：单独执行 `nginx -t` 或 reload。
+
+## 5.4 Agent 管理
+
+页面分为三个页签：
+
+- **Agent 列表**：展示主机、平台/架构、版本、在线状态、最近心跳；可单独启用自动更新、推送单机更新与查看最近任务。
+- **Agent 令牌**：维护多个注册令牌，支持名称、绑定主机、启用/停用、删除与复制；令牌表记录最后使用时间。Agent 全程使用该令牌直连，停用或删除后下一次心跳即失效。
+- **Agent 更新**：仅托管 Linux amd64/arm64 二进制，记录 SHA-256；按架构槽位上传，支持向全部主机或指定 IP/CIDR/IP 范围批量推送更新。
+
+## 5.5 审计日志
+
+记录实例管理、环境配置、Nginx 配置与 Agent 管理操作，包含时间、模块、操作、目标、来源 IP、结果与详情。支持关键字、时间范围、模块和结果筛选，可查看详情、导出或清空当前筛选结果。批量上下线以批次汇总记录，执行过程仍在实例管理的实时进度弹窗中展示；批次详情中可继续展开每个实例的服务、地址与成功/跳过/失败结果。
+
+## 5.6 运行配置
+
+以下配置通过后端环境变量或 `.env` 设置，修改后需重启服务端：
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `TASK_TIMEOUT_SEC` | 60 | Agent 任务超时秒数，范围 5-600 |
+| `NGINX_BACKUP_KEEP` | 20 | 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会被立即清理 |
+| `AUDIT_LOG_DAYS` | 180 | 审计日志保留天数，范围 1-3650；同时清理过期批次记录与 Agent 任务 |
+| `ACCESS_ALLOWLIST` | 空 | 逗号分隔的 CIDR 或 IP；留空不限制 |
+| `AUTO_UPDATE` | false | 全局 Agent 自动更新开关 |
+
+`ACCESS_ALLOWLIST` 示例：`10.0.0.0/8,192.168.1.0/24,192.168.1.10`。格式不合法、包含空项或数值超出范围时，后端启动会直接报错并退出。
+
+# 六、API 文档
+
+## 6.1 在线文档与响应格式
+
+服务启动后可访问：
+
+- Swagger UI：`http://<服务端>/swagger/index.html`
+- OpenAPI JSON：`http://<服务端>/swagger/doc.json`
+
+本地直接运行时为 `http://127.0.0.1:8080/swagger/index.html`。接口变更后在 `backend/` 执行 `swag init -g cmd/server/main.go -o docs --parseInternal` 重新生成。
+
+响应格式：
+
+```json
+{"code":0,"message":"ok","data":{}}
+```
+
+错误：HTTP 4xx/5xx，`code` 为状态码，`message` 为错误说明。SSE 使用 `event:` + `data:`。
+
+## 6.2 控制台接口
+
+以下分组与 Swagger UI 的分组（`@Tags`）一致。
+
+### 6.2.1 健康检查
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/health` | 健康检查 |
+
+### 6.2.2 概览
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/dashboard` | 获取概览统计 |
+
+### 6.2.3 环境
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/environments` | 获取环境列表 |
+| POST | `/api/environments` | 新增环境 |
+| GET | `/api/environments/{id}` | 获取环境详情 |
+| PUT | `/api/environments/{id}` | 更新环境 |
+| DELETE | `/api/environments/{id}` | 删除环境 |
+| POST | `/api/environments/{id}/copy` | 复制环境 |
+| POST | `/api/environments/{id}/test` | 测试环境连通性 |
+| GET | `/api/environments/{id}/instances` | 加载环境实例 |
+
+### 6.2.4 nginx 目标
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/nginx-targets` | 获取 nginx 目标列表 |
+| POST | `/api/nginx-targets` | 新增 nginx 目标 |
+| GET | `/api/nginx-targets/{id}` | 获取 nginx 目标详情 |
+| PUT | `/api/nginx-targets/{id}` | 更新 nginx 目标 |
+| DELETE | `/api/nginx-targets/{id}` | 删除 nginx 目标 |
+| POST | `/api/nginx-targets/{id}/probe` | 探测 nginx 目标 |
+| POST | `/api/nginx-targets/{id}/scan` | 解析 nginx 配置 |
+| GET | `/api/nginx-targets/{id}/changes` | 获取 nginx 变更记录（`active=1` 只看未恢复） |
+| POST | `/api/nginx-targets/{id}/restore` | 按地址或备份恢复 |
+| POST | `/api/nginx-targets/{id}/test` | 校验 nginx 配置 |
+| POST | `/api/nginx-targets/{id}/reload` | 重载 nginx |
+
+### 6.2.5 批次
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/operations` | 创建批量上下线批次 |
+| GET | `/api/operations/{id}` | 获取批次详情与实例执行明细 |
+| GET | `/api/operations/{id}/events` | 订阅批次进度（SSE） |
+
+### 6.2.6 Agent 管理
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/agents` | 获取 Agent 列表（含 `online` 实时连接状态） |
+| GET | `/api/agents/binaries` | 获取 Agent 二进制列表 |
+| POST | `/api/agents/binaries` | 上传 Agent 二进制 |
+| DELETE | `/api/agents/binaries/{id}` | 删除 Agent 二进制 |
+| POST | `/api/agents/push` | 按架构批量推送更新（`arch=amd64/arm64`） |
+| GET | `/api/agents/{id}` | 获取 Agent 详情与任务 |
+| PUT | `/api/agents/{id}` | 修改 Agent 自动更新开关 |
+| DELETE | `/api/agents/{id}` | 删除 Agent 主机 |
+| POST | `/api/agents/{id}/update` | 推送单个 Agent 更新 |
+
+### 6.2.7 Agent 令牌
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/agent-tokens` | 获取 Agent 令牌列表 |
+| POST | `/api/agent-tokens` | 创建 Agent 令牌 |
+| PUT | `/api/agent-tokens/{id}` | 更新 Agent 令牌 |
+| DELETE | `/api/agent-tokens/{id}` | 删除 Agent 令牌 |
+
+### 6.2.8 审计
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/audit` | 获取审计日志（支持 `q`、`module`、`result`、`start`、`end`、`limit`、`offset`） |
+| POST | `/api/audit/clear` | 按 ID 清空审计日志 |
+
+## 6.3 Agent 通道
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/agent/heartbeat` | 心跳 |
+| GET | `/api/agent/ws` | WebSocket |
+| GET | `/api/agent/download` | 下载二进制 |
+| POST | `/api/agent/tasks/{key}/result` | HTTP 兜底回执 |
+| GET | `/download/nacos-nginx-agent` | 公开首次下载 |
+
+# 七、数据库说明
+
+| 表 | 主要字段 |
+| --- | --- |
+| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、默认 nginx 目标 |
+| `nginx_target` | 名称、Agent、配置文件、启用、备注 |
+| `agent` | UUID、主机、平台/架构、版本、IP、状态、自动更新、心跳 |
+| `agent_token` | 注册令牌、名称、绑定主机、启用状态、最后使用时间 |
+| `agent_binary` | 平台、架构、版本、Go 版本、文件名、路径、SHA-256、大小 |
+| `agent_task` | 任务键、Agent、类型、参数、状态、结果、错误、来源 IP |
+| `operation` | 环境、动作、nginx 目标、来源 IP、计数、状态、时间 |
+| `operation_item` | 批次、服务、IP、端口、集群、原状态、结果、nginx 结果、耗时 |
+| `nginx_change` | 目标、批次、地址、类型、行号、备份文件、状态 |
+| `audit_log` | 时间、模块、来源 IP、操作、目标、详情、结果、关联批次 ID |
+| `app_secret` | 凭据加密密钥（首次启动生成并持久化） |
+
+所有时间使用 UTC RFC3339 字符串；SQLite 开启 WAL、`busy_timeout=5000`、`foreign_keys=ON`。
+
+# 八、Agent 协议
+
+## 8.1 认证
+
+| 请求 | 凭据 | 位置 |
+| --- | --- | --- |
+| 心跳 / WebSocket / 下载 | Agent 注册令牌 | `X-Agent-Token` 请求头（也支持 `?token=`） |
+| Agent 标识 | 机器标识 | 心跳请求体 `uuid`；WebSocket 查询参数 `uuid` |
+
+## 8.2 心跳
+
+心跳请求：
+
+```json
+{
+  "uuid": "机器标识（Linux machine-id 或本地回退 UUID）",
+  "hostname": "nginx-01",
+  "platform": "linux",
+  "arch": "amd64",
+  "version": "0.1.0"
+}
+```
+
+心跳响应：
+
+```json
+{"code":0,"message":"ok","data":{"agentId":1,"serverTime":"...","heartbeatSec":30}}
+```
+
+服务端按 `uuid` 新增或刷新 Agent 记录；WebSocket 握手前必须先成功发送一次心跳。
+
+## 8.3 WebSocket 消息
+
+服务端下发：
+
+```json
+{
+  "type": "task",
+  "taskId": "任务键",
+  "taskType": "disable",
+  "payload": {},
+  "timeoutSec": 60
+}
+```
+
+Agent 回执：
+
+```json
+{"type":"task_result","taskId":"任务键","ok":true,"result":{},"error":""}
+```
+
+## 8.4 任务类型
+
+| taskType | payload | result |
+| --- | --- | --- |
+| `probe` | `confPath` | 文件与 nginx 可用性、`nginx -t` |
+| `scan` | `confPath` | locations、servers、markers |
+| `disable` | `confPath`、`address`、`backupKeep` | changed、matched、message（成功后 backupFile 为空） |
+| `enable` | 同上 | 同上 |
+| `test` | - | output |
+| `reload` | - | output |
+| `list_changes` | `confPath` | 标记列表 |
+| `restore_backup` | `confPath`、`backupFile` | changed、message（成功后安全备份已清理） |
+| `update` | `version`、`sha256`、`downloadUrl` | version、sha256 |
+
+## 8.5 更新流程
+
+1. 服务端比较 Agent 版本与平台/架构最新托管版本。
+2. 手动推送或自动更新触发 `update`。
+3. Agent 下载到 `<exe>.new` 并校验 SHA-256。
+4. Linux：当前二进制改名为 `.bak`，新文件 rename，启动新进程并退出旧进程。
+5. Windows：写辅助批处理，退出后替换并启动。
+6. 失败保留 `.bak` 供回滚。
+
+## 8.6 安全约束
+
+- 只接受固定任务类型，不执行任意 Shell。
+- `confPath` 支持多行绝对路径与 `*` 通配符；由控制台目标配置下发，Agent 只展开并处理匹配到的普通文件。
+- 备份文件必须符合 `<conf>.nacos-switch.bak.*` 命名，默认与配置文件同目录。
+- 同一配置文件串行修改（进程内互斥 + 锁文件）。
+- 修改前备份，`nginx -t` 或 reload 失败自动回滚；回滚后执行 `nginx -t` 校验，不自动 reload。
+- 成功 reload 后删除本次任务创建的备份；失败或回滚场景保留备份，便于人工排查。
+
+# 九、常见问题与排障
+
+| 现象 | 排查 |
+| --- | --- |
+| 控制台打不开 | 检查 `ADDR`、防火墙、反向代理；`/api/health` 是否 200 |
+| 环境测试失败 | 地址、鉴权、命名空间；查看返回的 HTTP/code/message |
+| Agent 离线 | `serverUrl`、网络；查看 Agent 日志 |
+| 注册失败 | 「Agent 令牌」中是否存在启用且主机名匹配的令牌；Agent 时间是否偏差过大 |
+| 探测提示未匹配到配置文件 | 检查 nginx 目标中的多行路径与通配符是否能匹配实际文件 |
+| `nginx -t` 失败 | 查看输出；确认目标文件被主配置 include |
+| reload 失败 | Agent 是否有权限向 nginx master 发信号；pid 路径 |
+| 下线后 nginx 未变化 | 解析确认地址命中；回环地址按 `127.0.0.1:端口` 兜底 |
+| 临时实例恢复 | 客户端心跳维持，结合发布流程处理 |
+| SSE 无进度 | 反向代理是否关闭缓冲；是否被中间层超时 |
+
+# 十、安全建议
+
+- 默认只监听回环；对外部署改 `0.0.0.0` 后必须配置白名单或反向代理。
+- 不要直接暴露公网；必须时前置 VPN 或零信任网关。
+- 凭据加密密钥保存在数据库 `app_secret` 表；升级或搬移时仅需备份数据库。
+- 注册令牌按环境或用途分开发放，定期停用或删除；Agent 直连时立即失效。
+- nginx 目标只填写确需操作的配置文件或窄范围通配符，避免扩大修改面。
+- 备份 `data/nacos_switch.db`。
+
+# 十一、开发与验证
+
+```bash
+# 后端
+cd backend && go vet ./... && go test ./...
+
+# 前端
+cd frontend && npm run type-check && npm run build && npm run format
+
+# Agent
+cd agent && go vet ./... && go test ./...
+```
+
+测试覆盖：
+
+- 后端：Nacos 响应解析、AES 加解密、版本比较。
+- Agent：17 个 nginx 场景（location、upstream、回滚、CRLF、幂等、扫描）。
+- 联调：桩 Nacos 1.x/2.x/3.x、真实 Agent、探测/扫描/注释/恢复、SSE、二进制上传下载。
+
+# 十二、文档与版本
+
+- [README](../README.md)
+- [English README](../README.en.md)
+- [Agent 协议](agent-protocol.md)
+
+版本历史维护在 README：
+
+- 应用：`vX.Y.Z`
+- Agent：`agent-vX.Y.Z`

@@ -1,0 +1,242 @@
+import type { ReactNode } from 'react';
+import { Copy, Pencil, Plus } from 'lucide-react';
+import type { Environment, NginxTarget } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Input, Select } from '@/components/ui/input';
+import { Spinner, Switch } from '@/components/ui/primitives';
+
+export type EnvironmentForm = {
+  name: string;
+  version: string;
+  serverUrl: string;
+  namespace: string;
+  group: string;
+  cluster: string;
+  username: string;
+  password: string;
+  accessToken: string;
+  parallel: number;
+  nginxTargetId: number | null;
+  enabled: boolean;
+  remark: string;
+};
+
+export const emptyEnvironmentForm: EnvironmentForm = {
+  name: '',
+  version: '1.x',
+  serverUrl: 'http://127.0.0.1:8848',
+  namespace: 'public',
+  group: 'DEFAULT_GROUP',
+  cluster: 'DEFAULT',
+  username: '',
+  password: '',
+  accessToken: '',
+  parallel: 8,
+  nginxTargetId: null,
+  enabled: true,
+  remark: '',
+};
+
+export function EnvironmentDialog({
+  open,
+  editing,
+  copySource,
+  form,
+  targets,
+  saving,
+  onOpenChange,
+  onChange,
+  onSave,
+}: {
+  open: boolean;
+  editing: Environment | null;
+  copySource: Environment | null;
+  form: EnvironmentForm;
+  targets: NginxTarget[];
+  saving: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChange: <K extends keyof EnvironmentForm>(key: K, value: EnvironmentForm[K]) => void;
+  onSave: () => void;
+}) {
+  const update = <K extends keyof EnvironmentForm>(key: K, value: EnvironmentForm[K]) =>
+    onChange(key, value);
+  const Icon = editing ? Pencil : copySource ? Copy : Plus;
+  const title = editing ? '编辑环境' : copySource ? '复制环境' : '添加环境';
+  const credentialHint = copySource
+    ? '留空沿用原环境凭据；填写则覆盖副本凭据'
+    : editing
+      ? '留空表示保持不变'
+      : undefined;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl">
+        <div className="flex items-center gap-2 border-b border-[var(--ns-border)] px-6 py-4 pr-16">
+          <Icon size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
+          <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
+        </div>
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+          <FormRow label="名称" required>
+            <Input
+              value={form.name}
+              onChange={event => update('name', event.target.value)}
+              placeholder="如：生产环境"
+            />
+          </FormRow>
+          <FormRow label="Nacos 版本" required>
+            <Select value={form.version} onChange={event => update('version', event.target.value)}>
+              <option value="1.x">1.x</option>
+              <option value="2.x">2.x</option>
+              <option value="3.x">3.x</option>
+            </Select>
+          </FormRow>
+          <FormRow label="服务地址" required>
+            <Input
+              value={form.serverUrl}
+              onChange={event => update('serverUrl', event.target.value)}
+              placeholder="http://127.0.0.1:8848"
+            />
+          </FormRow>
+          <FormRow label="命名空间">
+            <Input
+              value={form.namespace}
+              onChange={event => update('namespace', event.target.value)}
+            />
+          </FormRow>
+          <FormRow label="分组">
+            <Input value={form.group} onChange={event => update('group', event.target.value)} />
+          </FormRow>
+          <FormRow label="集群">
+            <Input value={form.cluster} onChange={event => update('cluster', event.target.value)} />
+          </FormRow>
+          <FormRow label="并发数" hint="批量操作时同时处理的实例数量，范围为：1-64">
+            <Input
+              type="number"
+              min={1}
+              max={64}
+              value={form.parallel}
+              onChange={event => update('parallel', Number(event.target.value))}
+              onBlur={() => {
+                const value = Number.isFinite(form.parallel) ? Math.trunc(form.parallel) : 1;
+                update('parallel', Math.min(64, Math.max(1, value)));
+              }}
+            />
+          </FormRow>
+          <FormRow label="用户名">
+            <Input
+              value={form.username}
+              onChange={event => update('username', event.target.value)}
+              placeholder="开启鉴权时填写"
+            />
+          </FormRow>
+          <FormRow label="密码" hint={credentialHint}>
+            <Input
+              type="password"
+              value={form.password}
+              onChange={event => update('password', event.target.value)}
+              placeholder={
+                copySource
+                  ? copySource.hasPassword
+                    ? '留空沿用原环境凭据'
+                    : '可留空'
+                  : editing?.hasPassword
+                    ? '已设置，留空保持不变'
+                    : '可留空'
+              }
+            />
+          </FormRow>
+          <FormRow label="AccessToken" hint={credentialHint}>
+            <Input
+              type="password"
+              value={form.accessToken}
+              onChange={event => update('accessToken', event.target.value)}
+              placeholder={
+                copySource
+                  ? copySource.hasToken
+                    ? '留空沿用原环境凭据'
+                    : '可留空，自动登录获取'
+                  : editing?.hasToken
+                    ? '已设置，留空保持不变'
+                    : '可留空，自动登录获取'
+              }
+            />
+          </FormRow>
+          <FormRow label="默认 nginx 目标" hint="批量上下线时默认联动的 nginx 目标，执行时可更换">
+            <Select
+              value={form.nginxTargetId ?? ''}
+              onChange={event =>
+                update('nginxTargetId', event.target.value ? Number(event.target.value) : null)
+              }
+            >
+              <option value="">不绑定</option>
+              {targets.length ? (
+                targets.map(target => (
+                  <option key={target.id} value={target.id}>
+                    {target.name}（{target.agentName || '未知 Agent'}）
+                  </option>
+                ))
+              ) : (
+                <option value="__none__" disabled>
+                  暂无 nginx 目标
+                </option>
+              )}
+            </Select>
+          </FormRow>
+          <FormRow label="备注">
+            <Input
+              value={form.remark}
+              onChange={event => update('remark', event.target.value)}
+              placeholder="可选"
+            />
+          </FormRow>
+          <FormRow label="启用">
+            <div className="flex items-center gap-3 pt-1.5">
+              <Switch
+                checked={form.enabled}
+                onChange={value => update('enabled', value)}
+                label="启用环境"
+              />
+            </div>
+          </FormRow>
+        </div>
+        <div className="flex justify-end gap-2 border-t border-[var(--ns-border)] px-6 py-4">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            取消
+          </Button>
+          <Button onClick={onSave} disabled={saving}>
+            {saving ? <Spinner /> : null}
+            保存
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FormRow({
+  label,
+  required = false,
+  hint,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-[128px_1fr] sm:items-start sm:gap-4">
+      <div className="text-sm leading-5 text-[var(--ns-text-muted)] sm:pt-2.5 sm:text-right">
+        {required ? <span className="mr-1 text-[var(--ns-danger)]">*</span> : null}
+        {label}
+      </div>
+      <div className="min-w-0">
+        {children}
+        {hint ? (
+          <p className="mt-1.5 text-xs leading-5 text-[var(--ns-text-muted)]">{hint}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}

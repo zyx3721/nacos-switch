@@ -1,0 +1,18 @@
+services:
+  nacos-switch:
+    image: registry.cn-shenzhen.aliyuncs.com/zyx3721/nacos-switch:latest
+    container_name: nacos-switch
+    privileged: true
+    restart: unless-stopped
+    networks:
+      - nacos_switch_network
+    ports:
+      - 80:80
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+
+networks:
+  nacos_switch_network:
+    driver: bridge

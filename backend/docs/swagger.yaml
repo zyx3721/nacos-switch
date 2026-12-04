@@ -1,0 +1,2436 @@
+basePath: /
+definitions:
+  nacos.Instance:
+    properties:
+      app:
+        type: string
+      cluster:
+        type: string
+      enabled:
+        type: boolean
+      ephemeral:
+        type: boolean
+      healthy:
+        type: boolean
+      ip:
+        type: string
+      metadata:
+        additionalProperties:
+          type: string
+        type: object
+      port:
+        type: integer
+      serviceName:
+        type: string
+      weight:
+        type: number
+    type: object
+  service.NginxMatched:
+    properties:
+      kind:
+        type: string
+      lineEnd:
+        type: integer
+      lineStart:
+        type: integer
+    type: object
+  swagger.agent:
+    properties:
+      arch:
+        type: string
+      autoUpdate:
+        type: boolean
+      createdAt:
+        type: string
+      hostname:
+        type: string
+      id:
+        type: integer
+      ip:
+        type: string
+      lastSeenAt:
+        type: string
+      platform:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+      uuid:
+        type: string
+      version:
+        type: string
+    type: object
+  swagger.agentBinary:
+    properties:
+      arch:
+        type: string
+      createdAt:
+        type: string
+      fileName:
+        type: string
+      goVersion:
+        type: string
+      id:
+        type: integer
+      platform:
+        type: string
+      sha256:
+        type: string
+      size:
+        type: integer
+      version:
+        type: string
+    type: object
+  swagger.agentTask:
+    properties:
+      agentId:
+        type: integer
+      createdAt:
+        type: string
+      error:
+        type: string
+      finishedAt:
+        type: string
+      id:
+        type: integer
+      operatorIp:
+        type: string
+      payload:
+        type: string
+      result:
+        type: string
+      startedAt:
+        type: string
+      status:
+        type: string
+      taskKey:
+        type: string
+      type:
+        type: string
+    type: object
+  swagger.agentToken:
+    properties:
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      hostname:
+        type: string
+      id:
+        type: integer
+      lastSeenAt:
+        type: string
+      name:
+        type: string
+      token:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  swagger.auditLog:
+    properties:
+      action:
+        type: string
+      at:
+        type: string
+      detail:
+        type: string
+      id:
+        type: integer
+      ip:
+        type: string
+      module:
+        type: string
+      operationId:
+        type: integer
+      result:
+        type: string
+      target:
+        type: string
+    type: object
+  swagger.environment:
+    properties:
+      accessToken:
+        type: string
+      cluster:
+        type: string
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      group:
+        type: string
+      hasPassword:
+        type: boolean
+      hasToken:
+        type: boolean
+      id:
+        type: integer
+      name:
+        type: string
+      namespace:
+        type: string
+      nginxTargetId:
+        type: integer
+      parallel:
+        type: integer
+      password:
+        type: string
+      remark:
+        type: string
+      serverUrl:
+        type: string
+      updatedAt:
+        type: string
+      username:
+        type: string
+      version:
+        type: string
+    type: object
+  swagger.heartbeatRequest:
+    properties:
+      arch:
+        type: string
+      hostname:
+        type: string
+      ip:
+        type: string
+      platform:
+        type: string
+      uuid:
+        type: string
+      version:
+        type: string
+    type: object
+  swagger.instanceLoadResult:
+    properties:
+      elapsedMs:
+        type: integer
+      instances:
+        items:
+          $ref: '#/definitions/nacos.Instance'
+        type: array
+      services:
+        type: integer
+      warnings:
+        items:
+          type: string
+        type: array
+    type: object
+  swagger.nacosInstance:
+    properties:
+      app:
+        type: string
+      cluster:
+        type: string
+      enabled:
+        type: boolean
+      ephemeral:
+        type: boolean
+      healthy:
+        type: boolean
+      ip:
+        type: string
+      metadata:
+        additionalProperties:
+          type: string
+        type: object
+      port:
+        type: integer
+      serviceName:
+        type: string
+      weight:
+        type: number
+    type: object
+  swagger.nginxChange:
+    properties:
+      address:
+        type: string
+      backupFile:
+        type: string
+      createdAt:
+        type: string
+      id:
+        type: integer
+      kind:
+        type: string
+      lineEnd:
+        type: integer
+      lineStart:
+        type: integer
+      operationId:
+        type: integer
+      restoredAt:
+        type: string
+      state:
+        type: string
+      targetId:
+        type: integer
+    type: object
+  swagger.nginxTarget:
+    properties:
+      agentId:
+        type: integer
+      agentName:
+        type: string
+      agentStatus:
+        type: string
+      confPath:
+        type: string
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: integer
+      name:
+        type: string
+      remark:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  swagger.nginxTaskResult:
+    properties:
+      alreadyDisabled:
+        type: boolean
+      alreadyEnabled:
+        type: boolean
+      backupFile:
+        type: string
+      changed:
+        type: boolean
+      matched:
+        items:
+          $ref: '#/definitions/service.NginxMatched'
+        type: array
+      message:
+        type: string
+      notFound:
+        type: boolean
+    type: object
+  swagger.operation:
+    properties:
+      action:
+        type: string
+      envId:
+        type: integer
+      envName:
+        type: string
+      failed:
+        type: integer
+      finishedAt:
+        type: string
+      id:
+        type: integer
+      message:
+        type: string
+      nginxTarget:
+        type: string
+      nginxTargetId:
+        type: integer
+      note:
+        type: string
+      skipped:
+        type: integer
+      sourceIp:
+        type: string
+      startedAt:
+        type: string
+      status:
+        type: string
+      success:
+        type: integer
+      total:
+        type: integer
+    type: object
+  swagger.operationItem:
+    properties:
+      cluster:
+        type: string
+      durationMs:
+        type: integer
+      id:
+        type: integer
+      ip:
+        type: string
+      message:
+        type: string
+      nginxResult:
+        type: string
+      operationId:
+        type: integer
+      port:
+        type: integer
+      prevEnabled:
+        type: boolean
+      result:
+        type: string
+      serviceName:
+        type: string
+    type: object
+  swagger.operationTrendPoint:
+    properties:
+      date:
+        type: string
+      failed:
+        type: integer
+      partial:
+        type: integer
+      running:
+        type: integer
+      success:
+        type: integer
+    type: object
+  swagger.swaggerAcceptedData:
+    properties:
+      accepted:
+        example: true
+        type: boolean
+    type: object
+  swagger.swaggerAcceptedResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerAcceptedData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentBinaryListResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/swagger.agentBinary'
+        type: array
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentBinaryResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.agentBinary'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentCountPair:
+    properties:
+      online:
+        example: 2
+        type: integer
+      total:
+        example: 3
+        type: integer
+    type: object
+  swagger.swaggerAgentDetailData:
+    properties:
+      agent:
+        $ref: '#/definitions/swagger.swaggerAgentView'
+      tasks:
+        items:
+          $ref: '#/definitions/swagger.agentTask'
+        type: array
+    type: object
+  swagger.swaggerAgentDetailResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerAgentDetailData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentListResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/swagger.swaggerAgentView'
+        type: array
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentPushData:
+    properties:
+      arch:
+        example: amd64
+        type: string
+      failed:
+        example: 0
+        type: integer
+      pushed:
+        example: 1
+        type: integer
+      results:
+        items:
+          $ref: '#/definitions/swagger.swaggerPushAgentUpdateResult'
+        type: array
+      skipped:
+        example: 1
+        type: integer
+      total:
+        example: 2
+        type: integer
+    type: object
+  swagger.swaggerAgentPushResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerAgentPushData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentPushSingleResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerMessageData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.agent'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentTokenListResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/swagger.agentToken'
+        type: array
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentTokenResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.agentToken'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerAgentUpdateRequest:
+    properties:
+      autoUpdate:
+        example: true
+        type: boolean
+    type: object
+  swagger.swaggerAgentView:
+    properties:
+      arch:
+        example: amd64
+        type: string
+      autoUpdate:
+        example: true
+        type: boolean
+      createdAt:
+        example: "2026-12-01T10:00:00Z"
+        type: string
+      hostname:
+        example: nginx-01
+        type: string
+      id:
+        example: 1
+        type: integer
+      ip:
+        example: 10.22.50.78
+        type: string
+      lastSeenAt:
+        example: "2026-12-04T02:18:10Z"
+        type: string
+      latestSha256:
+        example: abc123
+        type: string
+      latestVersion:
+        example: 1.0.1
+        type: string
+      online:
+        example: true
+        type: boolean
+      platform:
+        example: linux
+        type: string
+      status:
+        example: online
+        type: string
+      updateAvailable:
+        example: false
+        type: boolean
+      updatedAt:
+        example: "2026-12-04T02:18:10Z"
+        type: string
+      uuid:
+        example: 9f2c1a3e4b5d6f708192a3b4c5d6e7f0
+        type: string
+      version:
+        example: 1.0.1
+        type: string
+    type: object
+  swagger.swaggerAuditData:
+    properties:
+      allTotal:
+        example: 128
+        type: integer
+      items:
+        items:
+          $ref: '#/definitions/swagger.auditLog'
+        type: array
+      limit:
+        example: 50
+        type: integer
+      offset:
+        example: 0
+        type: integer
+      total:
+        example: 50
+        type: integer
+    type: object
+  swagger.swaggerAuditResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerAuditData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerClearAuditRequest:
+    properties:
+      ids:
+        example:
+        - 1
+        - 2
+        - 3
+        items:
+          type: integer
+        type: array
+    type: object
+  swagger.swaggerCountPair:
+    properties:
+      enabled:
+        example: 2
+        type: integer
+      total:
+        example: 3
+        type: integer
+    type: object
+  swagger.swaggerCreateAgentTokenRequest:
+    properties:
+      hostname:
+        example: nginx-01
+        type: string
+      name:
+        example: nginx-01
+        type: string
+      token:
+        example: token-value-1234567890
+        type: string
+    type: object
+  swagger.swaggerCreateOperationRequest:
+    properties:
+      action:
+        example: offline
+        type: string
+      envId:
+        example: 1
+        type: integer
+      instances:
+        items:
+          $ref: '#/definitions/swagger.nacosInstance'
+        type: array
+      nginxTargetId:
+        example: 1
+        type: integer
+      note:
+        example: 发布窗口
+        type: string
+    type: object
+  swagger.swaggerDashboardData:
+    properties:
+      activeNginxChanges:
+        example: 2
+        type: integer
+      agents:
+        $ref: '#/definitions/swagger.swaggerAgentCountPair'
+      environments:
+        $ref: '#/definitions/swagger.swaggerCountPair'
+      nginxTargets:
+        $ref: '#/definitions/swagger.swaggerCountPair'
+      operationTrend:
+        items:
+          $ref: '#/definitions/swagger.operationTrendPoint'
+        type: array
+      operations24h:
+        $ref: '#/definitions/swagger.swaggerOperationSummary'
+      recentAudits:
+        items:
+          $ref: '#/definitions/swagger.auditLog'
+        type: array
+      recentOperations:
+        items:
+          $ref: '#/definitions/swagger.operation'
+        type: array
+    type: object
+  swagger.swaggerDashboardResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerDashboardData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerDeletedCountData:
+    properties:
+      deleted:
+        example: 3
+        type: integer
+    type: object
+  swagger.swaggerDeletedCountResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerDeletedCountData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerDeletedData:
+    properties:
+      deleted:
+        example: true
+        type: boolean
+    type: object
+  swagger.swaggerDeletedResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerDeletedData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerEnvironmentListResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/swagger.environment'
+        type: array
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerEnvironmentRequest:
+    properties:
+      accessToken:
+        example: '******'
+        type: string
+      cluster:
+        example: DEFAULT
+        type: string
+      enabled:
+        example: true
+        type: boolean
+      group:
+        example: DEFAULT_GROUP
+        type: string
+      name:
+        example: uat
+        type: string
+      namespace:
+        example: public
+        type: string
+      nginxTargetId:
+        example: 1
+        type: integer
+      parallel:
+        example: 8
+        type: integer
+      password:
+        example: '******'
+        type: string
+      remark:
+        example: 测试环境
+        type: string
+      serverUrl:
+        example: http://127.0.0.1:8848
+        type: string
+      username:
+        example: nacos
+        type: string
+      version:
+        example: 2.x
+        type: string
+    type: object
+  swagger.swaggerEnvironmentResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.environment'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerEnvironmentTestData:
+    properties:
+      elapsedMs:
+        example: 35
+        type: integer
+      message:
+        example: 连接成功，版本 2.x，服务数 12
+        type: string
+      ok:
+        example: true
+        type: boolean
+    type: object
+  swagger.swaggerEnvironmentTestResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerEnvironmentTestData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerErrorResponse:
+    properties:
+      code:
+        example: 400
+        type: integer
+      message:
+        example: 请求参数错误
+        type: string
+    type: object
+  swagger.swaggerHealthData:
+    properties:
+      status:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerHealthResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerHealthData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerHeartbeatData:
+    properties:
+      agentId:
+        example: 1
+        type: integer
+      heartbeatSec:
+        example: 30
+        type: integer
+      serverTime:
+        example: "2026-12-04T02:18:10Z"
+        type: string
+    type: object
+  swagger.swaggerHeartbeatResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerHeartbeatData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerInstanceLoadResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.instanceLoadResult'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerMessageData:
+    properties:
+      message:
+        example: 更新任务已下发
+        type: string
+    type: object
+  swagger.swaggerNginxChangesResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/swagger.nginxChange'
+        type: array
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerNginxLocation:
+    properties:
+      addresses:
+        items:
+          type: string
+        type: array
+      end:
+        example: 15
+        type: integer
+      file:
+        example: /etc/nginx/conf.d/site.conf
+        type: string
+      proxyPasses:
+        items:
+          type: string
+        type: array
+      start:
+        example: 10
+        type: integer
+    type: object
+  swagger.swaggerNginxMarker:
+    properties:
+      address:
+        example: 10.0.0.11:8080
+        type: string
+      file:
+        example: /etc/nginx/conf.d/site.conf
+        type: string
+      kind:
+        example: location
+        type: string
+      lineEnd:
+        example: 15
+        type: integer
+      lineStart:
+        example: 10
+        type: integer
+    type: object
+  swagger.swaggerNginxOutput:
+    properties:
+      output:
+        example: 'nginx: configuration file test is successful'
+        type: string
+    type: object
+  swagger.swaggerNginxOutputResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerNginxOutput'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerNginxProbeData:
+    properties:
+      confExists:
+        example: true
+        type: boolean
+      message:
+        example: 探测完成
+        type: string
+      nginxFound:
+        example: true
+        type: boolean
+      nginxVersion:
+        example: nginx/1.26.2
+        type: string
+      readable:
+        example: true
+        type: boolean
+      testOk:
+        example: true
+        type: boolean
+      testOutput:
+        example: 'nginx: configuration file test is successful'
+        type: string
+      writable:
+        example: true
+        type: boolean
+    type: object
+  swagger.swaggerNginxProbeResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerNginxProbeData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerNginxRestoreRequest:
+    properties:
+      address:
+        example: 10.22.50.78:10101
+        type: string
+      backupFile:
+        example: /etc/nginx/conf.d/site.conf.nacos-switch.bak.20260101-120000.000000000
+        type: string
+    type: object
+  swagger.swaggerNginxScanData:
+    properties:
+      locations:
+        items:
+          $ref: '#/definitions/swagger.swaggerNginxLocation'
+        type: array
+      markers:
+        items:
+          $ref: '#/definitions/swagger.swaggerNginxMarker'
+        type: array
+      servers:
+        items:
+          $ref: '#/definitions/swagger.swaggerNginxServer'
+        type: array
+    type: object
+  swagger.swaggerNginxScanResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerNginxScanData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerNginxServer:
+    properties:
+      address:
+        example: 10.0.0.11:8080
+        type: string
+      file:
+        example: /etc/nginx/conf.d/site.conf
+        type: string
+      line:
+        example: 3
+        type: integer
+      serverCount:
+        example: 2
+        type: integer
+      upstream:
+        example: app_pool
+        type: string
+      upstreamStart:
+        example: 1
+        type: integer
+    type: object
+  swagger.swaggerNginxTargetListResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/swagger.nginxTarget'
+        type: array
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerNginxTargetRequest:
+    properties:
+      agentId:
+        example: 1
+        type: integer
+      confPath:
+        example: /etc/nginx/conf.d/*.conf
+        type: string
+      enabled:
+        example: true
+        type: boolean
+      name:
+        example: uat-nginx
+        type: string
+      remark:
+        example: UAT nginx
+        type: string
+    type: object
+  swagger.swaggerNginxTargetResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.nginxTarget'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerNginxTaskResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.nginxTaskResult'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerOperationCreateData:
+    properties:
+      operationId:
+        example: 12
+        type: integer
+    type: object
+  swagger.swaggerOperationCreateResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerOperationCreateData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerOperationDetailData:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/swagger.operationItem'
+        type: array
+      operation:
+        $ref: '#/definitions/swagger.operation'
+    type: object
+  swagger.swaggerOperationDetailResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerOperationDetailData'
+      message:
+        example: ok
+        type: string
+    type: object
+  swagger.swaggerOperationSummary:
+    properties:
+      failed:
+        example: 2
+        type: integer
+      operations:
+        example: 12
+        type: integer
+      success:
+        example: 40
+        type: integer
+      successRate:
+        example: 95
+        type: integer
+    type: object
+  swagger.swaggerPushAgentUpdateResult:
+    properties:
+      agentId:
+        example: 1
+        type: integer
+      agentVersion:
+        example: 1.0.0
+        type: string
+      arch:
+        example: amd64
+        type: string
+      hostname:
+        example: nginx-01
+        type: string
+      ip:
+        example: 10.22.50.78
+        type: string
+      message:
+        example: 更新任务已下发，等待 Agent 重启
+        type: string
+      status:
+        example: pushed
+        type: string
+      targetVersion:
+        example: 1.0.1
+        type: string
+    type: object
+  swagger.swaggerPushAgentUpdatesRequest:
+    properties:
+      all:
+        example: true
+        type: boolean
+      arch:
+        example: amd64
+        type: string
+      ips:
+        example: 10.0.0.0/8,127.0.0.1
+        type: string
+    type: object
+  swagger.swaggerTaskResultRequest:
+    properties:
+      error:
+        example: ""
+        type: string
+      ok:
+        example: true
+        type: boolean
+      result:
+        example: '{"changed":true}'
+        type: string
+    type: object
+  swagger.swaggerUpdateAgentTokenRequest:
+    properties:
+      enabled:
+        example: true
+        type: boolean
+      hostname:
+        example: nginx-01
+        type: string
+      name:
+        example: nginx-01
+        type: string
+    type: object
+info:
+  contact: {}
+  description: Nacos 实例批量上下线与 nginx 联动平台 API。控制台接口无登录，受 ACCESS_ALLOWLIST 限制；Agent
+    通道使用 X-Agent-Token。
+  title: nacos-switch API
+  version: 1.0.0
+paths:
+  /api/agent-tokens:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentTokenListResponse'
+      summary: 获取 Agent 令牌列表
+      tags:
+      - Agent 令牌
+    post:
+      consumes:
+      - application/json
+      description: token 留空时自动生成 48 位十六进制令牌
+      parameters:
+      - description: 令牌参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerCreateAgentTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentTokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 创建 Agent 令牌
+      tags:
+      - Agent 令牌
+  /api/agent-tokens/{id}:
+    delete:
+      parameters:
+      - description: 令牌 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerDeletedResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 删除 Agent 令牌
+      tags:
+      - Agent 令牌
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 令牌 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 令牌参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerUpdateAgentTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentTokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 更新 Agent 令牌
+      tags:
+      - Agent 令牌
+  /api/agent/download:
+    get:
+      parameters:
+      - description: Agent 注册令牌
+        in: header
+        name: X-Agent-Token
+        required: true
+        type: string
+      - description: 平台，取值 linux 或 windows，默认 linux
+        in: query
+        name: platform
+        type: string
+      - description: 架构，取值 amd64 或 arm64，默认 amd64
+        in: query
+        name: arch
+        type: string
+      - description: 版本号，省略时返回最新版本
+        in: query
+        name: version
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      security:
+      - AgentToken: []
+      summary: 下载 Agent 二进制
+      tags:
+      - Agent 通道
+  /api/agent/heartbeat:
+    post:
+      consumes:
+      - application/json
+      description: 使用注册令牌直连，按机器标识新增或刷新 Agent
+      parameters:
+      - description: Agent 注册令牌
+        in: header
+        name: X-Agent-Token
+        required: true
+        type: string
+      - description: 心跳参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.heartbeatRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerHeartbeatResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      security:
+      - AgentToken: []
+      summary: Agent 心跳
+      tags:
+      - Agent 通道
+  /api/agent/tasks/{key}/result:
+    post:
+      consumes:
+      - application/json
+      description: HTTP 兜底任务回执
+      parameters:
+      - description: Agent 注册令牌
+        in: header
+        name: X-Agent-Token
+        required: true
+        type: string
+      - description: 任务键
+        in: path
+        name: key
+        required: true
+        type: string
+      - description: Agent 机器标识
+        in: query
+        name: uuid
+        required: true
+        type: string
+      - description: 任务回执
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerTaskResultRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAcceptedResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      security:
+      - AgentToken: []
+      summary: 提交 Agent 任务回执
+      tags:
+      - Agent 通道
+  /api/agent/ws:
+    get:
+      description: 升级为 WebSocket 长连接，接收任务与更新；需先成功上报心跳
+      parameters:
+      - description: Agent 注册令牌
+        in: header
+        name: X-Agent-Token
+        required: true
+        type: string
+      - description: Agent 机器标识
+        in: query
+        name: uuid
+        required: true
+        type: string
+      - description: 主机名，绑定令牌时需要匹配
+        in: query
+        name: hostname
+        type: string
+      responses:
+        "101":
+          description: Switching Protocols
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      security:
+      - AgentToken: []
+      summary: Agent WebSocket 连接
+      tags:
+      - Agent 通道
+  /api/agents:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentListResponse'
+      summary: 获取 Agent 列表
+      tags:
+      - Agent 管理
+  /api/agents/{id}:
+    delete:
+      description: 删除 Agent 记录并断开当前连接；存在绑定的 nginx 目标时返回 409
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerDeletedResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 删除 Agent 主机
+      tags:
+      - Agent 管理
+    get:
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentDetailResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 获取 Agent 详情
+      tags:
+      - Agent 管理
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 自动更新开关
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerAgentUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 修改 Agent 自动更新开关
+      tags:
+      - Agent 管理
+  /api/agents/{id}/update:
+    post:
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentPushSingleResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 推送单个 Agent 更新
+      tags:
+      - Agent 管理
+  /api/agents/binaries:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentBinaryListResponse'
+      summary: 获取 Agent 二进制列表
+      tags:
+      - Agent 管理
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Agent 二进制文件
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: 平台，取值 linux 或 windows
+        in: formData
+        name: platform
+        required: true
+        type: string
+      - description: 架构，取值 amd64 或 arm64
+        in: formData
+        name: arch
+        required: true
+        type: string
+      - description: 版本号；二进制内嵌版本标记优先
+        in: formData
+        name: version
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentBinaryResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 上传 Agent 二进制
+      tags:
+      - Agent 管理
+  /api/agents/binaries/{id}:
+    delete:
+      parameters:
+      - description: 二进制 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerDeletedResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 删除 Agent 二进制
+      tags:
+      - Agent 管理
+  /api/agents/push:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 推送范围
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerPushAgentUpdatesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAgentPushResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 批量推送 Agent 更新
+      tags:
+      - Agent 管理
+  /api/audit:
+    get:
+      parameters:
+      - description: 操作、目标、详情或 IP 搜索关键字
+        in: query
+        name: q
+        type: string
+      - description: 模块：instances、environments、nginx 或 agents
+        in: query
+        name: module
+        type: string
+      - description: 结果：success 或 failure
+        in: query
+        name: result
+        type: string
+      - description: 开始时间，RFC3339 格式
+        in: query
+        name: start
+        type: string
+      - description: 结束时间，RFC3339 格式
+        in: query
+        name: end
+        type: string
+      - description: 返回条数，0 表示全部，默认 50，最大 1000
+        in: query
+        name: limit
+        type: integer
+      - description: 偏移量，默认 0
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerAuditResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 获取审计日志
+      tags:
+      - 审计
+  /api/audit/clear:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 待清空的日志 ID
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerClearAuditRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerDeletedCountResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 清空审计日志
+      tags:
+      - 审计
+  /api/dashboard:
+    get:
+      description: 返回环境、Agent、nginx 目标、24 小时批次、近 14 天趋势、最近批次与最近审计
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerDashboardResponse'
+      summary: 获取概览统计
+      tags:
+      - 概览
+  /api/environments:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerEnvironmentListResponse'
+      summary: 获取环境列表
+      tags:
+      - 环境
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 环境参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerEnvironmentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerEnvironmentResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 新增环境
+      tags:
+      - 环境
+  /api/environments/{id}:
+    delete:
+      parameters:
+      - description: 环境 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerDeletedResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 删除环境
+      tags:
+      - 环境
+    get:
+      parameters:
+      - description: 环境 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerEnvironmentResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 获取环境详情
+      tags:
+      - 环境
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 环境 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 环境参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerEnvironmentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerEnvironmentResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 更新环境
+      tags:
+      - 环境
+  /api/environments/{id}/copy:
+    post:
+      parameters:
+      - description: 环境 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerEnvironmentResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 复制环境
+      tags:
+      - 环境
+  /api/environments/{id}/instances:
+    get:
+      parameters:
+      - description: 环境 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 服务名、IP 或集群搜索关键字
+        in: query
+        name: q
+        type: string
+      - description: 状态筛选：enabled、disabled 或 unhealthy
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerInstanceLoadResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 加载环境实例
+      tags:
+      - 环境
+  /api/environments/{id}/test:
+    post:
+      parameters:
+      - description: 环境 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerEnvironmentTestResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 测试环境连通性
+      tags:
+      - 环境
+  /api/health:
+    get:
+      description: 返回服务进程状态
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerHealthResponse'
+      summary: 健康检查
+      tags:
+      - 健康检查
+  /api/nginx-targets:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxTargetListResponse'
+      summary: 获取 nginx 目标列表
+      tags:
+      - nginx 目标
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: nginx 目标参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerNginxTargetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxTargetResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 新增 nginx 目标
+      tags:
+      - nginx 目标
+  /api/nginx-targets/{id}:
+    delete:
+      parameters:
+      - description: nginx 目标 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerDeletedResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 删除 nginx 目标
+      tags:
+      - nginx 目标
+    get:
+      parameters:
+      - description: nginx 目标 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxTargetResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 获取 nginx 目标详情
+      tags:
+      - nginx 目标
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: nginx 目标 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: nginx 目标参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerNginxTargetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxTargetResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 更新 nginx 目标
+      tags:
+      - nginx 目标
+  /api/nginx-targets/{id}/changes:
+    get:
+      parameters:
+      - description: nginx 目标 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 传 1 时只返回未恢复的注释记录
+        in: query
+        name: active
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxChangesResponse'
+      summary: 获取 nginx 变更记录
+      tags:
+      - nginx 目标
+  /api/nginx-targets/{id}/probe:
+    post:
+      parameters:
+      - description: nginx 目标 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxProbeResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 探测 nginx 目标
+      tags:
+      - nginx 目标
+  /api/nginx-targets/{id}/reload:
+    post:
+      parameters:
+      - description: nginx 目标 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxOutputResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 重载 nginx
+      tags:
+      - nginx 目标
+  /api/nginx-targets/{id}/restore:
+    post:
+      consumes:
+      - application/json
+      description: address 与 backupFile 至少填写一个；地址未命中注释标记时返回 409
+      parameters:
+      - description: nginx 目标 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 按地址恢复或从备份文件恢复
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerNginxRestoreRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxTaskResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 恢复 nginx 配置
+      tags:
+      - nginx 目标
+  /api/nginx-targets/{id}/scan:
+    post:
+      parameters:
+      - description: nginx 目标 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxScanResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 解析 nginx 配置
+      tags:
+      - nginx 目标
+  /api/nginx-targets/{id}/test:
+    post:
+      parameters:
+      - description: nginx 目标 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerNginxOutputResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 校验 nginx 配置
+      tags:
+      - nginx 目标
+  /api/operations:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 批次参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerCreateOperationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerOperationCreateResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 创建批量上下线批次
+      tags:
+      - 批次
+  /api/operations/{id}:
+    get:
+      parameters:
+      - description: 批次 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerOperationDetailResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 获取批次详情
+      tags:
+      - 批次
+  /api/operations/{id}/events:
+    get:
+      description: 订阅批次执行进度；批次已结束时返回 snapshot 后关闭连接
+      parameters:
+      - description: 批次 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: SSE 事件流：snapshot、operation_started、item_finished、operation_finished
+          schema:
+            type: string
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 订阅批次进度
+      tags:
+      - 批次
+  /download/nacos-nginx-agent:
+    get:
+      description: 首次部署时公开下载 Agent 二进制，无需令牌
+      parameters:
+      - description: 平台，取值 linux 或 windows，默认 linux
+        in: query
+        name: platform
+        type: string
+      - description: 架构，取值 amd64 或 arm64，默认 amd64
+        in: query
+        name: arch
+        type: string
+      - description: 版本号，省略时返回该平台架构最新版本
+        in: query
+        name: version
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 公开下载 Agent 二进制
+      tags:
+      - 下载
+securityDefinitions:
+  AgentToken:
+    in: header
+    name: X-Agent-Token
+    type: apiKey
+swagger: "2.0"
