@@ -24,6 +24,7 @@ import {
   type AgentPushResult,
 } from '@/lib/api';
 import { cn, formatBytes, formatTime } from '@/lib/utils';
+import { copyText } from '@/lib/clipboard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/primitives';
@@ -380,12 +381,11 @@ export function AgentUpdatePanel() {
   };
 
   const copySHA = async (value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       toast.success('SHA-256 已复制');
-    } catch {
-      toast.error('复制失败，请手动选择');
+      return;
     }
+    toast.error('复制失败，请手动选择');
   };
 
   return (

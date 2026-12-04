@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Pause, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type AgentToken } from '@/lib/api';
+import { copyText } from '@/lib/clipboard';
 import { formatTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -114,12 +115,11 @@ export function AgentTokenPanel() {
   };
 
   const copyToken = async (value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       toast.success('令牌已复制');
-    } catch {
-      toast.error('复制失败，请手动选择文本');
+      return;
     }
+    toast.error('复制失败，请手动选择文本');
   };
 
   return (
