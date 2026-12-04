@@ -609,6 +609,7 @@ The project has **two independent version lines**: the application (backend + fr
 | --- | --- | --- |
 | [agent-v1.0.0](verchanglog/agent-v1.0.0.md) | 2026-12-04 | First stable release: registration and heartbeat, WebSocket tasks, nginx parsing and restore, self-update and service installation |
 | [agent-v1.0.1](verchanglog/agent-v1.0.1.md) | 2026-12-04 | Release artifact change: Linux amd64/arm64 only; runtime behavior unchanged from v1.0.0 |
+| [agent-v1.0.2](verchanglog/agent-v1.0.2.md) | 2026-12-04 | Fix: identity uses hostname, resolving connection flapping with multiple agents on one host |
 
 Both artifact sets and release notes live under [GitHub Releases](https://github.com/zyx3721/nacos-switch/releases), distinguished by tag prefix.
 
