@@ -304,7 +304,7 @@ func swaggerListAgentBinaries() {}
 // @Produce json
 // @Param file formData file true "Agent 二进制文件"
 // @Param platform formData string true "平台，取值 linux 或 windows"
-// @Param arch formData string true "架构，取值 amd64 或 arm64"
+// @Param arch formData string false "架构，取值 amd64 或 arm64；上传 linux 二进制时以文件实际架构为准"
 // @Param version formData string false "版本号；二进制内嵌版本标记优先"
 // @Success 200 {object} swaggerAgentBinaryResponse
 // @Failure 400 {object} swaggerErrorResponse

@@ -179,12 +179,12 @@ export function AgentUpdatePanel() {
       const form = new FormData();
       form.set('file', file);
       form.set('platform', 'linux');
-      form.set('arch', arch);
       form.set('version', version.trim());
       return api.upload<AgentBinary>('/api/agents/binaries', form);
     },
     onSuccess: item => {
-      toast.success(`Linux ${arch} 已上传：v${item.version}`);
+      toast.success(`Linux ${item.arch} 已上传：v${item.version}`);
+      if (item.arch === 'amd64' || item.arch === 'arm64') setArch(item.arch);
       setFile(null);
       setVersion('');
       if (fileInput.current) fileInput.current.value = '';

@@ -49,6 +49,42 @@ func TestAgentLogName(t *testing.T) {
 	}
 }
 
+func TestResolveUploadArch(t *testing.T) {
+	newELF := func(machine uint16) []byte {
+		header := make([]byte, 20)
+		copy(header, []byte{0x7f, 'E', 'L', 'F'})
+		binary.LittleEndian.PutUint16(header[18:20], machine)
+		return header
+	}
+	cases := []struct {
+		name      string
+		platform  string
+		requested string
+		data      []byte
+		want      string
+		wantErr   string
+	}{
+		{name: "linux ignores requested arch", platform: "linux", requested: "amd64", data: newELF(0xb7), want: "arm64"},
+		{name: "linux detects without requested arch", platform: "linux", requested: "", data: newELF(0xb7), want: "arm64"},
+		{name: "linux rejects non-ELF", platform: "linux", requested: "amd64", data: []byte("plain"), wantErr: "仅接受 ELF"},
+		{name: "windows keeps requested arch", platform: "windows", requested: "arm64", data: []byte("MZ"), want: "arm64"},
+		{name: "windows rejects missing arch", platform: "windows", requested: "", data: []byte("MZ"), wantErr: "架构必须是"},
+		{name: "windows rejects invalid arch", platform: "windows", requested: "x86", data: []byte("MZ"), wantErr: "架构必须是"},
+	}
+	for _, item := range cases {
+		got, err := resolveUploadArch(item.platform, item.requested, item.data)
+		if item.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), item.wantErr) {
+				t.Fatalf("%s: err = %v, want contains %q", item.name, err, item.wantErr)
+			}
+			continue
+		}
+		if err != nil || got != item.want {
+			t.Fatalf("%s: resolveUploadArch = %q, %v, want %q", item.name, got, err, item.want)
+		}
+	}
+}
+
 func TestValidateLinuxBinary(t *testing.T) {
 	newELF := func(machine uint16) []byte {
 		header := make([]byte, 20)

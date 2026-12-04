@@ -337,10 +337,6 @@ func (a *App) uploadAgentBinary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "平台必须是 linux 或 windows")
 		return
 	}
-	if arch != "amd64" && arch != "arm64" {
-		writeError(w, http.StatusBadRequest, "架构必须是 amd64 或 arm64")
-		return
-	}
 
 	data, err := io.ReadAll(file)
 	if err != nil {
@@ -351,16 +347,10 @@ func (a *App) uploadAgentBinary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "上传内容为空")
 		return
 	}
-	if platform == "linux" {
-		detectedArch, validateErr := validateLinuxBinary(data)
-		if validateErr != nil {
-			writeError(w, http.StatusBadRequest, validateErr.Error())
-			return
-		}
-		if detectedArch != arch {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("文件架构为 %s，与所选槽位 %s 不匹配", detectedArch, arch))
-			return
-		}
+	arch, err = resolveUploadArch(platform, arch, data)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
 	}
 
 	fileName := strings.TrimSpace(filepath.Base(header.Filename))
@@ -585,6 +575,18 @@ func readGoVersion(data []byte) string {
 		return ""
 	}
 	return strings.TrimSpace(info.GoVersion)
+}
+
+// resolveUploadArch 确定归档架构：linux 以上传文件 ELF 头为准，windows 沿用显式架构。
+func resolveUploadArch(platform, requested string, data []byte) (string, error) {
+	if platform == "linux" {
+		return validateLinuxBinary(data)
+	}
+	switch requested {
+	case "amd64", "arm64":
+		return requested, nil
+	}
+	return "", errors.New("架构必须是 amd64 或 arm64")
 }
 
 // validateLinuxBinary 校验 ELF 并解析 CPU 架构。

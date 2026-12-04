@@ -751,7 +751,7 @@ systemctl enable --now nacos-nginx-agent
 
 5. 升级与回滚：
 
-升级通过管理端「Agent 管理 → Agent 更新」完成（Agent 仅以 Linux 服务方式部署）：先按架构上传新版本二进制（`linux/amd64`、`linux/arm64`），再在 Agent 列表点击「更新」推送单机，或在「Agent 更新」中按全部主机 / 指定 IP / CIDR / IP 范围批量推送。开启全局 `AUTO_UPDATE` 或单台 Agent 的自动更新后，Agent 心跳发现服务端存在更高版本时会自动下发更新；服务端按 Agent 上报的架构选择对应最新二进制，版本不高于当前版本时跳过，未上传对应架构二进制的主机也会跳过并给出提示。
+升级通过管理端「Agent 管理 → Agent 更新」完成（Agent 仅以 Linux 服务方式部署）：先上传新版本二进制，服务端按文件架构自动归档到 `linux/amd64` 或 `linux/arm64` 槽位，再在 Agent 列表点击「更新」推送单机，或在「Agent 更新」中按全部主机 / 指定 IP / CIDR / IP 范围批量推送。开启全局 `AUTO_UPDATE` 或单台 Agent 的自动更新后，Agent 心跳发现服务端存在更高版本时会自动下发更新；服务端按 Agent 上报的架构选择对应最新二进制，版本不高于当前版本时跳过，未上传对应架构二进制的主机也会跳过并给出提示。
 
 Agent 收到 `update` 任务后下载到 `<二进制>.new`，校验 SHA-256，把当前二进制备份为 `<二进制>.bak` 并替换，随后启动新进程并退出旧进程；新版本启动后会重新心跳并上报版本。升级失败或新版本无法启动时，把 `<二进制>.bak` 改回原文件名并执行 `systemctl restart nacos-nginx-agent`（安装时自定义的服务名以其为准）即可回滚；回滚后服务端会在下一次心跳中恢复为旧版本号。
 
@@ -1068,7 +1068,7 @@ server {
 
 - **Agent 列表**：展示主机、平台/架构、版本、在线状态、最近心跳；可单独启用自动更新、推送单机更新与查看最近任务。
 - **Agent 令牌**：维护多个注册令牌，支持名称、绑定主机、启用/停用、删除与复制；令牌表记录最后使用时间。Agent 全程使用该令牌直连，停用或删除后下一次心跳即失效。
-- **Agent 更新**：仅托管 Linux amd64/arm64 二进制，记录 SHA-256；按架构槽位上传，支持向全部主机或指定 IP/CIDR/IP 范围批量推送更新。
+- **Agent 更新**：仅托管 Linux amd64/arm64 二进制，记录 SHA-256；上传后按文件架构自动归档槽位，支持向全部主机或指定 IP/CIDR/IP 范围批量推送更新。
 
 ## 5.5 审计日志
 
@@ -1166,7 +1166,7 @@ server {
 | --- | --- | --- |
 | GET | `/api/agents` | 获取 Agent 列表（含 `online` 实时连接状态） |
 | GET | `/api/agents/binaries` | 获取 Agent 二进制列表 |
-| POST | `/api/agents/binaries` | 上传 Agent 二进制 |
+| POST | `/api/agents/binaries` | 上传 Agent 二进制（Linux 按文件架构自动归档） |
 | DELETE | `/api/agents/binaries/{id}` | 删除 Agent 二进制 |
 | POST | `/api/agents/push` | 按架构批量推送更新（`arch=amd64/arm64`） |
 | GET | `/api/agents/{id}` | 获取 Agent 详情与任务 |
