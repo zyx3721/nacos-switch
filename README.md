@@ -603,6 +603,7 @@ cd agent && go build ./... && go vet ./... && go test ./...
 | [v1.0.1](verchanglog/v1.0.1.md) | 2026-12-04 | 缺陷修复：HTTP 下复制可用、Agent 二进制上传自动按架构归档 |
 | [v1.0.2](verchanglog/v1.0.2.md) | 2026-12-04 | 缺陷修复：Agent 主机标识改为 hostname，修复同机多实例连接互踢 |
 | [v1.0.3](verchanglog/v1.0.3.md) | 2026-12-04 | 缺陷修复：Agent 二进制同架构重复上传改为覆盖槽位，启动自动收敛历史重复包 |
+| [v1.0.4](verchanglog/v1.0.4.md) | 2026-12-04 | 功能优化：Agent 更新改为平台级推送，按主机架构自动选包，无匹配包主机单独跳过 |
 
 ### Agent
 
