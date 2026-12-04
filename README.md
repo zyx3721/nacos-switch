@@ -600,6 +600,7 @@ cd agent && go build ./... && go vet ./... && go test ./...
 | 版本 | 发布日期 | 更新日志 |
 | --- | --- | --- |
 | [v1.0.0](verchanglog/v1.0.0.md) | 2026-12-04 | 首个正式版本：环境与实例管理、批量上下线、nginx 联动、Agent 托管与审计日志 |
+| [v1.0.1](verchanglog/v1.0.1.md) | 2026-12-04 | 缺陷修复：HTTP 下复制可用、Agent 二进制上传自动按架构归档 |
 
 ### Agent
 
