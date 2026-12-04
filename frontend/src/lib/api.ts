@@ -72,6 +72,7 @@ export type AgentPushResult = {
 };
 
 export type AgentPushResponse = {
+  platform: string;
   arch: string;
   total: number;
   pushed: number;

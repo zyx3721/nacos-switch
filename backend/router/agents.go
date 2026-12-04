@@ -51,9 +51,10 @@ type updateAgentRequest struct {
 }
 
 type pushAgentUpdatesRequest struct {
-	Arch string `json:"arch"`
-	All  *bool  `json:"all"`
-	IPs  string `json:"ips"`
+	Platform string `json:"platform"`
+	Arch     string `json:"arch"`
+	All      *bool  `json:"all"`
+	IPs      string `json:"ips"`
 }
 
 type pushAgentUpdateResult struct {
@@ -196,6 +197,14 @@ func (a *App) pushAgentUpdates(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
+	platform := strings.ToLower(strings.TrimSpace(request.Platform))
+	if platform == "" {
+		platform = "linux"
+	}
+	if platform != "linux" {
+		writeError(w, http.StatusBadRequest, "平台必须是 linux")
+		return
+	}
 	arch := strings.ToLower(strings.TrimSpace(request.Arch))
 	if arch != "" && arch != "amd64" && arch != "arm64" {
 		writeError(w, http.StatusBadRequest, "架构必须是 amd64 或 arm64")
@@ -225,54 +234,56 @@ func (a *App) pushAgentUpdates(w http.ResponseWriter, r *http.Request) {
 	var mutex sync.Mutex
 	var group sync.WaitGroup
 	for _, agent := range agents {
+		if agent.Platform != platform {
+			continue
+		}
 		if arch != "" && agent.Arch != arch {
 			continue
 		}
 		if !all && !matchIPFilters(agent.IP, filters) {
 			continue
 		}
-		if agent.Status != "online" {
+		binary, binaryErr := a.store.LatestAgentBinary(agent.Platform, agent.Arch)
+		if binaryErr != nil {
 			result := pushAgentUpdateResult{
 				AgentID: agent.ID, Hostname: agent.Hostname, IP: agent.IP, Arch: agent.Arch,
-				AgentVersion: agent.Version, Status: "skipped", Message: "Agent 离线",
+				AgentVersion: agent.Version, Status: "skipped", Message: "未上传匹配版本",
 			}
-			if binary, err := a.store.LatestAgentBinary(agent.Platform, agent.Arch); err == nil {
-				result.TargetVersion = binary.Version
+			if !errors.Is(binaryErr, repository.ErrNotFound) {
+				result.Status = "failed"
+				result.Message = binaryErr.Error()
 			}
 			mutex.Lock()
 			results = append(results, result)
 			mutex.Unlock()
 			continue
 		}
+		if agent.Status != "online" {
+			mutex.Lock()
+			results = append(results, pushAgentUpdateResult{
+				AgentID: agent.ID, Hostname: agent.Hostname, IP: agent.IP, Arch: agent.Arch,
+				AgentVersion: agent.Version, TargetVersion: binary.Version, Status: "skipped", Message: "Agent 离线",
+			})
+			mutex.Unlock()
+			continue
+		}
 		group.Add(1)
-		go func(target domain.Agent) {
+		go func(target domain.Agent, targetVersion string) {
 			defer group.Done()
 			result := pushAgentUpdateResult{
 				AgentID: target.ID, Hostname: target.Hostname, IP: target.IP, Arch: target.Arch,
-				AgentVersion: target.Version, Status: "pushed",
+				AgentVersion: target.Version, TargetVersion: targetVersion, Status: "pushed",
 			}
-			binary, err := a.store.LatestAgentBinary(target.Platform, target.Arch)
-			if err != nil {
-				if errors.Is(err, repository.ErrNotFound) {
-					result.Status = "skipped"
-					result.Message = "未上传匹配版本"
-				} else {
-					result.Status = "failed"
-					result.Message = err.Error()
-				}
+			if updateErr := a.agents.PushUpdate(ctx, target.ID, clientIP(r), true); updateErr != nil {
+				result.Status = "failed"
+				result.Message = updateErr.Error()
 			} else {
-				result.TargetVersion = binary.Version
-				if updateErr := a.agents.PushUpdate(ctx, target.ID, clientIP(r), true); updateErr != nil {
-					result.Status = "failed"
-					result.Message = updateErr.Error()
-				} else {
-					result.Message = "更新任务已下发，等待 Agent 重启"
-				}
+				result.Message = "更新任务已下发，等待 Agent 重启"
 			}
 			mutex.Lock()
 			results = append(results, result)
 			mutex.Unlock()
-		}(agent)
+		}(agent, binary.Version)
 	}
 	group.Wait()
 	sort.Slice(results, func(left, right int) bool { return results[left].AgentID < results[right].AgentID })
@@ -303,15 +314,16 @@ func (a *App) pushAgentUpdates(w http.ResponseWriter, r *http.Request) {
 	if len(versions) == 1 {
 		target = "Agent " + versions[0]
 	}
-	detail := service.AgentPushAuditDetail("linux", versions, successIPs, failedIPs, skippedIPs)
+	detail := service.AgentPushAuditDetail(platform, versions, successIPs, failedIPs, skippedIPs)
 	a.recordAudit(r, service.AuditModuleAgents, "推送 Agent 二进制", target, detail, service.AuditResultSuccess)
 	writeOK(w, map[string]any{
-		"arch":    arch,
-		"total":   len(results),
-		"pushed":  pushed,
-		"skipped": skipped,
-		"failed":  failed,
-		"results": results,
+		"platform": platform,
+		"arch":     arch,
+		"total":    len(results),
+		"pushed":   pushed,
+		"skipped":  skipped,
+		"failed":   failed,
+		"results":  results,
 	})
 }
 

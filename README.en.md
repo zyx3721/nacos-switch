@@ -81,7 +81,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 - **Instances**: environment switch, instance table, batch actions and live progress.
 - **Environments**: multiple Nacos environments and connectivity tests.
 - **nginx**: target maintenance, probe, scan, change history, restore by address/backup, test/reload.
-- **Agents**: agent list, registration token management, Linux amd64/arm64 binary hosting and batch update push; re-uploading the same architecture replaces its slot.
+- **Agents**: agent list, registration token management, Linux amd64/arm64 binary hosting and batch update push; re-uploading the same architecture replaces its slot, and push selects the matching package per host architecture.
 - **Audit trail**: instance, environment, nginx and agent management activity with filters, details, export and clear.
 
 ## How it works

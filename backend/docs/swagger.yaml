@@ -474,6 +474,9 @@ definitions:
       failed:
         example: 0
         type: integer
+      platform:
+        example: linux
+        type: string
       pushed:
         example: 1
         type: integer
@@ -1214,6 +1217,9 @@ definitions:
       ips:
         example: 10.0.0.0/8,127.0.0.1
         type: string
+      platform:
+        example: linux
+        type: string
     type: object
   swagger.swaggerTaskResultRequest:
     properties:
@@ -1647,10 +1653,9 @@ paths:
         name: platform
         required: true
         type: string
-      - description: 架构，取值 amd64 或 arm64
+      - description: 架构，取值 amd64 或 arm64；上传 linux 二进制时以文件实际架构为准
         in: formData
         name: arch
-        required: true
         type: string
       - description: 版本号；二进制内嵌版本标记优先
         in: formData
@@ -1714,7 +1719,7 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/swagger.swaggerErrorResponse'
-      summary: 批量推送 Agent 更新
+      summary: 按平台批量推送 Agent 更新（逐台按主机架构选包）
       tags:
       - Agent 管理
   /api/audit:

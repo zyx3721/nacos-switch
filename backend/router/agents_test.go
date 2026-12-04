@@ -3,6 +3,7 @@ package router
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -86,6 +87,83 @@ func TestUploadAgentBinaryReplacesSlot(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join(dataDir, "agents", "linux-amd64"))
 	if err != nil || len(entries) != 1 || entries[0].Name() != "nacos-nginx-agent" {
 		t.Fatalf("directory entries = %#v, err = %v, want only slot file", entries, err)
+	}
+}
+
+func TestPushAgentUpdatesByPlatform(t *testing.T) {
+	dataDir := t.TempDir()
+	store, err := repository.Open(filepath.Join(dataDir, "agents.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	app, err := New(config.Config{DataDir: dataDir}, store, nil)
+	if err != nil {
+		t.Fatalf("new app: %v", err)
+	}
+	agents := []struct {
+		uuid, hostname, ip, arch string
+	}{
+		{"amd64-agent", "amd64-host", "10.0.0.1", "amd64"},
+		{"arm64-agent", "arm64-host", "10.0.0.2", "arm64"},
+	}
+	for _, item := range agents {
+		id, err := store.UpsertAgentHeartbeat(domain.Agent{
+			UUID: item.uuid, Hostname: item.hostname, Platform: "linux", Arch: item.arch,
+			Version: "1.0.0", IP: item.ip, AutoUpdate: true,
+		})
+		if err != nil {
+			t.Fatalf("upsert agent %s: %v", item.arch, err)
+		}
+		if err := store.MarkAgentOffline(id); err != nil {
+			t.Fatalf("mark agent offline: %v", err)
+		}
+	}
+	if _, err := store.SaveAgentBinary(domain.AgentBinary{
+		Platform: "linux", Arch: "amd64", Version: "1.0.3", FileName: "nacos-nginx-agent",
+		FilePath: filepath.Join(dataDir, "agents", "linux-amd64", "nacos-nginx-agent"),
+		SHA256:   "sha", Size: 1,
+	}); err != nil {
+		t.Fatalf("save binary: %v", err)
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/api/agents/push",
+		bytes.NewBufferString(`{"platform":"linux","all":true}`))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	app.pushAgentUpdates(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("push status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var payload struct {
+		Data struct {
+			Platform string `json:"platform"`
+			Total    int    `json:"total"`
+			Skipped  int    `json:"skipped"`
+			Results  []struct {
+				AgentID       int64  `json:"agentId"`
+				Arch          string `json:"arch"`
+				TargetVersion string `json:"targetVersion"`
+				Status        string `json:"status"`
+				Message       string `json:"message"`
+			} `json:"results"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if payload.Data.Platform != "linux" || payload.Data.Total != 2 || payload.Data.Skipped != 2 {
+		t.Fatalf("payload = %+v, want two skipped linux agents", payload.Data)
+	}
+	byArch := make(map[string]string, len(payload.Data.Results))
+	for _, item := range payload.Data.Results {
+		byArch[item.Arch] = item.Status + "|" + item.Message + "|" + item.TargetVersion
+	}
+	if got := byArch["amd64"]; got != "skipped|Agent 离线|1.0.3" {
+		t.Fatalf("amd64 result = %q", got)
+	}
+	if got := byArch["arm64"]; got != "skipped|未上传匹配版本|" {
+		t.Fatalf("arm64 result = %q", got)
 	}
 }
 

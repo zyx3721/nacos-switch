@@ -1070,7 +1070,7 @@ server {
 
 - **Agent 列表**：展示主机、平台/架构、版本、在线状态、最近心跳；可单独启用自动更新、推送单机更新与查看最近任务。
 - **Agent 令牌**：维护多个注册令牌，支持名称、绑定主机、启用/停用、删除与复制；令牌表记录最后使用时间。Agent 全程使用该令牌直连，停用或删除后下一次心跳即失效。
-- **Agent 更新**：仅托管 Linux amd64/arm64 二进制，记录 SHA-256；上传后按文件架构自动归档槽位，同一架构重复上传会直接覆盖旧包，并支持向全部主机或指定 IP/CIDR/IP 范围批量推送更新。
+- **Agent 更新**：仅托管 Linux amd64/arm64 二进制，记录 SHA-256；上传后按文件架构自动归档槽位，同一架构重复上传会直接覆盖旧包。推送按平台一次覆盖全部已登记主机，服务端逐台按主机架构选择对应包，无匹配包的主机会跳过并给出原因；也支持指定 IP/CIDR/IP 范围筛选。
 
 ## 5.5 审计日志
 
@@ -1170,7 +1170,7 @@ server {
 | GET | `/api/agents/binaries` | 获取 Agent 二进制列表 |
 | POST | `/api/agents/binaries` | 上传 Agent 二进制（Linux 按文件架构自动归档，同架构覆盖） |
 | DELETE | `/api/agents/binaries/{id}` | 删除 Agent 二进制 |
-| POST | `/api/agents/push` | 按架构批量推送更新（`arch=amd64/arm64`） |
+| POST | `/api/agents/push` | 按平台批量推送更新（逐台按主机架构选包，可通过 `arch` 进一步筛选） |
 | GET | `/api/agents/{id}` | 获取 Agent 详情与任务 |
 | PUT | `/api/agents/{id}` | 修改 Agent 自动更新开关 |
 | DELETE | `/api/agents/{id}` | 删除 Agent 主机 |

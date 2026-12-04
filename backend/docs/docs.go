@@ -476,10 +476,9 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "架构，取值 amd64 或 arm64",
+                        "description": "架构，取值 amd64 或 arm64；上传 linux 二进制时以文件实际架构为准",
                         "name": "arch",
-                        "in": "formData",
-                        "required": true
+                        "in": "formData"
                     },
                     {
                         "type": "string",
@@ -549,7 +548,7 @@ const docTemplate = `{
                 "tags": [
                     "Agent 管理"
                 ],
-                "summary": "批量推送 Agent 更新",
+                "summary": "按平台批量推送 Agent 更新（逐台按主机架构选包）",
                 "parameters": [
                     {
                         "description": "推送范围",
@@ -2549,6 +2548,10 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 0
                 },
+                "platform": {
+                    "type": "string",
+                    "example": "linux"
+                },
                 "pushed": {
                     "type": "integer",
                     "example": 1
@@ -3607,6 +3610,10 @@ const docTemplate = `{
                 "ips": {
                     "type": "string",
                     "example": "10.0.0.0/8,127.0.0.1"
+                },
+                "platform": {
+                    "type": "string",
+                    "example": "linux"
                 }
             }
         },

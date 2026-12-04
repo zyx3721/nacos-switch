@@ -276,9 +276,10 @@ type swaggerAgentUpdateRequest struct {
 }
 
 type swaggerPushAgentUpdatesRequest struct {
-	Arch string `json:"arch" example:"amd64"`
-	All  *bool  `json:"all" example:"true"`
-	IPs  string `json:"ips" example:"10.0.0.0/8,127.0.0.1"`
+	Platform string `json:"platform" example:"linux"`
+	Arch     string `json:"arch" example:"amd64"`
+	All      *bool  `json:"all" example:"true"`
+	IPs      string `json:"ips" example:"10.0.0.0/8,127.0.0.1"`
 }
 
 type swaggerPushAgentUpdateResult struct {
@@ -293,12 +294,13 @@ type swaggerPushAgentUpdateResult struct {
 }
 
 type swaggerAgentPushData struct {
-	Arch    string                         `json:"arch" example:"amd64"`
-	Total   int                            `json:"total" example:"2"`
-	Pushed  int                            `json:"pushed" example:"1"`
-	Skipped int                            `json:"skipped" example:"1"`
-	Failed  int                            `json:"failed" example:"0"`
-	Results []swaggerPushAgentUpdateResult `json:"results"`
+	Platform string                         `json:"platform" example:"linux"`
+	Arch     string                         `json:"arch" example:"amd64"`
+	Total    int                            `json:"total" example:"2"`
+	Pushed   int                            `json:"pushed" example:"1"`
+	Skipped  int                            `json:"skipped" example:"1"`
+	Failed   int                            `json:"failed" example:"0"`
+	Results  []swaggerPushAgentUpdateResult `json:"results"`
 }
 
 type swaggerAgentListResponse struct {

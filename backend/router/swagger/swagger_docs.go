@@ -322,7 +322,7 @@ func swaggerUploadAgentBinary() {}
 func swaggerDeleteAgentBinary() {}
 
 // swaggerPushAgentUpdates documents POST /api/agents/push.
-// @Summary 批量推送 Agent 更新
+// @Summary 按平台批量推送 Agent 更新（逐台按主机架构选包）
 // @Tags Agent 管理
 // @Accept json
 // @Produce json

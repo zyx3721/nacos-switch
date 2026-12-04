@@ -33,9 +33,9 @@ import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
 
 type Arch = 'amd64' | 'arm64';
 
-const archTabs: Array<{ id: Arch; label: string; short: string; hint: string }> = [
-  { id: 'amd64', label: 'Linux / amd64', short: 'amd64', hint: 'x86_64 服务器' },
-  { id: 'arm64', label: 'Linux / arm64', short: 'arm64', hint: 'ARM64 服务器' },
+const archTabs: Array<{ id: Arch; short: string }> = [
+  { id: 'amd64', short: 'amd64' },
+  { id: 'arm64', short: 'arm64' },
 ];
 
 type PushOutcome = 'idle' | 'pending' | 'success' | 'failed';
@@ -148,7 +148,6 @@ function PushPollBadge({ outcome, poll }: { outcome: PushOutcome; poll: PushPoll
 export function AgentUpdatePanel() {
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [arch, setArch] = useState<Arch>('amd64');
   const [file, setFile] = useState<File | null>(null);
   const [version, setVersion] = useState('');
   const [deletingBinary, setDeletingBinary] = useState<AgentBinary | null>(null);
@@ -184,7 +183,6 @@ export function AgentUpdatePanel() {
     },
     onSuccess: item => {
       toast.success(`Linux ${item.arch} 已上传：v${item.version}`);
-      if (item.arch === 'amd64' || item.arch === 'arm64') setArch(item.arch);
       setFile(null);
       setVersion('');
       if (fileInput.current) fileInput.current.value = '';
@@ -207,7 +205,11 @@ export function AgentUpdatePanel() {
 
   const pushMutation = useMutation({
     mutationFn: () =>
-      api.post<AgentPushResponse>('/api/agents/push', { arch, all, ips: all ? '' : ips.trim() }),
+      api.post<AgentPushResponse>('/api/agents/push', {
+        platform: 'linux',
+        all,
+        ips: all ? '' : ips.trim(),
+      }),
     onMutate: () => {
       setPushResult(null);
       setPushOutcome('idle');
@@ -315,10 +317,8 @@ export function AgentUpdatePanel() {
     };
   }, [pushResult]);
 
-  const rows = (binaries.data ?? [])
-    .filter(item => item.platform === 'linux' && item.arch === arch)
-    .sort((left, right) => right.id - left.id);
-  const latest = rows[0];
+  const linuxBinaries = (binaries.data ?? []).filter(item => item.platform === 'linux');
+  const hasBinary = linuxBinaries.length > 0;
   const pushRows: PushResultRow[] = (pushResult?.results ?? []).map(item => {
     const agent = (agents.data ?? []).find(entry => entry.id === item.agentId);
     const latestVersion = agent?.version || item.agentVersion;
@@ -334,7 +334,7 @@ export function AgentUpdatePanel() {
   const skippedCount = pushRows.filter(item => item.status === 'skipped').length;
   const allReported = pushRows.length > 0 && reportedCount === pushRows.length;
   const reportedTone: PushTone = allReported ? 'green' : pushOutcome === 'failed' ? 'red' : 'amber';
-  const targetAgents = (agents.data ?? []).filter(item => item.arch === arch);
+  const targetAgents = (agents.data ?? []).filter(item => item.platform === 'linux');
   const onlineTargets = targetAgents.filter(item => item.online).length;
   const noTargets = targetAgents.length === 0;
 
@@ -349,12 +349,12 @@ export function AgentUpdatePanel() {
   };
 
   const push = () => {
-    if (!latest) {
-      toast.error('该架构尚未上传二进制，上传后才能推送');
+    if (!hasBinary) {
+      toast.error('该平台尚未上传二进制，上传后才能推送');
       return;
     }
     if (noTargets) {
-      toast.error('该架构暂无已登记 Agent，接入后再推送');
+      toast.error('该平台暂无已登记 Agent，接入后再推送');
       return;
     }
     if (!all && !ips.trim()) {
@@ -365,15 +365,6 @@ export function AgentUpdatePanel() {
   };
 
   const pickFile = () => fileInput.current?.click();
-
-  const selectArch = (value: Arch) => {
-    if (value === arch) return;
-    setArch(value);
-    setFile(null);
-    setVersion('');
-    setPushResult(null);
-    if (fileInput.current) fileInput.current.value = '';
-  };
 
   const clearFile = () => {
     setFile(null);
@@ -398,8 +389,8 @@ export function AgentUpdatePanel() {
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[var(--ns-text)]">Agent 自动更新</h2>
             <p className="mt-1 max-w-3xl text-xs leading-5 text-[var(--ns-text-muted)]">
-              统一托管 Linux amd64 / arm64 二进制，上传后可向对应架构平台在线 Agent 推送；Agent
-              会自行下载、校验 SHA-256 并重启
+              统一托管 Linux amd64 / arm64 二进制，上传后可向平台内在线 Agent
+              推送，服务端按主机架构自动选包；Agent 会自行下载、校验 SHA-256 并重启
             </p>
           </div>
         </div>
@@ -440,7 +431,7 @@ export function AgentUpdatePanel() {
           <span
             className={cn(
               'rounded-full border px-2.5 py-1 text-[11px]',
-              latest
+              hostedSlots > 0
                 ? 'border-emerald-500/25 bg-emerald-500/10 text-[var(--ns-success)]'
                 : 'border-[var(--ns-border)] text-[var(--ns-text-muted)]'
             )}
@@ -455,9 +446,7 @@ export function AgentUpdatePanel() {
               <SlotRow
                 key={item.id}
                 label={item.short}
-                active={item.id === arch}
                 binary={latestFor(item.id)}
-                onSelect={() => selectArch(item.id)}
                 onCopy={value => void copySHA(value)}
                 onDelete={value => setDeletingBinary(value)}
               />
@@ -545,7 +534,7 @@ export function AgentUpdatePanel() {
           <SectionHeading
             step="02"
             title="推送更新"
-            description="按架构推送最新托管版本；无匹配版本或离线的主机会跳过"
+            description="按主机架构自动选包，无匹配版本或离线的主机会跳过"
           />
           <div className="text-right text-[11px] leading-5 text-[var(--ns-text-muted)]">
             <div className="font-medium text-[var(--ns-text)]">Linux</div>
@@ -562,7 +551,7 @@ export function AgentUpdatePanel() {
             <PushModeCard
               active={all}
               title="全部主机"
-              description={`向 linux/${arch} 全部已登记主机下发`}
+              description="向该平台全部已登记主机下发"
               onSelect={() => setAll(true)}
             />
             <PushModeCard
@@ -591,15 +580,15 @@ export function AgentUpdatePanel() {
             </div>
           ) : null}
 
-          {!latest ? (
+          {!hasBinary ? (
             <div className="flex items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-[var(--ns-warning)]">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              该架构尚未上传二进制，上传后才能推送
+              该平台尚未上传二进制，上传后才能推送
             </div>
           ) : noTargets ? (
             <div className="flex items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-[var(--ns-warning)]">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              该架构暂无已登记 Agent，接入后再推送
+              该平台暂无已登记 Agent，接入后再推送
             </div>
           ) : null}
 
@@ -614,7 +603,7 @@ export function AgentUpdatePanel() {
               type="button"
               variant="success"
               className="h-10 px-5"
-              disabled={!latest || noTargets || pushMutation.isPending}
+              disabled={!hasBinary || noTargets || pushMutation.isPending}
               onClick={push}
             >
               {pushMutation.isPending ? <Spinner /> : <Rocket />}
@@ -805,35 +794,18 @@ function SectionHeading({
 
 function SlotRow({
   label,
-  active,
   binary,
-  onSelect,
   onCopy,
   onDelete,
 }: {
   label: string;
-  active: boolean;
   binary?: AgentBinary;
-  onSelect: () => void;
   onCopy: (value: string) => void;
   onDelete: (binary: AgentBinary) => void;
 }) {
   return (
-    <div
-      className={cn(
-        'flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border px-3 py-2 text-[11px]',
-        active
-          ? 'border-[rgba(59,130,246,0.4)] bg-[var(--ns-accent-soft)]'
-          : 'border-[var(--ns-border)] bg-[var(--ns-control-bg)]'
-      )}
-    >
-      <button
-        type="button"
-        onClick={onSelect}
-        className="w-20 shrink-0 text-left font-mono text-[var(--ns-text)]"
-      >
-        {label}
-      </button>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-3 py-2 text-[11px]">
+      <span className="w-20 shrink-0 font-mono text-[var(--ns-text)]">{label}</span>
       {binary ? (
         <>
           <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[var(--ns-success)]">
