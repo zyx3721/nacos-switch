@@ -1378,6 +1378,7 @@ cd agent && go vet ./... && go test ./...
 - [README](../README.md)
 - [English README](../README.en.md)
 - [Agent 协议](agent-protocol.md)
+- [nginx 配置联动修改案例](nginx-config-cases.md)
 
 版本历史维护在 README：
 

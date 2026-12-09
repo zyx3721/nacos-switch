@@ -591,6 +591,7 @@ cd agent && go build ./... && go vet ./... && go test ./...
 | --- | --- |
 | [docs/manual.md](docs/manual.md) | Full manual: local development, Docker and production deployment, usage, complete API list, database and agent protocol, troubleshooting |
 | [docs/agent-protocol.md](docs/agent-protocol.md) | Agent registration, heartbeat, WebSocket messages, task types and update flow |
+| [docs/nginx-config-cases.md](docs/nginx-config-cases.md) | nginx configuration linkage cases: how location and upstream structures are commented and restored |
 | [agent/README.md](agent/README.md) ([English](agent/README.en.md)) | Agent build, configuration, run, service installation, task protocol, upgrade and rollback |
 | [README.md](README.md) | Chinese README (aligned with this document) |
 

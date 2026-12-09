@@ -591,6 +591,7 @@ cd agent && go build ./... && go vet ./... && go test ./...
 | --- | --- |
 | [docs/manual.md](docs/manual.md) | 完整手册：本地开发、Docker 与生产部署、使用说明、全量接口清单、数据库与 Agent 协议、排障 |
 | [docs/agent-protocol.md](docs/agent-protocol.md) | Agent 注册、心跳、WebSocket 消息、任务类型与更新流程 |
+| [docs/nginx-config-cases.md](docs/nginx-config-cases.md) | nginx 配置联动修改案例：location、upstream 等不同结构下的注释与恢复示例 |
 | [agent/README.md](agent/README.md)（[English](agent/README.en.md)） | Agent 构建、配置、运行、服务安装、任务协议、升级与回滚 |
 | [README.en.md](README.en.md) | English README（与中文版章节对齐） |
 

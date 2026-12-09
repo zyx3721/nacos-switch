@@ -94,3 +94,6 @@ backend/uploads/*
 
 # 测试目录
 work/*
+
+# 其他
+sunline/*
