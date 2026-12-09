@@ -230,17 +230,6 @@ func blockedNginxResults(targets []domain.NginxTarget, message string) []domain.
 	return results
 }
 
-func activeNginxTargetNames(results []domain.NginxTargetResult) string {
-	names := make([]string, 0)
-	for _, result := range results {
-		switch result.Result {
-		case "disabled", "failed", "rollback_failed":
-			names = append(names, result.TargetName)
-		}
-	}
-	return strings.Join(names, "、")
-}
-
 func appendMessage(existing, extra string) string {
 	existing = strings.TrimSpace(existing)
 	extra = strings.TrimSpace(extra)

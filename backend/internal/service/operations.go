@@ -397,13 +397,61 @@ func (s *OperationService) executeOffline(client *nacos.Client, instance nacos.I
 		}
 	}
 	if err := client.Toggle(context.Background(), instance, false); err != nil {
+		restored, restoreFailures := s.restoreDisabledNginxTargets(nginxTargets, nginxResults, address, operationID)
 		message := "Nacos 下线失败: " + err.Error()
-		if names := activeNginxTargetNames(nginxResults); names != "" {
-			message += "（nginx 已注释，请人工检查：" + names + "）"
+		switch {
+		case len(restoreFailures) > 0:
+			message += "；Nacos 下线失败且 nginx 恢复失败，请立即人工检查：" + strings.Join(restoreFailures, "、")
+		case restored > 0:
+			message += "；Nacos 下线失败，已恢复 nginx"
 		}
 		return "failed", nginxResults, message
 	}
 	return "success", nginxResults, "下线成功"
+}
+
+// restoreDisabledNginxTargets 在 Nacos 下线失败时恢复本次已注释的目标。
+func (s *OperationService) restoreDisabledNginxTargets(targets []domain.NginxTarget, results []domain.NginxTargetResult, address string, operationID int64) (int, []string) {
+	changed := make([]domain.NginxTarget, 0, len(results))
+	for _, result := range results {
+		if result.Result != "disabled" {
+			continue
+		}
+		if target := findNginxTarget(targets, result.TargetID); target != nil {
+			changed = append(changed, *target)
+		}
+	}
+	if len(changed) == 0 {
+		return 0, nil
+	}
+	restoreResults, _ := s.enableNginxTargets(changed, address, operationID)
+	restored := 0
+	failures := make([]string, 0)
+	for _, restore := range restoreResults {
+		index := findNginxResultIndex(results, restore.TargetID)
+		if index < 0 {
+			continue
+		}
+		if restore.Result == "restored" || restore.Result == "skipped" {
+			results[index].Result = "rolled_back"
+			results[index].Message = appendMessage(results[index].Message, "Nacos 下线失败，已恢复")
+			restored++
+			continue
+		}
+		results[index].Result = "rollback_failed"
+		results[index].Message = appendMessage(results[index].Message, "恢复失败: "+restore.Message)
+		failures = append(failures, results[index].TargetName)
+	}
+	return restored, failures
+}
+
+func findNginxResultIndex(results []domain.NginxTargetResult, targetID int64) int {
+	for index := range results {
+		if results[index].TargetID == targetID {
+			return index
+		}
+	}
+	return -1
 }
 
 func (s *OperationService) callNginx(target *domain.NginxTarget, taskType, address string, operationID int64) (NginxTaskResult, error) {

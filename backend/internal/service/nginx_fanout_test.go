@@ -151,3 +151,44 @@ func TestBlockedNginxResults(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreDisabledNginxTargetsOnNacosFailure(t *testing.T) {
+	service := &OperationService{
+		nginxCall: func(target domain.NginxTarget, taskType, address string, operationID int64) domain.NginxTargetResult {
+			return domain.NginxTargetResult{TargetID: target.ID, TargetName: target.Name, Result: "restored", Changed: true}
+		},
+	}
+	results := []domain.NginxTargetResult{
+		{TargetID: 1, TargetName: "nginx-a", Result: "disabled"},
+		{TargetID: 2, TargetName: "nginx-b", Result: "not_found"},
+	}
+	restored, failures := service.restoreDisabledNginxTargets(nginxTargetsForTest(), results, "10.0.0.1:10101", 1)
+	if restored != 1 || len(failures) != 0 {
+		t.Fatalf("restored=%d failures=%v", restored, failures)
+	}
+	if results[0].Result != "rolled_back" || results[1].Result != "not_found" {
+		t.Fatalf("unexpected results: %+v", results)
+	}
+}
+
+func TestRestoreDisabledNginxTargetsReportsFailure(t *testing.T) {
+	service := &OperationService{
+		nginxCall: func(target domain.NginxTarget, taskType, address string, operationID int64) domain.NginxTargetResult {
+			if target.ID == 1 {
+				return domain.NginxTargetResult{TargetID: target.ID, TargetName: target.Name, Result: "failed", Message: "模拟恢复失败"}
+			}
+			return domain.NginxTargetResult{TargetID: target.ID, TargetName: target.Name, Result: "restored", Changed: true}
+		},
+	}
+	results := []domain.NginxTargetResult{
+		{TargetID: 1, TargetName: "nginx-a", Result: "disabled"},
+		{TargetID: 2, TargetName: "nginx-b", Result: "disabled"},
+	}
+	restored, failures := service.restoreDisabledNginxTargets(nginxTargetsForTest(), results, "10.0.0.1:10101", 1)
+	if restored != 1 || len(failures) != 1 || failures[0] != "nginx-a" {
+		t.Fatalf("restored=%d failures=%v", restored, failures)
+	}
+	if results[0].Result != "rollback_failed" || results[1].Result != "rolled_back" {
+		t.Fatalf("unexpected results: %+v", results)
+	}
+}

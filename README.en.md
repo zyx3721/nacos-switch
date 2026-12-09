@@ -68,7 +68,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 | Environments | Nacos 1.x / 2.x / 3.x add, edit, copy, delete, enable/disable and connectivity test |
 | Instance loading | Concurrent service and instance loading, empty services skipped, pagination, health/state/weight/metadata |
 | Batch actions | Multi-select across services, select the current page, attribute preservation per Nacos version, skip already-targeted instances, configurable verification wait after online and offline batches, retry failures |
-| nginx orchestration | Offline: comment every nginx target bound to the batch, reload, then call Nacos; online: call Nacos, verify, then restore and reload all bound targets |
+| nginx orchestration | Offline: comment every nginx target bound to the batch, reload, then call Nacos; if any target fails, roll back and skip Nacos, and if Nacos fails, restore the targets commented in this run; online: call Nacos, verify, then restore and reload all bound targets |
 | Config safety | Backup before change, atomic replacement, `nginx -t`, reload and automatic rollback with verification; the backup is removed after a successful reload and kept only for failed changes |
 | Agent management | Registration tokens, heartbeat, online state, version, task records, Linux binary hosting and update push |
 | Batch execution | Batches, instance results, nginx changes, source IP, duration, errors and CSV export |
