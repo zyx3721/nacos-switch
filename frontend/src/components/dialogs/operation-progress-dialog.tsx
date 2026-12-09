@@ -308,8 +308,8 @@ export function OperationProgressDialog({
             <div className="bg-[var(--ns-table-head-bg)] pr-2.5">
               <table className="ns-progress-table w-full table-fixed text-center text-sm">
                 <colgroup>
-                  {columnWidths.map(width => (
-                    <col key={width} className={width} />
+                  {columnWidths.map((width, index) => (
+                    <col key={index} className={width} />
                   ))}
                 </colgroup>
                 <thead className="text-xs uppercase tracking-wide text-slate-500">
@@ -327,8 +327,8 @@ export function OperationProgressDialog({
             <div className="ns-scroll-visible max-h-[46vh] overflow-y-auto [scrollbar-gutter:stable]">
               <table className="ns-progress-table w-full table-fixed text-center text-sm">
                 <colgroup>
-                  {columnWidths.map(width => (
-                    <col key={width} className={width} />
+                  {columnWidths.map((width, index) => (
+                    <col key={index} className={width} />
                   ))}
                 </colgroup>
                 <tbody className="divide-y divide-slate-800/70">
