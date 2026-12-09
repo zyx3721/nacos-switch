@@ -23,10 +23,10 @@ func (s *Store) CreateOperation(op domain.Operation) (int64, error) {
 
 // AddOperationItem 追加一条实例结果，返回自增 ID。
 func (s *Store) AddOperationItem(item domain.OperationItem) (int64, error) {
-	result, err := s.db.Exec(`INSERT INTO operation_item(operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,message,duration_ms)
-		VALUES(?,?,?,?,?,?,?,?,?,?)`,
+	result, err := s.db.Exec(`INSERT INTO operation_item(operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,message,verify_result,verify_message,duration_ms)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 		item.OperationID, item.ServiceName, item.IP, item.Port, item.Cluster, BoolInt(item.PrevEnabled),
-		item.Result, item.NginxResult, item.Message, item.DurationMS)
+		item.Result, item.NginxResult, item.Message, item.VerifyResult, item.VerifyMessage, item.DurationMS)
 	if err != nil {
 		return 0, err
 	}

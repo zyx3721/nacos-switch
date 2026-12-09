@@ -44,7 +44,7 @@ func New(cfg config.Config, store *repository.Store, cipher *security.Cipher) (*
 		events:     events,
 		instances:  service.NewInstanceService(),
 		agents:     agents,
-		operations: service.NewOperationService(store, agents, events, cfg.NginxBackupKeep, cfg.OfflineVerifyDelay),
+		operations: service.NewOperationService(store, agents, events, cfg.NginxBackupKeep, cfg.OfflineVerifyDelay, cfg.OnlineVerifyDelay),
 	}
 	return app, nil
 }

@@ -183,6 +183,10 @@ NGINX_BACKUP_KEEP=20
 # 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核
 OFFLINE_VERIFY_DELAY_SEC=30
 
+# 上线批次 Nacos 上线后的复核等待秒数，范围 0-600；0 表示不等待立即复核
+# 联动 nginx 时先完成复核，确认实例在线后再恢复 nginx 配置
+ONLINE_VERIFY_DELAY_SEC=30
+
 # 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
 AUDIT_LOG_DAYS=180
 
@@ -381,6 +385,10 @@ NGINX_BACKUP_KEEP=20
 
 # 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核
 OFFLINE_VERIFY_DELAY_SEC=30
+
+# 上线批次 Nacos 上线后的复核等待秒数，范围 0-600；0 表示不等待立即复核
+# 联动 nginx 时先完成复核，确认实例在线后再恢复 nginx 配置
+ONLINE_VERIFY_DELAY_SEC=30
 
 # 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
 AUDIT_LOG_DAYS=180
@@ -597,6 +605,10 @@ NGINX_BACKUP_KEEP=20
 
 # 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核
 OFFLINE_VERIFY_DELAY_SEC=30
+
+# 上线批次 Nacos 上线后的复核等待秒数，范围 0-600；0 表示不等待立即复核
+# 联动 nginx 时先完成复核，确认实例在线后再恢复 nginx 配置
+ONLINE_VERIFY_DELAY_SEC=30
 
 # 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
 AUDIT_LOG_DAYS=180
@@ -1056,15 +1068,16 @@ server {
 3. 点击「上线」或「下线」，确认弹窗展示数量与 nginx 目标。
 4. 执行中通过 SSE 查看进度；结束后可「重试失败项」。
 5. 下线批次执行完成后进入复核等待，默认 30 秒；进度弹窗显示倒计时，随后重新拉取 Nacos 实例列表确认目标实例 `enabled=false`，并展示逐实例复核结果。
+6. 上线批次在 Nacos 上线后同样进入复核等待，确认实例 `enabled=true` 后再恢复 nginx 配置；复核未通过的实例不会恢复 nginx。
 
 执行语义：
 
 | 动作 | 顺序 | 失败处理 |
 | --- | --- | --- |
 | 下线 | 注释 nginx → `nginx -t` → reload → Nacos 下线 → 等待复核 → 确认实例离线 | nginx 失败：不下线；Nacos 失败：nginx 保持注释并提示；复核未通过：批次状态不变，单独标记复核结果 |
-| 上线 | Nacos 上线 → 恢复 nginx → test → reload | Nacos 失败：不处理 nginx；nginx 失败：实例已上线并提示 |
+| 上线 | Nacos 上线 → 等待复核 → 确认实例在线 → 恢复 nginx → test → reload | Nacos 失败：不处理 nginx；复核未通过：不恢复 nginx；nginx 失败：实例已上线并提示 |
 
-复核等待时长由 `OFFLINE_VERIFY_DELAY_SEC` 控制，默认 30 秒，范围 0-600；`0` 表示不等待、立即复核。没有成功下线的实例时跳过复核。复核只覆盖本次成功下线的实例，不会改动批次原有的成功/失败统计。
+复核等待时长分别由 `OFFLINE_VERIFY_DELAY_SEC` 与 `ONLINE_VERIFY_DELAY_SEC` 控制，默认均为 30 秒，范围 0-600；`0` 表示不等待、立即复核。没有成功操作的实例时跳过复核。复核只覆盖本次成功操作的实例，不会改动批次原有的成功/失败统计。
 
 ## 5.3 Nginx 配置
 
@@ -1097,6 +1110,7 @@ server {
 | `TASK_TIMEOUT_SEC` | 60 | Agent 任务超时秒数，范围 5-600 |
 | `NGINX_BACKUP_KEEP` | 20 | 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会被立即清理 |
 | `OFFLINE_VERIFY_DELAY_SEC` | 30 | 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核 |
+| `ONLINE_VERIFY_DELAY_SEC` | 30 | 上线批次 Nacos 上线后的复核等待秒数，范围 0-600；0 表示不等待立即复核 |
 | `AUDIT_LOG_DAYS` | 180 | 审计日志保留天数，范围 1-3650；同时清理过期批次记录与 Agent 任务 |
 | `ACCESS_ALLOWLIST` | 空 | 逗号分隔的 CIDR 或 IP；留空不限制 |
 | `AUTO_UPDATE` | false | 全局 Agent 自动更新开关 |

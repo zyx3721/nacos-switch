@@ -67,8 +67,8 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 | --- | --- |
 | Environments | Nacos 1.x / 2.x / 3.x add, edit, copy, delete, enable/disable and connectivity test |
 | Instance loading | Concurrent service and instance loading, empty services skipped, pagination, health/state/weight/metadata |
-| Batch actions | Multi-select across services, select the current page, attribute preservation per Nacos version, skip already-targeted instances, configurable verification wait after an offline batch, retry failures |
-| nginx orchestration | Offline: comment location / upstream server, reload, then call Nacos; online: call Nacos, then restore and reload |
+| Batch actions | Multi-select across services, select the current page, attribute preservation per Nacos version, skip already-targeted instances, configurable verification wait after online and offline batches, retry failures |
+| nginx orchestration | Offline: comment location / upstream server, reload, then call Nacos; online: call Nacos, wait for verification to confirm the instance is online, then restore and reload |
 | Config safety | Backup before change, atomic replacement, `nginx -t`, reload and automatic rollback with verification; the backup is removed after a successful reload and kept only for failed changes |
 | Agent management | Registration tokens, heartbeat, online state, version, task records, Linux binary hosting and update push |
 | Batch execution | Batches, instance results, nginx changes, source IP, duration, errors and CSV export |
@@ -125,7 +125,7 @@ flowchart LR
 1. The server loads services and instances concurrently for the selected environment and returns them for multi-select.
 2. For offline, the server first asks the agent to comment the matching nginx target and reload, then calls Nacos.
 3. After an offline batch completes, it waits a configurable delay (30 seconds by default), reloads the Nacos instance list to confirm the target instances are offline, and stores and streams the verification result.
-4. For online, the server first calls Nacos, then asks the agent to restore the marked block and reload.
+4. For online, the server first calls Nacos, then waits and verifies that the instances are online; when nginx is linked, only confirmed instances have their configuration restored and reloaded.
 5. Every instance result is stored in the batch record; SSE streams progress and failed items can be retried.
 6. The agent stays online through heartbeat and WebSocket; the server can push binary updates.
 
@@ -160,7 +160,7 @@ cp .env.example .env
 go run ./cmd/server
 ```
 
-Defaults: `127.0.0.1:8080`, database `./data/nacos_switch.db`. The server accepts `-env` to select a config file; otherwise it loads `.env` from the current directory, `backend/.env`, or the executable directory, with existing environment variables taking precedence. Task timeout, nginx backup retention, offline verification delay, audit log retention, CIDR allowlist and agent auto-update accept environment variables, `.env` entries and command-line flags; see section 2.3 of [docs/manual.md](docs/manual.md).
+Defaults: `127.0.0.1:8080`, database `./data/nacos_switch.db`. The server accepts `-env` to select a config file; otherwise it loads `.env` from the current directory, `backend/.env`, or the executable directory, with existing environment variables taking precedence. Task timeout, nginx backup retention, online/offline verification delay, audit log retention, CIDR allowlist and agent auto-update accept environment variables, `.env` entries and command-line flags; see section 2.3 of [docs/manual.md](docs/manual.md).
 
 ### 2. Start the console
 
@@ -250,6 +250,7 @@ Available environment variables:
 | `TASK_TIMEOUT_SEC` | `60` | Agent task timeout in seconds, range 5-600 |
 | `NGINX_BACKUP_KEEP` | `20` | Maximum retained nginx backups for failed/rolled-back changes, range 1-200 |
 | `OFFLINE_VERIFY_DELAY_SEC` | `30` | Delay in seconds before verifying an offline batch, range 0-600; 0 verifies immediately |
+| `ONLINE_VERIFY_DELAY_SEC` | `30` | Delay in seconds after an online batch calls Nacos, range 0-600; when nginx is linked, configuration is restored only after verification passes |
 | `AUDIT_LOG_DAYS` | `180` | Audit log retention in days, range 1-3650 |
 | `ACCESS_ALLOWLIST` | empty | Comma-separated CIDR or IP allowlist; empty means unrestricted |
 | `AUTO_UPDATE` | `false` | Agent auto-update switch, `true` / `false` |

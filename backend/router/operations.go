@@ -147,7 +147,11 @@ func (a *App) applyVerifyRemaining(operation *domain.Operation) {
 	if err != nil {
 		return
 	}
-	remaining := int(time.Until(started.Add(a.cfg.OfflineVerifyDelay)).Seconds())
+	delay := a.cfg.OfflineVerifyDelay
+	if operation.Action == "online" {
+		delay = a.cfg.OnlineVerifyDelay
+	}
+	remaining := int(time.Until(started.Add(delay)).Seconds())
 	if remaining < 0 {
 		remaining = 0
 	}

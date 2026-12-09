@@ -223,10 +223,18 @@ export function OperationProgressDialog({
     onError: error => toast.error((error as Error).message),
   });
 
-  const isOffline = operation?.action === 'offline';
-  const columnWidths = isOffline
+  const showVerify = operation?.action === 'offline' || verify.status !== '' || !finished;
+  const columnWidths = showVerify
     ? ['w-[18%]', 'w-[19%]', 'w-[11%]', 'w-[11%]', 'w-[12%]', 'w-[29%]']
     : ['w-[20%]', 'w-[22%]', 'w-[14%]', 'w-[12%]', 'w-[32%]'];
+  const verifyHint =
+    operation?.action === 'online'
+      ? verify.remaining > 0
+        ? `实例已上线，等待 ${verify.remaining} 秒后复核注册中心状态${operation.nginxTargetId ? '并恢复 nginx' : ''}`
+        : `正在复核注册中心状态${operation.nginxTargetId ? '，通过后恢复 nginx' : ''}`
+      : verify.remaining > 0
+        ? `实例已下线，等待 ${verify.remaining} 秒后复核注册中心状态`
+        : '正在复核注册中心状态';
 
   return (
     <Dialog open={operationId !== null} onOpenChange={open => !open && onClose()}>
@@ -271,9 +279,7 @@ export function OperationProgressDialog({
           ) : null}
           {verify.status === 'pending' ? (
             <div className="rounded-lg border border-[var(--ns-border)] bg-[var(--ns-accent-soft)] px-3 py-2 text-sm text-[var(--ns-info)]">
-              {verify.remaining > 0
-                ? `实例已下线，等待 ${verify.remaining} 秒后复核注册中心状态`
-                : '正在复核注册中心状态'}
+              {verifyHint}
             </div>
           ) : null}
           {verify.status && verify.status !== 'pending' && verify.message ? (
@@ -305,7 +311,7 @@ export function OperationProgressDialog({
                     <th className="px-4 py-2 font-medium">地址</th>
                     <th className="px-4 py-2 font-medium">结果</th>
                     <th className="px-4 py-2 font-medium">nginx</th>
-                    {isOffline ? <th className="px-4 py-2 font-medium">复核</th> : null}
+                    {showVerify ? <th className="px-4 py-2 font-medium">复核</th> : null}
                     <th className="px-4 py-2 font-medium">说明</th>
                   </tr>
                 </thead>
@@ -337,9 +343,13 @@ export function OperationProgressDialog({
                       <td className="px-4 py-2">
                         <NginxResultBadge result={item.nginxResult} shape="rect" />
                       </td>
-                      {isOffline ? (
+                      {showVerify ? (
                         <td className="px-4 py-2">
-                          <VerifyResultBadge result={item.verifyResult ?? ''} shape="rect" />
+                          {item.verifyResult || item.result === 'success' ? (
+                            <VerifyResultBadge result={item.verifyResult ?? ''} shape="rect" />
+                          ) : (
+                            <span className="text-sm text-slate-500">-</span>
+                          )}
                         </td>
                       ) : null}
                       <td className="px-4 py-2">
@@ -361,7 +371,10 @@ export function OperationProgressDialog({
                   ))}
                   {items.length === 0 ? (
                     <tr>
-                      <td colSpan={isOffline ? 6 : 5} className="px-4 py-8 text-center text-sm text-slate-500">
+                      <td
+                        colSpan={showVerify ? 6 : 5}
+                        className="px-4 py-8 text-center text-sm text-slate-500"
+                      >
                         等待执行结果...
                       </td>
                     </tr>

@@ -40,6 +40,7 @@ export function NginxResultBadge({
     disabled: { label: '已注释', tone: 'blue' },
     restored: { label: '已恢复', tone: 'green' },
     skipped: { label: '跳过', tone: 'purple' },
+    blocked: { label: '未恢复', tone: 'yellow' },
     not_found: { label: '未命中', tone: 'yellow' },
     failed: { label: '失败', tone: 'red' },
   };
@@ -62,6 +63,8 @@ export function VerifyResultBadge({
     '': { label: '待复核', tone: 'slate' },
     confirmed: { label: '已确认', tone: 'green' },
     still_online: { label: '仍在线', tone: 'red' },
+    still_offline: { label: '仍离线', tone: 'red' },
+    missing: { label: '未找到', tone: 'yellow' },
     error: { label: '查询失败', tone: 'yellow' },
   };
   const item = map[result] ?? { label: result || '待复核', tone: 'slate' as const };
