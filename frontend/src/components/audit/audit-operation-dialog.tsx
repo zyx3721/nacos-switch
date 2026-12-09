@@ -104,7 +104,20 @@ export function AuditOperationDialog({
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <ResultBadge result={item.result} />
-                      {item.nginxResult ? <NginxResultBadge result={item.nginxResult} /> : null}
+                      {item.nginxResults?.length > 1 ? (
+                        <div className="flex flex-col items-end gap-1">
+                          {item.nginxResults.map(result => (
+                            <div key={result.targetId} className="flex items-center gap-1.5">
+                              <span className="truncate text-[11px] text-[var(--ns-text-muted)]">
+                                {result.targetName}
+                              </span>
+                              <NginxResultBadge result={result.result} />
+                            </div>
+                          ))}
+                        </div>
+                      ) : item.nginxResult ? (
+                        <NginxResultBadge result={item.nginxResult} />
+                      ) : null}
                     </div>
                   </div>
                 ))}

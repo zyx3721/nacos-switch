@@ -69,8 +69,7 @@ export function InstanceActionDialog({
             <MultiSelect
               options={targets.map(target => ({
                 value: target.id,
-                label: target.name,
-                hint: `${target.agentName || '未知 Agent'} · ${target.agentStatus === 'online' ? '在线' : '离线'}${target.enabled ? '' : ' · 已停用'}`,
+                label: `${target.name} · ${target.agentName || '未知 Agent'} · ${target.agentStatus === 'online' ? '在线' : '离线'}${target.enabled ? '' : '（已停用）'}`,
               }))}
               values={nginxTargetIds}
               onChange={onNginxTargetsChange}
