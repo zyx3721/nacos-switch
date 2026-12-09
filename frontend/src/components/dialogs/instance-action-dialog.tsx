@@ -53,7 +53,7 @@ export function InstanceActionDialog({
             环境：{environmentName ?? '-'} · 已选 {instances.length} 个实例
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="space-y-4">
+        <DialogBody className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
           <div
             className={
               offline
@@ -84,7 +84,7 @@ export function InstanceActionDialog({
               placeholder="可选，记录本次操作原因"
             />
           </Field>
-          <div className="overflow-hidden rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)]">
+          <div className="flex min-h-[140px] flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)]">
             <div
               className="flex items-center justify-between gap-2 border-b px-3.5 py-2.5"
               style={{ borderColor: 'var(--ns-border)' }}
@@ -97,7 +97,7 @@ export function InstanceActionDialog({
               </span>
               <Badge tone="blue">{instances.length} 个</Badge>
             </div>
-            <div className="ns-scroll-visible max-h-48 space-y-1.5 overflow-y-auto p-2.5">
+            <div className="ns-scroll-visible min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5">
               {instances.map(instance => (
                 <div
                   key={instanceKey(instance)}

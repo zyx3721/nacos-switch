@@ -230,8 +230,8 @@ export function OperationProgressDialog({
 
   const showVerify = operation?.action === 'offline' || verify.status !== '' || !finished;
   const columnWidths = showVerify
-    ? ['w-[16%]', 'w-[17%]', 'w-[10%]', 'w-[18%]', 'w-[10%]', 'w-[29%]']
-    : ['w-[18%]', 'w-[19%]', 'w-[11%]', 'w-[18%]', 'w-[34%]'];
+    ? ['w-[15%]', 'w-[19%]', 'w-[10%]', 'w-[18%]', 'w-[10%]', 'w-[28%]']
+    : ['w-[18%]', 'w-[20%]', 'w-[11%]', 'w-[18%]', 'w-[33%]'];
   const hasNginxTargets =
     Boolean(operation?.nginxTargetIds?.length) || Boolean(operation?.nginxTargetId);
   const verifyHint =
@@ -340,9 +340,18 @@ export function OperationProgressDialog({
                         </span>
                       </td>
                       <td className="px-4 py-2">
-                        <span className="mono mx-auto block max-w-full truncate text-sm text-[var(--ns-text)]">
-                          {item.ip}:{item.port}
-                        </span>
+                        <AppTooltip
+                          label={`${item.ip}:${item.port}`}
+                          wrap
+                          wrapAlign="center"
+                          alignText="center"
+                          maxWidth={260}
+                          className="block"
+                        >
+                          <span className="mono mx-auto block max-w-full truncate text-sm text-[var(--ns-text)]">
+                            {item.ip}:{item.port}
+                          </span>
+                        </AppTooltip>
                       </td>
                       <td className="px-4 py-2">
                         <ResultBadge result={item.result} />
