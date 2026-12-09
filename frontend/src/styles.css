@@ -513,6 +513,19 @@ body tbody tr.ns-table-row-selected:hover {
   color: var(--ns-accent);
 }
 
+.ns-btn-warning {
+  background: transparent;
+  border-color: rgba(245, 158, 11, 0.42);
+  color: var(--ns-warning);
+  box-shadow: none;
+}
+
+.ns-btn-warning:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.62);
+  color: var(--ns-warning);
+}
+
 .ns-btn-danger {
   background: rgba(239, 68, 68, 0.08);
   border-color: rgba(239, 68, 68, 0.3);

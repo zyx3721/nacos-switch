@@ -42,19 +42,21 @@ type NginxTaskResult struct {
 
 // OperationService 负责批次创建与逐实例编排。
 type OperationService struct {
-	store      *repository.Store
-	agents     *AgentService
-	events     *EventHub
-	backupKeep int
+	store       *repository.Store
+	agents      *AgentService
+	events      *EventHub
+	backupKeep  int
+	verifyDelay time.Duration
 }
 
 // NewOperationService 创建编排服务。
-func NewOperationService(store *repository.Store, agents *AgentService, events *EventHub, backupKeep int) *OperationService {
+func NewOperationService(store *repository.Store, agents *AgentService, events *EventHub, backupKeep int, verifyDelay time.Duration) *OperationService {
 	return &OperationService{
-		store:      store,
-		agents:     agents,
-		events:     events,
-		backupKeep: backupKeep,
+		store:       store,
+		agents:      agents,
+		events:      events,
+		backupKeep:  backupKeep,
+		verifyDelay: verifyDelay,
 	}
 }
 
@@ -114,6 +116,7 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 	client := nacos.New(env, 30*time.Second)
 	enabled := action == "online"
 	success, skipped, failed := 0, 0, 0
+	verifyTargets := make([]VerifyTarget, 0, len(instances))
 
 	s.publish(operationID, "operation_started", map[string]any{
 		"operationId": operationID, "total": len(instances), "status": "running",
@@ -152,7 +155,17 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 		default:
 			failed++
 		}
-		s.finishItem(operationID, item, success, skipped, failed, len(instances))
+		itemID := s.finishItem(operationID, item, success, skipped, failed, len(instances))
+		if result == "success" {
+			verifyTargets = append(verifyTargets, VerifyTarget{
+				ItemID: itemID, ServiceName: instance.ServiceName, IP: instance.IP, Port: instance.Port, Cluster: instance.Cluster,
+			})
+		}
+	}
+
+	verifySummary := VerifySummary{}
+	if action == "offline" {
+		verifySummary = s.runVerify(operationID, client, verifyTargets)
 	}
 
 	status := "success"
@@ -168,6 +181,9 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 		actionLabel = "批量下线"
 	}
 	auditDetail := fmt.Sprintf("%s：%s；批次 ID：%d", actionLabel, message, operationID)
+	if verifySummary.Message != "" {
+		auditDetail += "；复核：" + verifySummary.Message
+	}
 	if target != nil {
 		auditDetail += "；nginx 目标：" + target.Name
 	} else {
@@ -189,7 +205,40 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 	s.publish(operationID, "operation_finished", map[string]any{
 		"operationId": operationID, "status": status, "message": message,
 		"success": success, "skipped": skipped, "failed": failed, "total": len(instances),
+		"verifyStatus": verifySummary.Status, "verifyMessage": verifySummary.Message,
 	})
+}
+
+// runVerify 等待配置时长后复核下线实例。
+func (s *OperationService) runVerify(operationID int64, client *nacos.Client, targets []VerifyTarget) VerifySummary {
+	if len(targets) == 0 {
+		message := "没有成功下线的实例，跳过复核"
+		if err := s.store.SkipOperationVerify(operationID, message); err != nil {
+			log.Printf("skip operation verify failed: %v", err)
+		}
+		return VerifySummary{Status: "skipped", Message: message}
+	}
+	if err := s.store.MarkOperationVerifying(operationID, repository.Now()); err != nil {
+		log.Printf("mark operation verifying failed: %v", err)
+	}
+	delaySec := int(s.verifyDelay / time.Second)
+	s.publish(operationID, "operation_verifying", map[string]any{
+		"delaySec": delaySec, "remainingSec": delaySec, "total": len(targets),
+	})
+	if s.verifyDelay > 0 {
+		time.Sleep(s.verifyDelay)
+	}
+	summary := s.verifyOffline(context.Background(), client, targets)
+	if err := s.store.FinishOperationVerify(operationID, summary.Status, summary.Message); err != nil {
+		log.Printf("finish operation verify failed: %v", err)
+	}
+	for _, item := range summary.Items {
+		if err := s.store.UpdateOperationItemVerify(item.ItemID, item.Result, item.Message); err != nil {
+			log.Printf("update operation item verify failed: %v", err)
+		}
+	}
+	s.publish(operationID, "operation_verified", summary)
+	return summary
 }
 
 func (s *OperationService) executeInstance(client *nacos.Client, instance nacos.Instance, enabled bool, target *domain.NginxTarget, operationID int64) (string, string, string) {
@@ -291,14 +340,18 @@ func enableResultLabel(result NginxTaskResult) string {
 	}
 }
 
-func (s *OperationService) finishItem(operationID int64, item domain.OperationItem, success, skipped, failed, total int) {
+// finishItem 保存并推送单实例结果，返回明细 ID。
+func (s *OperationService) finishItem(operationID int64, item domain.OperationItem, success, skipped, failed, total int) int64 {
+	var itemID int64
 	if id, err := s.store.AddOperationItem(item); err == nil {
 		item.ID = id
+		itemID = id
 	}
 	s.publish(operationID, "item_finished", map[string]any{
 		"operationId": operationID, "item": item, "success": success, "skipped": skipped,
 		"failed": failed, "total": total,
 	})
+	return itemID
 }
 
 func (s *OperationService) publish(operationID int64, eventType string, data any) {

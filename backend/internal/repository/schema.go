@@ -101,6 +101,10 @@ var schemaStatements = []string{
 		failed INTEGER NOT NULL DEFAULT 0,
 		status TEXT NOT NULL DEFAULT 'running',
 		message TEXT NOT NULL DEFAULT '',
+		verify_status TEXT NOT NULL DEFAULT '',
+		verify_message TEXT NOT NULL DEFAULT '',
+		verify_started_at TEXT NOT NULL DEFAULT '',
+		verify_finished_at TEXT NOT NULL DEFAULT '',
 		started_at TEXT NOT NULL DEFAULT '',
 		finished_at TEXT NOT NULL DEFAULT ''
 	)`,
@@ -115,6 +119,8 @@ var schemaStatements = []string{
 		result TEXT NOT NULL DEFAULT '',
 		nginx_result TEXT NOT NULL DEFAULT '',
 		message TEXT NOT NULL DEFAULT '',
+		verify_result TEXT NOT NULL DEFAULT '',
+		verify_message TEXT NOT NULL DEFAULT '',
 		duration_ms INTEGER NOT NULL DEFAULT 0
 	)`,
 	`CREATE TABLE IF NOT EXISTS nginx_change (
@@ -154,6 +160,61 @@ var schemaStatements = []string{
 	`CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_audit_module ON audit_log(module)`,
 	`CREATE INDEX IF NOT EXISTS idx_audit_result ON audit_log(result)`,
+}
+
+// ensureVerifyColumns 为旧库补充下线复核字段，可重复执行。
+func (s *Store) ensureVerifyColumns() error {
+	columns := []struct {
+		table  string
+		column string
+		ddl    string
+	}{
+		{"operation", "verify_status", "TEXT NOT NULL DEFAULT ''"},
+		{"operation", "verify_message", "TEXT NOT NULL DEFAULT ''"},
+		{"operation", "verify_started_at", "TEXT NOT NULL DEFAULT ''"},
+		{"operation", "verify_finished_at", "TEXT NOT NULL DEFAULT ''"},
+		{"operation_item", "verify_result", "TEXT NOT NULL DEFAULT ''"},
+		{"operation_item", "verify_message", "TEXT NOT NULL DEFAULT ''"},
+	}
+	for _, item := range columns {
+		exists, err := s.hasColumn(item.table, item.column)
+		if err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
+		if _, err := s.db.Exec("ALTER TABLE " + item.table + " ADD COLUMN " + item.column + " " + item.ddl); err != nil {
+			return fmt.Errorf("add column %s.%s: %w", item.table, item.column, err)
+		}
+	}
+	return nil
+}
+
+// hasColumn 判断表是否已包含指定列。
+func (s *Store) hasColumn(table, column string) (bool, error) {
+	rows, err := s.db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return false, fmt.Errorf("inspect table %s: %w", table, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			cid          int
+			name         string
+			columnType   string
+			notNull      int
+			defaultValue any
+			primaryKey   int
+		)
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+			return false, fmt.Errorf("scan table %s columns: %w", table, err)
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 // ensureAgentBinarySlots 将历史重复的托管二进制收敛为每个平台与架构仅保留最新一份。

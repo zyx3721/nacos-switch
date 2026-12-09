@@ -40,10 +40,38 @@ func (s *Store) FinishOperation(id int64, success, skipped, failed int, status, 
 	return err
 }
 
+// MarkOperationVerifying 记录批次进入复核等待。
+func (s *Store) MarkOperationVerifying(id int64, startedAt string) error {
+	_, err := s.db.Exec(`UPDATE operation SET verify_status='pending',verify_message='',verify_started_at=?,verify_finished_at='' WHERE id=?`,
+		startedAt, id)
+	return err
+}
+
+// FinishOperationVerify 保存复核汇总。
+func (s *Store) FinishOperationVerify(id int64, status, message string) error {
+	_, err := s.db.Exec(`UPDATE operation SET verify_status=?,verify_message=?,verify_finished_at=? WHERE id=?`,
+		status, message, Now(), id)
+	return err
+}
+
+// SkipOperationVerify 标记批次无需复核。
+func (s *Store) SkipOperationVerify(id int64, message string) error {
+	_, err := s.db.Exec(`UPDATE operation SET verify_status='skipped',verify_message=?,verify_finished_at=? WHERE id=?`,
+		message, Now(), id)
+	return err
+}
+
+// UpdateOperationItemVerify 保存单实例复核结果。
+func (s *Store) UpdateOperationItemVerify(id int64, result, message string) error {
+	_, err := s.db.Exec(`UPDATE operation_item SET verify_result=?,verify_message=? WHERE id=?`, result, message, id)
+	return err
+}
+
 // GetOperation 读取批次详情。
 func (s *Store) GetOperation(id int64) (domain.Operation, error) {
 	row := s.db.QueryRow(`SELECT o.id,o.env_id,COALESCE(e.name,''),o.action,o.nginx_target_id,COALESCE(t.name,''),
-		o.source_ip,o.note,o.total,o.success,o.skipped,o.failed,o.status,o.message,o.started_at,o.finished_at
+		o.source_ip,o.note,o.total,o.success,o.skipped,o.failed,o.status,o.message,
+		o.verify_status,o.verify_message,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
 		FROM operation o LEFT JOIN nacos_env e ON e.id=o.env_id LEFT JOIN nginx_target t ON t.id=o.nginx_target_id
 		WHERE o.id=?`, id)
 	op, err := scanOperation(row)
@@ -76,7 +104,8 @@ func (s *Store) ListOperations(envID int64, status, query string, limit, offset 
 	}
 	args = append(args, limit, offset)
 	rows, err := s.db.Query(`SELECT o.id,o.env_id,COALESCE(e.name,''),o.action,o.nginx_target_id,COALESCE(t.name,''),
-		o.source_ip,o.note,o.total,o.success,o.skipped,o.failed,o.status,o.message,o.started_at,o.finished_at
+		o.source_ip,o.note,o.total,o.success,o.skipped,o.failed,o.status,o.message,
+		o.verify_status,o.verify_message,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
 		FROM operation o LEFT JOIN nacos_env e ON e.id=o.env_id LEFT JOIN nginx_target t ON t.id=o.nginx_target_id`+
 		where+` ORDER BY o.id DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
@@ -96,7 +125,7 @@ func (s *Store) ListOperations(envID int64, status, query string, limit, offset 
 
 // ListOperationItems 返回批次的实例明细。
 func (s *Store) ListOperationItems(operationID int64) ([]domain.OperationItem, error) {
-	rows, err := s.db.Query(`SELECT id,operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,message,duration_ms
+	rows, err := s.db.Query(`SELECT id,operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,message,verify_result,verify_message,duration_ms
 		FROM operation_item WHERE operation_id=? ORDER BY id`, operationID)
 	if err != nil {
 		return nil, err
@@ -107,7 +136,8 @@ func (s *Store) ListOperationItems(operationID int64) ([]domain.OperationItem, e
 		var item domain.OperationItem
 		var prev int
 		if err := rows.Scan(&item.ID, &item.OperationID, &item.ServiceName, &item.IP, &item.Port, &item.Cluster,
-			&prev, &item.Result, &item.NginxResult, &item.Message, &item.DurationMS); err != nil {
+			&prev, &item.Result, &item.NginxResult, &item.Message, &item.VerifyResult, &item.VerifyMessage,
+			&item.DurationMS); err != nil {
 			return nil, err
 		}
 		item.PrevEnabled = IntBool(prev)
@@ -264,6 +294,7 @@ func scanOperation(row rowScanner) (domain.Operation, error) {
 	var op domain.Operation
 	err := row.Scan(&op.ID, &op.EnvID, &op.EnvName, &op.Action, &op.NginxTargetID, &op.NginxTarget,
 		&op.SourceIP, &op.Note, &op.Total, &op.Success, &op.Skipped, &op.Failed, &op.Status, &op.Message,
+		&op.VerifyStatus, &op.VerifyMessage, &op.VerifyStartedAt, &op.VerifyFinishedAt,
 		&op.StartedAt, &op.FinishedAt)
 	if err != nil {
 		return domain.Operation{}, err

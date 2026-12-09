@@ -497,6 +497,9 @@ export function InstancesPage() {
       <OperationProgressDialog
         operationId={progressId}
         onRetry={nextId => setProgressId(nextId)}
+        onVerified={() => {
+          void queryClient.invalidateQueries({ queryKey: ['instances', selectedEnvId] });
+        }}
         onClose={() => {
           setProgressId(null);
           void queryClient.invalidateQueries({ queryKey: ['instances', selectedEnvId] });

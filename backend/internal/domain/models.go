@@ -99,22 +99,27 @@ type AgentTask struct {
 
 // Operation 是一次批量上下线批次。
 type Operation struct {
-	ID            int64  `json:"id"`
-	EnvID         int64  `json:"envId"`
-	EnvName       string `json:"envName"`
-	Action        string `json:"action"`
-	NginxTargetID *int64 `json:"nginxTargetId"`
-	NginxTarget   string `json:"nginxTarget"`
-	SourceIP      string `json:"sourceIp"`
-	Note          string `json:"note"`
-	Total         int    `json:"total"`
-	Success       int    `json:"success"`
-	Skipped       int    `json:"skipped"`
-	Failed        int    `json:"failed"`
-	Status        string `json:"status"`
-	Message       string `json:"message"`
-	StartedAt     string `json:"startedAt"`
-	FinishedAt    string `json:"finishedAt"`
+	ID               int64  `json:"id"`
+	EnvID            int64  `json:"envId"`
+	EnvName          string `json:"envName"`
+	Action           string `json:"action"`
+	NginxTargetID    *int64 `json:"nginxTargetId"`
+	NginxTarget      string `json:"nginxTarget"`
+	SourceIP         string `json:"sourceIp"`
+	Note             string `json:"note"`
+	Total            int    `json:"total"`
+	Success          int    `json:"success"`
+	Skipped          int    `json:"skipped"`
+	Failed           int    `json:"failed"`
+	Status           string `json:"status"`
+	Message          string `json:"message"`
+	VerifyStatus     string `json:"verifyStatus"`
+	VerifyMessage    string `json:"verifyMessage"`
+	VerifyStartedAt  string `json:"verifyStartedAt"`
+	VerifyFinishedAt string `json:"verifyFinishedAt"`
+	RemainingSec     int    `json:"remainingSec"`
+	StartedAt        string `json:"startedAt"`
+	FinishedAt       string `json:"finishedAt"`
 }
 
 // OperationTrendPoint 是某一天的批次状态统计。
@@ -128,17 +133,19 @@ type OperationTrendPoint struct {
 
 // OperationItem 是批次中的单个实例结果。
 type OperationItem struct {
-	ID          int64  `json:"id"`
-	OperationID int64  `json:"operationId"`
-	ServiceName string `json:"serviceName"`
-	IP          string `json:"ip"`
-	Port        int    `json:"port"`
-	Cluster     string `json:"cluster"`
-	PrevEnabled bool   `json:"prevEnabled"`
-	Result      string `json:"result"`
-	NginxResult string `json:"nginxResult"`
-	Message     string `json:"message"`
-	DurationMS  int64  `json:"durationMs"`
+	ID            int64  `json:"id"`
+	OperationID   int64  `json:"operationId"`
+	ServiceName   string `json:"serviceName"`
+	IP            string `json:"ip"`
+	Port          int    `json:"port"`
+	Cluster       string `json:"cluster"`
+	PrevEnabled   bool   `json:"prevEnabled"`
+	Result        string `json:"result"`
+	NginxResult   string `json:"nginxResult"`
+	Message       string `json:"message"`
+	VerifyResult  string `json:"verifyResult"`
+	VerifyMessage string `json:"verifyMessage"`
+	DurationMS    int64  `json:"durationMs"`
 }
 
 // NginxChange 记录一次 nginx 地址注释或恢复。

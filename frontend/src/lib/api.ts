@@ -143,6 +143,9 @@ export type Operation = {
   failed: number;
   status: string;
   message: string;
+  verifyStatus: string;
+  verifyMessage: string;
+  remainingSec: number;
   startedAt: string;
   finishedAt: string;
 };
@@ -158,6 +161,8 @@ export type OperationItem = {
   result: string;
   nginxResult: string;
   message: string;
+  verifyResult: string;
+  verifyMessage: string;
   durationMs: number;
 };
 
@@ -284,7 +289,14 @@ export function subscribeOperation(
   onEvent: (event: OperationEvent) => void
 ): () => void {
   const source = new EventSource(`/api/operations/${operationId}/events`);
-  const types = ['snapshot', 'operation_started', 'item_finished', 'operation_finished'];
+  const types = [
+    'snapshot',
+    'operation_started',
+    'item_finished',
+    'operation_verifying',
+    'operation_verified',
+    'operation_finished',
+  ];
   const handlers: { type: string; handler: (event: MessageEvent) => void }[] = [];
   for (const type of types) {
     const handler = (event: MessageEvent) => {

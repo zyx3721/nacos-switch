@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,22 +19,30 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { NginxResultBadge, ResultBadge } from '@/components/status';
+import { NginxResultBadge, ResultBadge, VerifyResultBadge } from '@/components/status';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 
 export function OperationProgressDialog({
   operationId,
   onRetry,
   onClose,
+  onVerified,
 }: {
   operationId: number | null;
   onRetry: (operationId: number) => void;
   onClose: () => void;
+  onVerified: () => void;
 }) {
   const [operation, setOperation] = useState<Operation | null>(null);
   const [items, setItems] = useState<OperationItem[]>([]);
   const [counts, setCounts] = useState({ success: 0, skipped: 0, failed: 0, total: 0 });
   const [finished, setFinished] = useState(false);
+  const [verify, setVerify] = useState({ status: '', message: '', remaining: 0 });
+  const onVerifiedRef = useRef(onVerified);
+
+  useEffect(() => {
+    onVerifiedRef.current = onVerified;
+  }, [onVerified]);
 
   useEffect(() => {
     if (!operationId) {
@@ -42,12 +50,14 @@ export function OperationProgressDialog({
       setItems([]);
       setCounts({ success: 0, skipped: 0, failed: 0, total: 0 });
       setFinished(false);
+      setVerify({ status: '', message: '', remaining: 0 });
       return;
     }
     setOperation(null);
     setItems([]);
     setCounts({ success: 0, skipped: 0, failed: 0, total: 0 });
     setFinished(false);
+    setVerify({ status: '', message: '', remaining: 0 });
     const unsubscribe = subscribeOperation(operationId, event => {
       if (event.type === 'snapshot') {
         const data = event.data as {
@@ -61,6 +71,11 @@ export function OperationProgressDialog({
           skipped: data.operation.skipped,
           failed: data.operation.failed,
           total: data.operation.total,
+        });
+        setVerify({
+          status: data.operation.verifyStatus ?? '',
+          message: data.operation.verifyMessage ?? '',
+          remaining: data.operation.remainingSec ?? 0,
         });
         setFinished(data.operation.status !== 'running');
         return;
@@ -84,6 +99,41 @@ export function OperationProgressDialog({
         });
         return;
       }
+      if (event.type === 'operation_verifying') {
+        const data = event.data as { delaySec?: number; remainingSec?: number };
+        setVerify(previous => ({
+          ...previous,
+          status: 'pending',
+          message: '',
+          remaining: data.remainingSec ?? data.delaySec ?? 0,
+        }));
+        return;
+      }
+      if (event.type === 'operation_verified') {
+        const data = event.data as {
+          status?: string;
+          message?: string;
+          items?: Array<{ itemId: number; result: string; message: string }>;
+        };
+        setVerify({
+          status: data.status ?? '',
+          message: data.message ?? '',
+          remaining: 0,
+        });
+        if (data.items) {
+          const updates = new Map(data.items.map(item => [item.itemId, item]));
+          setItems(previous =>
+            previous.map(item => {
+              const update = updates.get(item.id);
+              return update
+                ? { ...item, verifyResult: update.result, verifyMessage: update.message }
+                : item;
+            })
+          );
+        }
+        onVerifiedRef.current();
+        return;
+      }
       if (event.type === 'operation_finished') {
         const data = event.data as {
           status: string;
@@ -92,6 +142,8 @@ export function OperationProgressDialog({
           skipped: number;
           failed: number;
           total: number;
+          verifyStatus?: string;
+          verifyMessage?: string;
         };
         setOperation(previous =>
           previous
@@ -111,11 +163,29 @@ export function OperationProgressDialog({
           failed: data.failed,
           total: data.total,
         });
+        setVerify(previous => ({
+          status: data.verifyStatus ?? previous.status,
+          message: data.verifyMessage ?? previous.message,
+          remaining: 0,
+        }));
         setFinished(true);
+        onVerifiedRef.current();
       }
     });
     return unsubscribe;
   }, [operationId]);
+
+  const counting = verify.status === 'pending' && verify.remaining > 0;
+  useEffect(() => {
+    if (!counting) return;
+    const timer = window.setInterval(() => {
+      setVerify(previous => ({
+        ...previous,
+        remaining: previous.remaining > 1 ? previous.remaining - 1 : 0,
+      }));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [counting]);
 
   const processed = counts.success + counts.skipped + counts.failed;
   const percent = counts.total > 0 ? Math.round((processed / counts.total) * 100) : 0;
@@ -152,6 +222,11 @@ export function OperationProgressDialog({
     },
     onError: error => toast.error((error as Error).message),
   });
+
+  const isOffline = operation?.action === 'offline';
+  const columnWidths = isOffline
+    ? ['w-[18%]', 'w-[19%]', 'w-[11%]', 'w-[11%]', 'w-[12%]', 'w-[29%]']
+    : ['w-[20%]', 'w-[22%]', 'w-[14%]', 'w-[12%]', 'w-[32%]'];
 
   return (
     <Dialog open={operationId !== null} onOpenChange={open => !open && onClose()}>
@@ -194,15 +269,35 @@ export function OperationProgressDialog({
               {operation.message}
             </div>
           ) : null}
+          {verify.status === 'pending' ? (
+            <div className="rounded-lg border border-[var(--ns-border)] bg-[var(--ns-accent-soft)] px-3 py-2 text-sm text-[var(--ns-info)]">
+              {verify.remaining > 0
+                ? `实例已下线，等待 ${verify.remaining} 秒后复核注册中心状态`
+                : '正在复核注册中心状态'}
+            </div>
+          ) : null}
+          {verify.status && verify.status !== 'pending' && verify.message ? (
+            <div
+              className={`rounded-lg border px-3 py-2 text-sm ${
+                verify.status === 'passed'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                  : verify.status === 'failed'
+                    ? 'border-red-500/30 bg-red-500/10 text-red-200'
+                    : verify.status === 'skipped'
+                      ? 'border-sky-500/30 bg-sky-500/10 text-slate-300'
+                      : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+              }`}
+            >
+              {verify.message}
+            </div>
+          ) : null}
           <div className="overflow-hidden rounded-lg border border-slate-800">
             <div className="bg-[var(--ns-table-head-bg)] pr-2.5">
               <table className="ns-progress-table w-full table-fixed text-center text-sm">
                 <colgroup>
-                  <col className="w-[20%]" />
-                  <col className="w-[22%]" />
-                  <col className="w-[14%]" />
-                  <col className="w-[12%]" />
-                  <col className="w-[32%]" />
+                  {columnWidths.map(width => (
+                    <col key={width} className={width} />
+                  ))}
                 </colgroup>
                 <thead className="text-xs uppercase tracking-wide text-slate-500">
                   <tr>
@@ -210,6 +305,7 @@ export function OperationProgressDialog({
                     <th className="px-4 py-2 font-medium">地址</th>
                     <th className="px-4 py-2 font-medium">结果</th>
                     <th className="px-4 py-2 font-medium">nginx</th>
+                    {isOffline ? <th className="px-4 py-2 font-medium">复核</th> : null}
                     <th className="px-4 py-2 font-medium">说明</th>
                   </tr>
                 </thead>
@@ -218,11 +314,9 @@ export function OperationProgressDialog({
             <div className="ns-scroll-visible max-h-[46vh] overflow-y-auto [scrollbar-gutter:stable]">
               <table className="ns-progress-table w-full table-fixed text-center text-sm">
                 <colgroup>
-                  <col className="w-[20%]" />
-                  <col className="w-[22%]" />
-                  <col className="w-[14%]" />
-                  <col className="w-[12%]" />
-                  <col className="w-[32%]" />
+                  {columnWidths.map(width => (
+                    <col key={width} className={width} />
+                  ))}
                 </colgroup>
                 <tbody className="divide-y divide-slate-800/70">
                   {items.map(item => (
@@ -243,6 +337,11 @@ export function OperationProgressDialog({
                       <td className="px-4 py-2">
                         <NginxResultBadge result={item.nginxResult} shape="rect" />
                       </td>
+                      {isOffline ? (
+                        <td className="px-4 py-2">
+                          <VerifyResultBadge result={item.verifyResult ?? ''} shape="rect" />
+                        </td>
+                      ) : null}
                       <td className="px-4 py-2">
                         <AppTooltip
                           label={item.message || '-'}
@@ -262,7 +361,7 @@ export function OperationProgressDialog({
                   ))}
                   {items.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">
+                      <td colSpan={isOffline ? 6 : 5} className="px-4 py-8 text-center text-sm text-slate-500">
                         等待执行结果...
                       </td>
                     </tr>
@@ -282,8 +381,15 @@ export function OperationProgressDialog({
               <RefreshCw /> 重试失败项
             </Button>
           ) : null}
-          <Button variant={finished ? 'primary' : 'outline'} onClick={onClose}>
-            {finished ? '完成' : '关闭窗口（后台继续执行）'}
+          <Button
+            variant={finished ? 'primary' : verify.status === 'pending' ? 'warning' : 'outline'}
+            onClick={onClose}
+          >
+            {finished
+              ? '完成'
+              : verify.status === 'pending'
+                ? '关闭窗口（后台继续复核）'
+                : '关闭窗口（后台继续执行）'}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -180,6 +180,9 @@ TASK_TIMEOUT_SEC=60
 # 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会立即清理
 NGINX_BACKUP_KEEP=20
 
+# 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核
+OFFLINE_VERIFY_DELAY_SEC=30
+
 # 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
 AUDIT_LOG_DAYS=180
 
@@ -375,6 +378,9 @@ TASK_TIMEOUT_SEC=60
 
 # 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会立即清理
 NGINX_BACKUP_KEEP=20
+
+# 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核
+OFFLINE_VERIFY_DELAY_SEC=30
 
 # 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
 AUDIT_LOG_DAYS=180
@@ -588,6 +594,9 @@ TASK_TIMEOUT_SEC=60
 
 # 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会立即清理
 NGINX_BACKUP_KEEP=20
+
+# 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核
+OFFLINE_VERIFY_DELAY_SEC=30
 
 # 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
 AUDIT_LOG_DAYS=180
@@ -1046,13 +1055,16 @@ server {
 2. 使用搜索与状态筛选；多选或「全选本页」。
 3. 点击「上线」或「下线」，确认弹窗展示数量与 nginx 目标。
 4. 执行中通过 SSE 查看进度；结束后可「重试失败项」。
+5. 下线批次执行完成后进入复核等待，默认 30 秒；进度弹窗显示倒计时，随后重新拉取 Nacos 实例列表确认目标实例 `enabled=false`，并展示逐实例复核结果。
 
 执行语义：
 
 | 动作 | 顺序 | 失败处理 |
 | --- | --- | --- |
-| 下线 | 注释 nginx → `nginx -t` → reload → Nacos 下线 | nginx 失败：不下线；Nacos 失败：nginx 保持注释并提示 |
+| 下线 | 注释 nginx → `nginx -t` → reload → Nacos 下线 → 等待复核 → 确认实例离线 | nginx 失败：不下线；Nacos 失败：nginx 保持注释并提示；复核未通过：批次状态不变，单独标记复核结果 |
 | 上线 | Nacos 上线 → 恢复 nginx → test → reload | Nacos 失败：不处理 nginx；nginx 失败：实例已上线并提示 |
+
+复核等待时长由 `OFFLINE_VERIFY_DELAY_SEC` 控制，默认 30 秒，范围 0-600；`0` 表示不等待、立即复核。没有成功下线的实例时跳过复核。复核只覆盖本次成功下线的实例，不会改动批次原有的成功/失败统计。
 
 ## 5.3 Nginx 配置
 
@@ -1084,6 +1096,7 @@ server {
 | --- | --- | --- |
 | `TASK_TIMEOUT_SEC` | 60 | Agent 任务超时秒数，范围 5-600 |
 | `NGINX_BACKUP_KEEP` | 20 | 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会被立即清理 |
+| `OFFLINE_VERIFY_DELAY_SEC` | 30 | 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核 |
 | `AUDIT_LOG_DAYS` | 180 | 审计日志保留天数，范围 1-3650；同时清理过期批次记录与 Agent 任务 |
 | `ACCESS_ALLOWLIST` | 空 | 逗号分隔的 CIDR 或 IP；留空不限制 |
 | `AUTO_UPDATE` | false | 全局 Agent 自动更新开关 |
@@ -1212,8 +1225,8 @@ server {
 | `agent_token` | 注册令牌、名称、绑定主机、启用状态、最后使用时间 |
 | `agent_binary` | 平台、架构、版本、Go 版本、文件名、路径、SHA-256、大小；平台与架构唯一 |
 | `agent_task` | 任务键、Agent、类型、参数、状态、结果、错误、来源 IP |
-| `operation` | 环境、动作、nginx 目标、来源 IP、计数、状态、时间 |
-| `operation_item` | 批次、服务、IP、端口、集群、原状态、结果、nginx 结果、耗时 |
+| `operation` | 环境、动作、nginx 目标、来源 IP、计数、状态、复核状态与时间、时间 |
+| `operation_item` | 批次、服务、IP、端口、集群、原状态、结果、nginx 结果、复核结果、耗时 |
 | `nginx_change` | 目标、批次、地址、类型、行号、备份文件、状态 |
 | `audit_log` | 时间、模块、来源 IP、操作、目标、详情、结果、关联批次 ID |
 | `app_secret` | 凭据加密密钥（首次启动生成并持久化） |

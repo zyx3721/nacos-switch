@@ -51,6 +51,27 @@ export function NginxResultBadge({
   );
 }
 
+export function VerifyResultBadge({
+  result,
+  shape = 'pill',
+}: {
+  result: string;
+  shape?: 'pill' | 'rect';
+}) {
+  const map: Record<string, { label: string; tone: 'green' | 'red' | 'yellow' | 'slate' }> = {
+    '': { label: '待复核', tone: 'slate' },
+    confirmed: { label: '已确认', tone: 'green' },
+    still_online: { label: '仍在线', tone: 'red' },
+    error: { label: '查询失败', tone: 'yellow' },
+  };
+  const item = map[result] ?? { label: result || '待复核', tone: 'slate' as const };
+  return (
+    <Badge tone={item.tone} className={shape === 'rect' ? 'ns-badge-rect' : undefined}>
+      {item.label}
+    </Badge>
+  );
+}
+
 export function AgentStatusBadge({ status }: { status: string }) {
   return (
     <Badge tone={status === 'online' ? 'green' : 'slate'}>

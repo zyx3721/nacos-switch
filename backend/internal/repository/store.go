@@ -63,6 +63,9 @@ func (s *Store) ensureSchema() error {
 			return fmt.Errorf("execute schema statement: %w", err)
 		}
 	}
+	if err := s.ensureVerifyColumns(); err != nil {
+		return err
+	}
 	return s.ensureAgentBinarySlots()
 }
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"nacos-switch-backend/internal/domain"
 	"nacos-switch-backend/internal/nacos"
 	"nacos-switch-backend/internal/service"
 )
@@ -66,6 +67,7 @@ func (a *App) getOperation(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	a.applyVerifyRemaining(&operation)
 	writeOK(w, map[string]any{"operation": operation, "items": items})
 }
 
@@ -88,6 +90,7 @@ func (a *App) operationEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, _ := a.store.ListOperationItems(id)
+	a.applyVerifyRemaining(&operation)
 
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -133,4 +136,20 @@ func writeSSE(w http.ResponseWriter, flusher http.Flusher, eventType string, dat
 	}
 	flusher.Flush()
 	return true
+}
+
+// applyVerifyRemaining 填充快照中的复核剩余秒数。
+func (a *App) applyVerifyRemaining(operation *domain.Operation) {
+	if operation.VerifyStatus != "pending" || operation.VerifyStartedAt == "" {
+		return
+	}
+	started, err := time.Parse(time.RFC3339, operation.VerifyStartedAt)
+	if err != nil {
+		return
+	}
+	remaining := int(time.Until(started.Add(a.cfg.OfflineVerifyDelay)).Seconds())
+	if remaining < 0 {
+		remaining = 0
+	}
+	operation.RemainingSec = remaining
 }

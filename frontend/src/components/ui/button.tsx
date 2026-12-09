@@ -2,7 +2,14 @@ import * as React from 'react';
 import { Slot } from '@radix-ui/react-slot';
 import { cn } from '@/lib/utils';
 
-type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'success';
+type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'outline'
+  | 'ghost'
+  | 'danger'
+  | 'success'
+  | 'warning';
 type ButtonSize = 'default' | 'sm' | 'icon';
 
 const variantClasses: Record<ButtonVariant, string> = {
@@ -12,6 +19,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   ghost: 'ns-btn-ghost',
   danger: 'ns-btn-danger',
   success: 'ns-btn-success',
+  warning: 'ns-btn-warning',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {

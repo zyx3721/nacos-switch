@@ -101,6 +101,44 @@ func TestAllowlistEnv(t *testing.T) {
 	}
 }
 
+func TestLoadOfflineVerifyDelay(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DB_PATH", filepath.Join(dir, "test.db"))
+	envFile := filepath.Join(dir, "missing.env")
+	cases := []struct {
+		name    string
+		raw     string
+		want    time.Duration
+		wantErr bool
+	}{
+		{name: "default", raw: "", want: 30 * time.Second},
+		{name: "zero", raw: "0", want: 0},
+		{name: "custom", raw: "45", want: 45 * time.Second},
+		{name: "max", raw: "600", want: 600 * time.Second},
+		{name: "negative", raw: "-1", wantErr: true},
+		{name: "overflow", raw: "601", wantErr: true},
+		{name: "invalid", raw: "abc", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("OFFLINE_VERIFY_DELAY_SEC", tc.raw)
+			cfg, err := Load(envFile)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("load config: %v", err)
+			}
+			if cfg.OfflineVerifyDelay != tc.want {
+				t.Fatalf("offline verify delay = %v, want %v", cfg.OfflineVerifyDelay, tc.want)
+			}
+		})
+	}
+}
+
 func TestApplyOverrides(t *testing.T) {
 	cfg := Config{
 		Addr:                  "127.0.0.1:8080",
