@@ -212,7 +212,12 @@ export function OperationProgressDialog({
         envId: operation.envId,
         action: operation.action,
         instances,
-        nginxTargetId: operation.nginxTargetId,
+        nginxTargetIds: operation.nginxTargetIds?.length
+          ? operation.nginxTargetIds
+          : operation.nginxTargetId
+            ? [operation.nginxTargetId]
+            : [],
+        forceNginx: true,
         note: '重试失败项',
       });
     },
@@ -225,13 +230,15 @@ export function OperationProgressDialog({
 
   const showVerify = operation?.action === 'offline' || verify.status !== '' || !finished;
   const columnWidths = showVerify
-    ? ['w-[18%]', 'w-[19%]', 'w-[11%]', 'w-[11%]', 'w-[12%]', 'w-[29%]']
-    : ['w-[20%]', 'w-[22%]', 'w-[14%]', 'w-[12%]', 'w-[32%]'];
+    ? ['w-[16%]', 'w-[17%]', 'w-[10%]', 'w-[18%]', 'w-[10%]', 'w-[29%]']
+    : ['w-[18%]', 'w-[19%]', 'w-[11%]', 'w-[18%]', 'w-[34%]'];
+  const hasNginxTargets =
+    Boolean(operation?.nginxTargetIds?.length) || Boolean(operation?.nginxTargetId);
   const verifyHint =
     operation?.action === 'online'
       ? verify.remaining > 0
-        ? `实例已上线，等待 ${verify.remaining} 秒后复核注册中心状态${operation.nginxTargetId ? '并恢复 nginx' : ''}`
-        : `正在复核注册中心状态${operation.nginxTargetId ? '，通过后恢复 nginx' : ''}`
+        ? `实例已上线，等待 ${verify.remaining} 秒后复核注册中心状态${hasNginxTargets ? '并恢复 nginx' : ''}`
+        : `正在复核注册中心状态${hasNginxTargets ? '，通过后恢复 nginx' : ''}`
       : verify.remaining > 0
         ? `实例已下线，等待 ${verify.remaining} 秒后复核注册中心状态`
         : '正在复核注册中心状态';
@@ -341,7 +348,23 @@ export function OperationProgressDialog({
                         <ResultBadge result={item.result} />
                       </td>
                       <td className="px-4 py-2">
-                        <NginxResultBadge result={item.nginxResult} shape="rect" />
+                        {item.nginxResults?.length > 1 ? (
+                          <div className="mx-auto flex max-w-full flex-col items-center gap-1">
+                            {item.nginxResults.map(result => (
+                              <div
+                                key={result.targetId}
+                                className="flex max-w-full items-center gap-1.5"
+                              >
+                                <span className="truncate text-[11px] text-[var(--ns-text-muted)]">
+                                  {result.targetName}
+                                </span>
+                                <NginxResultBadge result={result.result} shape="rect" />
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <NginxResultBadge result={item.nginxResult} shape="rect" />
+                        )}
                       </td>
                       {showVerify ? (
                         <td className="px-4 py-2">

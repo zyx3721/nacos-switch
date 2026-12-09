@@ -29,6 +29,11 @@ import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
 import { ExportDialog } from '@/components/dialogs/export-dialog';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 
+function environmentTargetIDs(environment: Environment): number[] {
+  if (environment.nginxTargetIds?.length) return environment.nginxTargetIds;
+  return environment.nginxTargetId ? [environment.nginxTargetId] : [];
+}
+
 function environmentToForm(environment: Environment): EnvironmentForm {
   return {
     name: environment.name,
@@ -41,7 +46,7 @@ function environmentToForm(environment: Environment): EnvironmentForm {
     password: '',
     accessToken: '',
     parallel: environment.parallel,
-    nginxTargetId: environment.nginxTargetId,
+    nginxTargetIds: environmentTargetIDs(environment),
     enabled: environment.enabled,
     remark: environment.remark,
   };
@@ -57,8 +62,9 @@ function nextCopyName(source: Environment, all: Environment[]): string {
   }
 }
 
-function targetName(targets: NginxTarget[], id: number | null): string {
-  return targets.find(item => item.id === id)?.name ?? '-';
+function targetNames(targets: NginxTarget[], ids: number[] | undefined): string {
+  const names = (ids ?? []).map(id => targets.find(item => item.id === id)?.name ?? `#${id}`);
+  return names.length ? names.join('、') : '-';
 }
 
 const environmentExportColumns: ExportColumn<Environment>[] = [
@@ -72,7 +78,10 @@ const environmentExportColumns: ExportColumn<Environment>[] = [
   {
     id: 'nginxTarget',
     header: 'nginx 目标',
-    value: item => (item.nginxTargetId ? '已绑定' : '未绑定'),
+    value: item => {
+      const count = environmentTargetIDs(item).length;
+      return count ? `已绑定 ${count} 个` : '未绑定';
+    },
   },
   { id: 'enabled', header: '状态', value: item => (item.enabled ? '启用' : '停用') },
   { id: 'remark', header: '备注', value: item => item.remark || '-' },
@@ -89,6 +98,7 @@ function enabledPayload(environment: Environment, enabled: boolean) {
     username: environment.username,
     parallel: environment.parallel,
     nginxTargetId: environment.nginxTargetId,
+    nginxTargetIds: environmentTargetIDs(environment),
     enabled,
     remark: environment.remark,
   };
@@ -118,7 +128,11 @@ export function EnvironmentsPage() {
   });
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const payload = { ...form, nginxTargetId: form.nginxTargetId || null };
+      const payload = {
+        ...form,
+        nginxTargetId: form.nginxTargetIds[0] ?? null,
+        nginxTargetIds: form.nginxTargetIds,
+      };
       if (editing) {
         return api.put<Environment>(`/api/environments/${editing.id}`, payload);
       }
@@ -371,12 +385,12 @@ export function EnvironmentsPage() {
                       <td className="px-4 py-3">
                         <AppTooltip
                           label={
-                            environment.nginxTargetId
-                              ? targetName(targets.data ?? [], environment.nginxTargetId)
+                            environmentTargetIDs(environment).length
+                              ? targetNames(targets.data ?? [], environmentTargetIDs(environment))
                               : undefined
                           }
                         >
-                          <BindingTag bound={Boolean(environment.nginxTargetId)} />
+                          <BindingTag bound={environmentTargetIDs(environment).length > 0} />
                         </AppTooltip>
                       </td>
                       <td className="px-4 py-3">

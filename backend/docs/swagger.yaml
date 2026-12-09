@@ -1,5 +1,40 @@
 basePath: /
 definitions:
+  domain.NginxMatched:
+    properties:
+      kind:
+        type: string
+      lineEnd:
+        type: integer
+      lineStart:
+        type: integer
+    type: object
+  domain.NginxTargetRef:
+    properties:
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  domain.NginxTargetResult:
+    properties:
+      backupFile:
+        type: string
+      changed:
+        type: boolean
+      matched:
+        items:
+          $ref: '#/definitions/domain.NginxMatched'
+        type: array
+      message:
+        type: string
+      result:
+        type: string
+      targetId:
+        type: integer
+      targetName:
+        type: string
+    type: object
   nacos.Instance:
     properties:
       app:
@@ -24,15 +59,6 @@ definitions:
         type: string
       weight:
         type: number
-    type: object
-  service.NginxMatched:
-    properties:
-      kind:
-        type: string
-      lineEnd:
-        type: integer
-      lineStart:
-        type: integer
     type: object
   swagger.agent:
     properties:
@@ -173,6 +199,10 @@ definitions:
         type: string
       nginxTargetId:
         type: integer
+      nginxTargetIds:
+        items:
+          type: integer
+        type: array
       parallel:
         type: integer
       password:
@@ -303,7 +333,7 @@ definitions:
         type: boolean
       matched:
         items:
-          $ref: '#/definitions/service.NginxMatched'
+          $ref: '#/definitions/domain.NginxMatched'
         type: array
       message:
         type: string
@@ -330,8 +360,18 @@ definitions:
         type: string
       nginxTargetId:
         type: integer
+      nginxTargetIds:
+        items:
+          type: integer
+        type: array
+      nginxTargets:
+        items:
+          $ref: '#/definitions/domain.NginxTargetRef'
+        type: array
       note:
         type: string
+      remainingSec:
+        type: integer
       skipped:
         type: integer
       sourceIp:
@@ -344,6 +384,14 @@ definitions:
         type: integer
       total:
         type: integer
+      verifyFinishedAt:
+        type: string
+      verifyMessage:
+        type: string
+      verifyStartedAt:
+        type: string
+      verifyStatus:
+        type: string
     type: object
   swagger.operationItem:
     properties:
@@ -359,6 +407,10 @@ definitions:
         type: string
       nginxResult:
         type: string
+      nginxResults:
+        items:
+          $ref: '#/definitions/domain.NginxTargetResult'
+        type: array
       operationId:
         type: integer
       port:
@@ -368,6 +420,10 @@ definitions:
       result:
         type: string
       serviceName:
+        type: string
+      verifyMessage:
+        type: string
+      verifyResult:
         type: string
     type: object
   swagger.operationTrendPoint:
@@ -675,6 +731,9 @@ definitions:
       envId:
         example: 1
         type: integer
+      forceNginx:
+        example: false
+        type: boolean
       instances:
         items:
           $ref: '#/definitions/swagger.nacosInstance'
@@ -682,6 +741,13 @@ definitions:
       nginxTargetId:
         example: 1
         type: integer
+      nginxTargetIds:
+        example:
+        - 1
+        - 2
+        items:
+          type: integer
+        type: array
       note:
         example: 发布窗口
         type: string
@@ -793,6 +859,13 @@ definitions:
       nginxTargetId:
         example: 1
         type: integer
+      nginxTargetIds:
+        example:
+        - 1
+        - 2
+        items:
+          type: integer
+        type: array
       parallel:
         example: 8
         type: integer

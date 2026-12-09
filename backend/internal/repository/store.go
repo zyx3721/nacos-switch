@@ -66,6 +66,9 @@ func (s *Store) ensureSchema() error {
 	if err := s.ensureVerifyColumns(); err != nil {
 		return err
 	}
+	if err := s.ensureNginxColumns(); err != nil {
+		return err
+	}
 	return s.ensureAgentBinarySlots()
 }
 

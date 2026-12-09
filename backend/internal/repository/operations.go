@@ -2,6 +2,7 @@ package repository
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -11,22 +12,77 @@ import (
 
 // CreateOperation 创建批次记录，返回 ID。
 func (s *Store) CreateOperation(op domain.Operation) (int64, error) {
+	refs := operationNginxTargetRefs(op)
+	primary := domain.PrimaryNginxTargetID(op.NginxTargetIDs)
+	if primary == nil && len(refs) > 0 {
+		id := refs[0].ID
+		primary = &id
+	}
 	now := Now()
-	result, err := s.db.Exec(`INSERT INTO operation(env_id,action,nginx_target_id,source_ip,note,total,success,skipped,failed,status,message,started_at)
-		VALUES(?,?,?,?,?,?,0,0,0,'running','',?)`,
-		op.EnvID, op.Action, op.NginxTargetID, op.SourceIP, op.Note, op.Total, now)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	defer tx.Rollback()
+	result, err := tx.Exec(`INSERT INTO operation(env_id,action,nginx_target_id,source_ip,note,total,success,skipped,failed,status,message,started_at)
+		VALUES(?,?,?,?,?,?,0,0,0,'running','',?)`,
+		op.EnvID, op.Action, primary, op.SourceIP, op.Note, op.Total, now)
+	if err != nil {
+		return 0, err
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	for index, ref := range refs {
+		if _, err := tx.Exec(`INSERT INTO operation_nginx_target(operation_id,target_id,target_name,sort_order) VALUES(?,?,?,?)`,
+			id, ref.ID, ref.Name, index); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func operationNginxTargetRefs(op domain.Operation) []domain.NginxTargetRef {
+	refs := make([]domain.NginxTargetRef, 0, len(op.NginxTargets)+1)
+	seen := make(map[int64]bool, len(op.NginxTargets)+1)
+	for _, ref := range op.NginxTargets {
+		if ref.ID <= 0 || seen[ref.ID] {
+			continue
+		}
+		seen[ref.ID] = true
+		refs = append(refs, ref)
+	}
+	for _, id := range op.NginxTargetIDs {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		refs = append(refs, domain.NginxTargetRef{ID: id})
+	}
+	if len(refs) == 0 && op.NginxTargetID != nil && *op.NginxTargetID > 0 {
+		refs = append(refs, domain.NginxTargetRef{ID: *op.NginxTargetID, Name: op.NginxTarget})
+	}
+	return refs
 }
 
 // AddOperationItem 追加一条实例结果，返回自增 ID。
 func (s *Store) AddOperationItem(item domain.OperationItem) (int64, error) {
-	result, err := s.db.Exec(`INSERT INTO operation_item(operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,message,verify_result,verify_message,duration_ms)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+	nginxResults := ""
+	if len(item.NginxResults) > 0 {
+		raw, err := json.Marshal(item.NginxResults)
+		if err != nil {
+			return 0, err
+		}
+		nginxResults = string(raw)
+	}
+	result, err := s.db.Exec(`INSERT INTO operation_item(operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,nginx_results,message,verify_result,verify_message,duration_ms)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		item.OperationID, item.ServiceName, item.IP, item.Port, item.Cluster, BoolInt(item.PrevEnabled),
-		item.Result, item.NginxResult, item.Message, item.VerifyResult, item.VerifyMessage, item.DurationMS)
+		item.Result, item.NginxResult, nginxResults, item.Message, item.VerifyResult, item.VerifyMessage, item.DurationMS)
 	if err != nil {
 		return 0, err
 	}
@@ -78,7 +134,13 @@ func (s *Store) GetOperation(id int64) (domain.Operation, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Operation{}, ErrNotFound
 	}
-	return op, err
+	if err != nil {
+		return domain.Operation{}, err
+	}
+	if err := s.attachOperationNginxTargets(&op); err != nil {
+		return domain.Operation{}, err
+	}
+	return op, nil
 }
 
 // ListOperations 分页返回批次，可按环境与状态过滤。
@@ -120,12 +182,54 @@ func (s *Store) ListOperations(envID int64, status, query string, limit, offset 
 		}
 		result = append(result, op)
 	}
-	return result, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = rows.Close()
+	for index := range result {
+		if err := s.attachOperationNginxTargets(&result[index]); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}
+
+func (s *Store) attachOperationNginxTargets(op *domain.Operation) error {
+	rows, err := s.db.Query(`SELECT target_id,target_name FROM operation_nginx_target WHERE operation_id=? ORDER BY sort_order,target_id`, op.ID)
+	if err != nil {
+		return err
+	}
+	refs := make([]domain.NginxTargetRef, 0)
+	for rows.Next() {
+		var ref domain.NginxTargetRef
+		if err := rows.Scan(&ref.ID, &ref.Name); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		refs = append(refs, ref)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	_ = rows.Close()
+	if len(refs) == 0 && op.NginxTargetID != nil && *op.NginxTargetID > 0 {
+		refs = append(refs, domain.NginxTargetRef{ID: *op.NginxTargetID, Name: op.NginxTarget})
+	}
+	op.NginxTargets = refs
+	op.NginxTargetIDs = make([]int64, 0, len(refs))
+	for _, ref := range refs {
+		op.NginxTargetIDs = append(op.NginxTargetIDs, ref.ID)
+	}
+	if op.NginxTargetID == nil && len(op.NginxTargetIDs) > 0 {
+		op.NginxTargetID = domain.PrimaryNginxTargetID(op.NginxTargetIDs)
+	}
+	return nil
 }
 
 // ListOperationItems 返回批次的实例明细。
 func (s *Store) ListOperationItems(operationID int64) ([]domain.OperationItem, error) {
-	rows, err := s.db.Query(`SELECT id,operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,message,verify_result,verify_message,duration_ms
+	rows, err := s.db.Query(`SELECT id,operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,nginx_results,message,verify_result,verify_message,duration_ms
 		FROM operation_item WHERE operation_id=? ORDER BY id`, operationID)
 	if err != nil {
 		return nil, err
@@ -135,12 +239,18 @@ func (s *Store) ListOperationItems(operationID int64) ([]domain.OperationItem, e
 	for rows.Next() {
 		var item domain.OperationItem
 		var prev int
+		var nginxResults string
 		if err := rows.Scan(&item.ID, &item.OperationID, &item.ServiceName, &item.IP, &item.Port, &item.Cluster,
-			&prev, &item.Result, &item.NginxResult, &item.Message, &item.VerifyResult, &item.VerifyMessage,
+			&prev, &item.Result, &item.NginxResult, &nginxResults, &item.Message, &item.VerifyResult, &item.VerifyMessage,
 			&item.DurationMS); err != nil {
 			return nil, err
 		}
 		item.PrevEnabled = IntBool(prev)
+		if strings.TrimSpace(nginxResults) != "" {
+			if err := json.Unmarshal([]byte(nginxResults), &item.NginxResults); err != nil {
+				return nil, err
+			}
+		}
 		result = append(result, item)
 	}
 	return result, rows.Err()
@@ -272,6 +382,7 @@ func (s *Store) CleanupBefore(cutoff string) error {
 	defer tx.Rollback()
 	statements := []string{
 		`DELETE FROM operation_item WHERE operation_id IN (SELECT id FROM operation WHERE started_at < ?)`,
+		`DELETE FROM operation_nginx_target WHERE operation_id IN (SELECT id FROM operation WHERE started_at < ?)`,
 		`DELETE FROM nginx_change WHERE state='restored' AND created_at < ?`,
 		`DELETE FROM operation WHERE started_at < ?`,
 		`DELETE FROM audit_log WHERE at < ?`,

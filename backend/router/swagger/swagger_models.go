@@ -72,19 +72,20 @@ type swaggerDashboardResponse struct {
 }
 
 type swaggerEnvironmentRequest struct {
-	Name          string `json:"name" example:"uat"`
-	Version       string `json:"version" example:"2.x"`
-	ServerURL     string `json:"serverUrl" example:"http://127.0.0.1:8848"`
-	Namespace     string `json:"namespace" example:"public"`
-	Group         string `json:"group" example:"DEFAULT_GROUP"`
-	Cluster       string `json:"cluster" example:"DEFAULT"`
-	Username      string `json:"username" example:"nacos"`
-	Password      string `json:"password" example:"******"`
-	AccessToken   string `json:"accessToken" example:"******"`
-	Parallel      int    `json:"parallel" example:"8"`
-	NginxTargetID *int64 `json:"nginxTargetId" example:"1"`
-	Enabled       *bool  `json:"enabled" example:"true"`
-	Remark        string `json:"remark" example:"测试环境"`
+	Name           string  `json:"name" example:"uat"`
+	Version        string  `json:"version" example:"2.x"`
+	ServerURL      string  `json:"serverUrl" example:"http://127.0.0.1:8848"`
+	Namespace      string  `json:"namespace" example:"public"`
+	Group          string  `json:"group" example:"DEFAULT_GROUP"`
+	Cluster        string  `json:"cluster" example:"DEFAULT"`
+	Username       string  `json:"username" example:"nacos"`
+	Password       string  `json:"password" example:"******"`
+	AccessToken    string  `json:"accessToken" example:"******"`
+	Parallel       int     `json:"parallel" example:"8"`
+	NginxTargetID  *int64  `json:"nginxTargetId" example:"1"`
+	NginxTargetIDs []int64 `json:"nginxTargetIds" example:"1,2"`
+	Enabled        *bool   `json:"enabled" example:"true"`
+	Remark         string  `json:"remark" example:"测试环境"`
 }
 
 type swaggerEnvironmentTestData struct {
@@ -219,11 +220,13 @@ type swaggerNginxTaskResponse struct {
 }
 
 type swaggerCreateOperationRequest struct {
-	EnvID         int64           `json:"envId" example:"1"`
-	Action        string          `json:"action" example:"offline"`
-	Instances     []nacosInstance `json:"instances"`
-	NginxTargetID *int64          `json:"nginxTargetId" example:"1"`
-	Note          string          `json:"note" example:"发布窗口"`
+	EnvID          int64           `json:"envId" example:"1"`
+	Action         string          `json:"action" example:"offline"`
+	Instances      []nacosInstance `json:"instances"`
+	NginxTargetID  *int64          `json:"nginxTargetId" example:"1"`
+	NginxTargetIDs []int64         `json:"nginxTargetIds" example:"1,2"`
+	ForceNginx     bool            `json:"forceNginx" example:"false"`
+	Note           string          `json:"note" example:"发布窗口"`
 }
 
 type swaggerOperationCreateData struct {

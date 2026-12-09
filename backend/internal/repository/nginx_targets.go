@@ -81,6 +81,9 @@ func (s *Store) DeleteNginxTarget(id int64) error {
 	if _, err := tx.Exec(`UPDATE nacos_env SET nginx_target_id=NULL WHERE nginx_target_id=?`, id); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM environment_nginx_target WHERE target_id=?`, id); err != nil {
+		return err
+	}
 	result, err := tx.Exec(`DELETE FROM nginx_target WHERE id=?`, id)
 	if err != nil {
 		return err

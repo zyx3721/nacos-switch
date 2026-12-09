@@ -18,19 +18,20 @@ import (
 )
 
 type environmentRequest struct {
-	Name          string `json:"name"`
-	Version       string `json:"version"`
-	ServerURL     string `json:"serverUrl"`
-	Namespace     string `json:"namespace"`
-	Group         string `json:"group"`
-	Cluster       string `json:"cluster"`
-	Username      string `json:"username"`
-	Password      string `json:"password"`
-	AccessToken   string `json:"accessToken"`
-	Parallel      int    `json:"parallel"`
-	NginxTargetID *int64 `json:"nginxTargetId"`
-	Enabled       *bool  `json:"enabled"`
-	Remark        string `json:"remark"`
+	Name           string  `json:"name"`
+	Version        string  `json:"version"`
+	ServerURL      string  `json:"serverUrl"`
+	Namespace      string  `json:"namespace"`
+	Group          string  `json:"group"`
+	Cluster        string  `json:"cluster"`
+	Username       string  `json:"username"`
+	Password       string  `json:"password"`
+	AccessToken    string  `json:"accessToken"`
+	Parallel       int     `json:"parallel"`
+	NginxTargetID  *int64  `json:"nginxTargetId"`
+	NginxTargetIDs []int64 `json:"nginxTargetIds"`
+	Enabled        *bool   `json:"enabled"`
+	Remark         string  `json:"remark"`
 }
 
 func (a *App) listEnvironments(w http.ResponseWriter, _ *http.Request) {
@@ -311,6 +312,14 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		enabled = existing.Enabled
 	}
 
+	var nginxTargetIDs []int64
+	nginxTargetIDs = domain.NormalizeNginxTargetIDs(request.NginxTargetIDs, request.NginxTargetID)
+	for _, targetID := range nginxTargetIDs {
+		if _, err := a.store.GetNginxTarget(targetID); err != nil {
+			return domain.Environment{}, fmt.Errorf("nginx 目标 #%d 不存在", targetID)
+		}
+	}
+
 	passwordCipher := ""
 	tokenCipher := ""
 	if existing != nil {
@@ -343,7 +352,8 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		PasswordCipher:    passwordCipher,
 		AccessTokenCipher: tokenCipher,
 		Parallel:          parallel,
-		NginxTargetID:     request.NginxTargetID,
+		NginxTargetID:     domain.PrimaryNginxTargetID(nginxTargetIDs),
+		NginxTargetIDs:    nginxTargetIDs,
 		Enabled:           enabled,
 		Remark:            strings.TrimSpace(request.Remark),
 	}, nil
@@ -409,8 +419,8 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	if before.Parallel != after.Parallel {
 		changes = append(changes, "并发数")
 	}
-	if !sameInt64Ptr(before.NginxTargetID, after.NginxTargetID) {
-		changes = append(changes, "默认 nginx 目标")
+	if !sameInt64Slice(before.NginxTargetIDs, after.NginxTargetIDs) {
+		changes = append(changes, "nginx 目标")
 	}
 	if before.Enabled != after.Enabled {
 		changes = append(changes, "启用")
@@ -421,11 +431,16 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	return changes
 }
 
-func sameInt64Ptr(left, right *int64) bool {
-	if left == nil || right == nil {
-		return left == nil && right == nil
+func sameInt64Slice(left, right []int64) bool {
+	if len(left) != len(right) {
+		return false
 	}
-	return *left == *right
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
 }
 
 func parseID(w http.ResponseWriter, r *http.Request) (int64, bool) {

@@ -53,7 +53,7 @@
 
 ### 环境与 Nginx 配置
 
-环境保存 Nacos 版本、地址、命名空间、分组、集群、凭据、并发数与默认 nginx 目标；nginx 目标保存 Agent、配置文件路径、启用状态与备注，nginx 可执行文件与备份位置由 Agent 自动处理，支持在线探测、配置解析、注释恢复与备份恢复。
+环境保存 Nacos 版本、地址、命名空间、分组、集群、凭据、并发数与可多选的默认 nginx 目标；nginx 目标保存 Agent、配置文件路径、启用状态与备注，nginx 可执行文件与备份位置由 Agent 自动处理，支持在线探测、配置解析、注释恢复与备份恢复。
 
 ![环境配置页](.github/images/ns-environments.png)
 
@@ -68,7 +68,7 @@
 | 环境管理 | Nacos 1.x / 2.x / 3.x 环境的添加、编辑、复制、删除、启停与连通性测试 |
 | 实例加载 | 并发拉取服务与实例，空服务跳过，自动分页；展示健康、上下线、临时实例、权重与元数据 |
 | 批量上下线 | 跨服务多选/全选，按版本回传原属性；已达标实例跳过；上线下线批次结束后分别等待可配置时长并复核注册中心状态；支持失败项重试 |
-| nginx 联动 | 下线先注释 location / upstream server 再下线 Nacos；上线先上线 Nacos，复核确认实例在线后再恢复配置 |
+| nginx 联动 | 下线先注释本次批次绑定的全部 nginx 目标，再下线 Nacos；上线先上线 Nacos，复核确认实例在线后再恢复全部目标配置 |
 | 配置保护 | 修改前备份、临时文件原子替换、`nginx -t` 通过后 reload、失败自动回滚并校验；成功 reload 后删除本次备份，失败保留备份用于排查 |
 | Agent 管理 | 注册令牌、心跳、在线状态、版本、任务记录、Linux 二进制托管与推送更新 |
 | 批量执行 | 批次、实例明细、nginx 变更、来源 IP、耗时、错误与 CSV 导出 |
@@ -123,9 +123,9 @@ flowchart LR
 ```
 
 1. 服务端按环境并发加载服务与实例，返回浏览器多选。
-2. 批量下线时，服务端先让 Agent 注释对应 nginx 目标并 reload，成功后调用 Nacos 下线。
+2. 批量下线时，服务端先让 Agent 注释本次批次绑定的全部 nginx 目标并 reload，全部成功后才调用 Nacos 下线；任一目标失败则回滚已注释目标并停止下线。
 3. 下线批次执行完成后进入复核等待，默认 30 秒，随后重新拉取 Nacos 实例列表确认目标实例已离线，结果写入批次并推送前端。
-4. 批量上线时，服务端先调用 Nacos 上线，随后进入复核等待并确认实例在线；联动 nginx 时，只有复核通过的实例才会让 Agent 恢复配置并 reload。
+4. 批量上线时，服务端先调用 Nacos 上线，随后进入复核等待并确认实例在线；联动 nginx 时，只有复核通过的实例才会让 Agent 恢复全部绑定目标并 reload。
 5. 每个实例结果写入批次记录；SSE 实时推送进度，结束后可重试失败项。
 6. Agent 通过心跳与 WebSocket 保持在线，服务端可推送二进制更新。
 
@@ -492,17 +492,21 @@ server {
 
 在线接口文档：`/swagger/index.html`（OpenAPI JSON：`/swagger/doc.json`）。完整接口清单见 [docs/manual.md](docs/manual.md)。
 
+环境与批次请求支持 `nginxTargetIds` 数组，同时兼容旧的 `nginxTargetId` 单值；批次创建时会快照本次使用的目标列表，运行中修改环境绑定不影响当前批次。
+
 ## 数据库
 
 | 表 | 说明 |
 | --- | --- |
 | `nacos_env` | Nacos 环境与加密凭据 |
+| `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | nginx 目标与 Agent 绑定 |
 | `agent` | Agent 注册、心跳与版本 |
 | `agent_token` | Agent 首次注册令牌、绑定主机、启用状态与最后使用时间 |
 | `agent_binary` | 托管的 Agent 二进制与 Go 版本，按平台与架构唯一 |
 | `agent_task` | Agent 任务与回执 |
-| `operation` / `operation_item` | 批次与实例结果 |
+| `operation` / `operation_item` | 批次、实例结果与每个 nginx 目标的执行结果 |
+| `operation_nginx_target` | 批次创建时的 nginx 目标快照 |
 | `nginx_change` | nginx 注释/恢复记录 |
 | `audit_log` | 配置与操作审计（含模块、操作、目标、详情、结果与关联批次） |
 | `app_secret` | 凭据加密密钥（首次启动生成并持久化） |
@@ -535,7 +539,7 @@ nacos-switch/
 │   │   ├── repository/            schema.go、store.go 与各域查询
 │   │   ├── nacos/                 1.x / 2.x / 3.x 适配
 │   │   ├── security/              AES-GCM
-│   │   └── service/               实例加载、批量编排、Agent 通道、SSE
+│   │   └── service/               实例加载、批量编排与多 nginx 目标 fan-out、Agent 通道、SSE
 │   ├── data/                      SQLite 数据库与日志目录（运行时生成）
 │   ├── docs/                      Swagger/OpenAPI 生成产物
 │   ├── router/                    app.go、response.go 与各域处理器

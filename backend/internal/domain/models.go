@@ -3,26 +3,27 @@ package domain
 
 // Environment 是保存到 SQLite 的 Nacos 环境配置。
 type Environment struct {
-	ID                int64  `json:"id"`
-	Name              string `json:"name"`
-	Version           string `json:"version"`
-	ServerURL         string `json:"serverUrl"`
-	Namespace         string `json:"namespace"`
-	Group             string `json:"group"`
-	Cluster           string `json:"cluster"`
-	Username          string `json:"username"`
-	Password          string `json:"password,omitempty"`
-	PasswordCipher    string `json:"-"`
-	HasPassword       bool   `json:"hasPassword"`
-	AccessToken       string `json:"accessToken,omitempty"`
-	AccessTokenCipher string `json:"-"`
-	HasToken          bool   `json:"hasToken"`
-	Parallel          int    `json:"parallel"`
-	NginxTargetID     *int64 `json:"nginxTargetId"`
-	Enabled           bool   `json:"enabled"`
-	Remark            string `json:"remark"`
-	CreatedAt         string `json:"createdAt"`
-	UpdatedAt         string `json:"updatedAt"`
+	ID                int64   `json:"id"`
+	Name              string  `json:"name"`
+	Version           string  `json:"version"`
+	ServerURL         string  `json:"serverUrl"`
+	Namespace         string  `json:"namespace"`
+	Group             string  `json:"group"`
+	Cluster           string  `json:"cluster"`
+	Username          string  `json:"username"`
+	Password          string  `json:"password,omitempty"`
+	PasswordCipher    string  `json:"-"`
+	HasPassword       bool    `json:"hasPassword"`
+	AccessToken       string  `json:"accessToken,omitempty"`
+	AccessTokenCipher string  `json:"-"`
+	HasToken          bool    `json:"hasToken"`
+	Parallel          int     `json:"parallel"`
+	NginxTargetID     *int64  `json:"nginxTargetId"`
+	NginxTargetIDs    []int64 `json:"nginxTargetIds"`
+	Enabled           bool    `json:"enabled"`
+	Remark            string  `json:"remark"`
+	CreatedAt         string  `json:"createdAt"`
+	UpdatedAt         string  `json:"updatedAt"`
 }
 
 // NginxTarget 是某个 Agent 上的一份 nginx 配置目标。
@@ -97,29 +98,81 @@ type AgentTask struct {
 	FinishedAt string `json:"finishedAt"`
 }
 
+// NginxTargetRef 是批次快照中记录的一个 nginx 目标。
+type NginxTargetRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// NginxMatched 是 Agent 返回的单条变更目标。
+type NginxMatched struct {
+	Kind      string `json:"kind"`
+	LineStart int    `json:"lineStart"`
+	LineEnd   int    `json:"lineEnd"`
+}
+
+// NginxTargetResult 是单个 nginx 目标在一次实例操作中的结果。
+type NginxTargetResult struct {
+	TargetID   int64          `json:"targetId"`
+	TargetName string         `json:"targetName"`
+	Result     string         `json:"result"`
+	Message    string         `json:"message"`
+	Changed    bool           `json:"changed"`
+	BackupFile string         `json:"backupFile"`
+	Matched    []NginxMatched `json:"matched"`
+}
+
+// NormalizeNginxTargetIDs 合并兼容字段并去重。
+func NormalizeNginxTargetIDs(ids []int64, single *int64) []int64 {
+	result := make([]int64, 0, len(ids)+1)
+	seen := make(map[int64]bool, len(ids)+1)
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		result = append(result, id)
+	}
+	if len(result) == 0 && single != nil && *single > 0 {
+		result = append(result, *single)
+	}
+	return result
+}
+
+// PrimaryNginxTargetID 返回目标列表中的第一个 ID。
+func PrimaryNginxTargetID(ids []int64) *int64 {
+	if len(ids) == 0 {
+		return nil
+	}
+	id := ids[0]
+	return &id
+}
+
 // Operation 是一次批量上下线批次。
 type Operation struct {
-	ID               int64  `json:"id"`
-	EnvID            int64  `json:"envId"`
-	EnvName          string `json:"envName"`
-	Action           string `json:"action"`
-	NginxTargetID    *int64 `json:"nginxTargetId"`
-	NginxTarget      string `json:"nginxTarget"`
-	SourceIP         string `json:"sourceIp"`
-	Note             string `json:"note"`
-	Total            int    `json:"total"`
-	Success          int    `json:"success"`
-	Skipped          int    `json:"skipped"`
-	Failed           int    `json:"failed"`
-	Status           string `json:"status"`
-	Message          string `json:"message"`
-	VerifyStatus     string `json:"verifyStatus"`
-	VerifyMessage    string `json:"verifyMessage"`
-	VerifyStartedAt  string `json:"verifyStartedAt"`
-	VerifyFinishedAt string `json:"verifyFinishedAt"`
-	RemainingSec     int    `json:"remainingSec"`
-	StartedAt        string `json:"startedAt"`
-	FinishedAt       string `json:"finishedAt"`
+	ID               int64            `json:"id"`
+	EnvID            int64            `json:"envId"`
+	EnvName          string           `json:"envName"`
+	Action           string           `json:"action"`
+	NginxTargetID    *int64           `json:"nginxTargetId"`
+	NginxTarget      string           `json:"nginxTarget"`
+	NginxTargetIDs   []int64          `json:"nginxTargetIds"`
+	NginxTargets     []NginxTargetRef `json:"nginxTargets"`
+	SourceIP         string           `json:"sourceIp"`
+	Note             string           `json:"note"`
+	Total            int              `json:"total"`
+	Success          int              `json:"success"`
+	Skipped          int              `json:"skipped"`
+	Failed           int              `json:"failed"`
+	Status           string           `json:"status"`
+	Message          string           `json:"message"`
+	VerifyStatus     string           `json:"verifyStatus"`
+	VerifyMessage    string           `json:"verifyMessage"`
+	VerifyStartedAt  string           `json:"verifyStartedAt"`
+	VerifyFinishedAt string           `json:"verifyFinishedAt"`
+	RemainingSec     int              `json:"remainingSec"`
+	StartedAt        string           `json:"startedAt"`
+	FinishedAt       string           `json:"finishedAt"`
 }
 
 // OperationTrendPoint 是某一天的批次状态统计。
@@ -133,19 +186,20 @@ type OperationTrendPoint struct {
 
 // OperationItem 是批次中的单个实例结果。
 type OperationItem struct {
-	ID            int64  `json:"id"`
-	OperationID   int64  `json:"operationId"`
-	ServiceName   string `json:"serviceName"`
-	IP            string `json:"ip"`
-	Port          int    `json:"port"`
-	Cluster       string `json:"cluster"`
-	PrevEnabled   bool   `json:"prevEnabled"`
-	Result        string `json:"result"`
-	NginxResult   string `json:"nginxResult"`
-	Message       string `json:"message"`
-	VerifyResult  string `json:"verifyResult"`
-	VerifyMessage string `json:"verifyMessage"`
-	DurationMS    int64  `json:"durationMs"`
+	ID            int64               `json:"id"`
+	OperationID   int64               `json:"operationId"`
+	ServiceName   string              `json:"serviceName"`
+	IP            string              `json:"ip"`
+	Port          int                 `json:"port"`
+	Cluster       string              `json:"cluster"`
+	PrevEnabled   bool                `json:"prevEnabled"`
+	Result        string              `json:"result"`
+	NginxResult   string              `json:"nginxResult"`
+	NginxResults  []NginxTargetResult `json:"nginxResults"`
+	Message       string              `json:"message"`
+	VerifyResult  string              `json:"verifyResult"`
+	VerifyMessage string              `json:"verifyMessage"`
+	DurationMS    int64               `json:"durationMs"`
 }
 
 // NginxChange 记录一次 nginx 地址注释或恢复。

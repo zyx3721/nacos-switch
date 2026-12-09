@@ -28,7 +28,16 @@ func (s *Store) ListEnvironments() ([]domain.Environment, error) {
 		}
 		result = append(result, env)
 	}
-	return result, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = rows.Close()
+	for index := range result {
+		if err := s.attachEnvironmentNginxTargets(&result[index]); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
 }
 
 // GetEnvironment 按 ID 读取环境配置，包含加密后的凭据。
@@ -40,33 +49,61 @@ func (s *Store) GetEnvironment(id int64) (domain.Environment, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Environment{}, ErrNotFound
 	}
-	return env, err
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	if err := s.attachEnvironmentNginxTargets(&env); err != nil {
+		return domain.Environment{}, err
+	}
+	return env, nil
 }
 
 // CreateEnvironment 新增环境并返回 ID。
 func (s *Store) CreateEnvironment(env domain.Environment) (int64, error) {
+	ids := domain.NormalizeNginxTargetIDs(env.NginxTargetIDs, env.NginxTargetID)
 	now := Now()
-	result, err := s.db.Exec(`INSERT INTO nacos_env
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`INSERT INTO nacos_env
 		(name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,access_token_cipher,
 		 parallel,nginx_target_id,enabled,remark,created_at,updated_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		env.Name, env.Version, env.ServerURL, env.Namespace, env.Group, env.Cluster, env.Username,
-		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, env.NginxTargetID, BoolInt(env.Enabled),
+		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, domain.PrimaryNginxTargetID(ids), BoolInt(env.Enabled),
 		env.Remark, now, now)
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if err := replaceEnvironmentNginxTargets(tx, id, ids); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 // UpdateEnvironment 更新环境配置。
 func (s *Store) UpdateEnvironment(env domain.Environment) error {
-	result, err := s.db.Exec(`UPDATE nacos_env SET
+	ids := domain.NormalizeNginxTargetIDs(env.NginxTargetIDs, env.NginxTargetID)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`UPDATE nacos_env SET
 		name=?,version=?,server_url=?,namespace_id=?,group_name=?,cluster_name=?,username=?,
 		password_cipher=?,access_token_cipher=?,parallel=?,nginx_target_id=?,enabled=?,remark=?,updated_at=?
 		WHERE id=?`,
 		env.Name, env.Version, env.ServerURL, env.Namespace, env.Group, env.Cluster, env.Username,
-		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, env.NginxTargetID, BoolInt(env.Enabled),
+		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, domain.PrimaryNginxTargetID(ids), BoolInt(env.Enabled),
 		env.Remark, Now(), env.ID)
 	if err != nil {
 		return err
@@ -78,12 +115,23 @@ func (s *Store) UpdateEnvironment(env domain.Environment) error {
 	if affected == 0 {
 		return ErrNotFound
 	}
-	return nil
+	if err := replaceEnvironmentNginxTargets(tx, env.ID, ids); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DeleteEnvironment 删除环境配置。
 func (s *Store) DeleteEnvironment(id int64) error {
-	result, err := s.db.Exec(`DELETE FROM nacos_env WHERE id=?`, id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM environment_nginx_target WHERE env_id=?`, id); err != nil {
+		return err
+	}
+	result, err := tx.Exec(`DELETE FROM nacos_env WHERE id=?`, id)
 	if err != nil {
 		return err
 	}
@@ -93,6 +141,52 @@ func (s *Store) DeleteEnvironment(id int64) error {
 	}
 	if affected == 0 {
 		return ErrNotFound
+	}
+	return tx.Commit()
+}
+
+// ListEnvironmentNginxTargetIDs 返回环境绑定的全部 nginx 目标。
+func (s *Store) ListEnvironmentNginxTargetIDs(envID int64) ([]int64, error) {
+	rows, err := s.db.Query(`SELECT target_id FROM environment_nginx_target WHERE env_id=? ORDER BY sort_order,target_id`, envID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]int64, 0)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		result = append(result, id)
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) attachEnvironmentNginxTargets(env *domain.Environment) error {
+	ids, err := s.ListEnvironmentNginxTargetIDs(env.ID)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 && env.NginxTargetID != nil && *env.NginxTargetID > 0 {
+		ids = []int64{*env.NginxTargetID}
+	}
+	env.NginxTargetIDs = ids
+	if env.NginxTargetID == nil && len(ids) > 0 {
+		env.NginxTargetID = domain.PrimaryNginxTargetID(ids)
+	}
+	return nil
+}
+
+func replaceEnvironmentNginxTargets(tx *sql.Tx, envID int64, ids []int64) error {
+	if _, err := tx.Exec(`DELETE FROM environment_nginx_target WHERE env_id=?`, envID); err != nil {
+		return err
+	}
+	for index, targetID := range ids {
+		if _, err := tx.Exec(`INSERT INTO environment_nginx_target(env_id,target_id,sort_order) VALUES(?,?,?)`,
+			envID, targetID, index); err != nil {
+			return err
+		}
 	}
 	return nil
 }

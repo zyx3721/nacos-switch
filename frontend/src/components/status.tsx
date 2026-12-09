@@ -42,6 +42,9 @@ export function NginxResultBadge({
     skipped: { label: '跳过', tone: 'purple' },
     blocked: { label: '未恢复', tone: 'yellow' },
     not_found: { label: '未命中', tone: 'yellow' },
+    partial: { label: '部分成功', tone: 'yellow' },
+    rolled_back: { label: '已回滚', tone: 'slate' },
+    rollback_failed: { label: '回滚失败', tone: 'red' },
     failed: { label: '失败', tone: 'red' },
   };
   const item = map[result] ?? { label: result || '未启用', tone: 'slate' as const };

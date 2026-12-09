@@ -1832,6 +1832,60 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "domain.NginxMatched": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string"
+                },
+                "lineEnd": {
+                    "type": "integer"
+                },
+                "lineStart": {
+                    "type": "integer"
+                }
+            }
+        },
+        "domain.NginxTargetRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.NginxTargetResult": {
+            "type": "object",
+            "properties": {
+                "backupFile": {
+                    "type": "string"
+                },
+                "changed": {
+                    "type": "boolean"
+                },
+                "matched": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.NginxMatched"
+                    }
+                },
+                "message": {
+                    "type": "string"
+                },
+                "result": {
+                    "type": "string"
+                },
+                "targetId": {
+                    "type": "integer"
+                },
+                "targetName": {
+                    "type": "string"
+                }
+            }
+        },
         "nacos.Instance": {
             "type": "object",
             "properties": {
@@ -1867,20 +1921,6 @@ const docTemplate = `{
                 },
                 "weight": {
                     "type": "number"
-                }
-            }
-        },
-        "service.NginxMatched": {
-            "type": "object",
-            "properties": {
-                "kind": {
-                    "type": "string"
-                },
-                "lineEnd": {
-                    "type": "integer"
-                },
-                "lineStart": {
-                    "type": "integer"
                 }
             }
         },
@@ -2095,6 +2135,12 @@ const docTemplate = `{
                 "nginxTargetId": {
                     "type": "integer"
                 },
+                "nginxTargetIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "parallel": {
                     "type": "integer"
                 },
@@ -2293,7 +2339,7 @@ const docTemplate = `{
                 "matched": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/service.NginxMatched"
+                        "$ref": "#/definitions/domain.NginxMatched"
                     }
                 },
                 "message": {
@@ -2334,8 +2380,23 @@ const docTemplate = `{
                 "nginxTargetId": {
                     "type": "integer"
                 },
+                "nginxTargetIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "nginxTargets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.NginxTargetRef"
+                    }
+                },
                 "note": {
                     "type": "string"
+                },
+                "remainingSec": {
+                    "type": "integer"
                 },
                 "skipped": {
                     "type": "integer"
@@ -2354,6 +2415,18 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                },
+                "verifyFinishedAt": {
+                    "type": "string"
+                },
+                "verifyMessage": {
+                    "type": "string"
+                },
+                "verifyStartedAt": {
+                    "type": "string"
+                },
+                "verifyStatus": {
+                    "type": "string"
                 }
             }
         },
@@ -2378,6 +2451,12 @@ const docTemplate = `{
                 "nginxResult": {
                     "type": "string"
                 },
+                "nginxResults": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.NginxTargetResult"
+                    }
+                },
                 "operationId": {
                     "type": "integer"
                 },
@@ -2391,6 +2470,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "serviceName": {
+                    "type": "string"
+                },
+                "verifyMessage": {
+                    "type": "string"
+                },
+                "verifyResult": {
                     "type": "string"
                 }
             }
@@ -2833,6 +2918,10 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1
                 },
+                "forceNginx": {
+                    "type": "boolean",
+                    "example": false
+                },
                 "instances": {
                     "type": "array",
                     "items": {
@@ -2842,6 +2931,16 @@ const docTemplate = `{
                 "nginxTargetId": {
                     "type": "integer",
                     "example": 1
+                },
+                "nginxTargetIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "example": [
+                        1,
+                        2
+                    ]
                 },
                 "note": {
                     "type": "string",
@@ -3003,6 +3102,16 @@ const docTemplate = `{
                 "nginxTargetId": {
                     "type": "integer",
                     "example": 1
+                },
+                "nginxTargetIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "example": [
+                        1,
+                        2
+                    ]
                 },
                 "parallel": {
                     "type": "integer",

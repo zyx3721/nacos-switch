@@ -16,28 +16,23 @@ import (
 
 // ToggleRequest 是批量上下线请求。
 type ToggleRequest struct {
-	Action        string           `json:"action"`
-	Instances     []nacos.Instance `json:"instances"`
-	NginxTargetID *int64           `json:"nginxTargetId"`
-	Note          string           `json:"note"`
-}
-
-// NginxMatched 是 Agent 返回的单条变更目标。
-type NginxMatched struct {
-	Kind      string `json:"kind"`
-	LineStart int    `json:"lineStart"`
-	LineEnd   int    `json:"lineEnd"`
+	Action         string           `json:"action"`
+	Instances      []nacos.Instance `json:"instances"`
+	NginxTargetID  *int64           `json:"nginxTargetId"`
+	NginxTargetIDs []int64          `json:"nginxTargetIds"`
+	ForceNginx     bool             `json:"forceNginx"`
+	Note           string           `json:"note"`
 }
 
 // NginxTaskResult 是 Agent 执行 nginx 任务后的结构化结果。
 type NginxTaskResult struct {
-	Changed         bool           `json:"changed"`
-	AlreadyDisabled bool           `json:"alreadyDisabled"`
-	AlreadyEnabled  bool           `json:"alreadyEnabled"`
-	NotFound        bool           `json:"notFound"`
-	BackupFile      string         `json:"backupFile"`
-	Matched         []NginxMatched `json:"matched"`
-	Message         string         `json:"message"`
+	Changed         bool                  `json:"changed"`
+	AlreadyDisabled bool                  `json:"alreadyDisabled"`
+	AlreadyEnabled  bool                  `json:"alreadyEnabled"`
+	NotFound        bool                  `json:"notFound"`
+	BackupFile      string                `json:"backupFile"`
+	Matched         []domain.NginxMatched `json:"matched"`
+	Message         string                `json:"message"`
 }
 
 // OperationService 负责批次创建与逐实例编排。
@@ -48,6 +43,7 @@ type OperationService struct {
 	backupKeep         int
 	offlineVerifyDelay time.Duration
 	onlineVerifyDelay  time.Duration
+	nginxCall          func(target domain.NginxTarget, taskType, address string, operationID int64) domain.NginxTargetResult
 }
 
 // NewOperationService 创建编排服务。
@@ -84,25 +80,23 @@ func (s *OperationService) Start(env domain.Environment, request ToggleRequest, 
 		return 0, errors.New("该环境还有运行中的批次，请等待完成")
 	}
 
-	var target *domain.NginxTarget
-	if request.NginxTargetID != nil && *request.NginxTargetID > 0 {
-		loaded, err := s.store.GetNginxTarget(*request.NginxTargetID)
-		if err != nil {
-			return 0, fmt.Errorf("读取 nginx 目标失败: %w", err)
-		}
-		if !loaded.Enabled {
-			return 0, errors.New("nginx 目标已停用")
-		}
-		if !s.agents.hub.Online(loaded.AgentID) {
-			return 0, errors.New("nginx 目标所属 Agent 不在线")
-		}
-		target = &loaded
+	ids := domain.NormalizeNginxTargetIDs(request.NginxTargetIDs, request.NginxTargetID)
+	targets, err := s.loadNginxTargets(ids)
+	if err != nil {
+		return 0, err
 	}
 
+	refs := nginxTargetRefs(targets)
+	var primary *int64
+	if len(refs) > 0 {
+		id := refs[0].ID
+		primary = &id
+	}
 	operationID, err := s.store.CreateOperation(domain.Operation{
 		EnvID:         env.ID,
 		Action:        action,
-		NginxTargetID: request.NginxTargetID,
+		NginxTargetID: primary,
+		NginxTargets:  refs,
 		SourceIP:      sourceIP,
 		Note:          request.Note,
 		Total:         len(request.Instances),
@@ -110,11 +104,11 @@ func (s *OperationService) Start(env domain.Environment, request ToggleRequest, 
 	if err != nil {
 		return 0, err
 	}
-	go s.run(operationID, env, action, request.Instances, target, sourceIP, request.Note)
+	go s.run(operationID, env, action, request.Instances, targets, request.ForceNginx, sourceIP, request.Note)
 	return operationID, nil
 }
 
-func (s *OperationService) run(operationID int64, env domain.Environment, action string, instances []nacos.Instance, target *domain.NginxTarget, sourceIP string, note string) {
+func (s *OperationService) run(operationID int64, env domain.Environment, action string, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool, sourceIP string, note string) {
 	client := nacos.New(env, 30*time.Second)
 
 	s.publish(operationID, "operation_started", map[string]any{
@@ -124,9 +118,9 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 	success, skipped, failed := 0, 0, 0
 	verifySummary := VerifySummary{}
 	if action == "offline" {
-		success, skipped, failed, verifySummary = s.runOffline(operationID, client, instances, target)
+		success, skipped, failed, verifySummary = s.runOffline(operationID, client, instances, nginxTargets, forceNginx)
 	} else {
-		success, skipped, failed, verifySummary = s.runOnline(operationID, client, instances, target)
+		success, skipped, failed, verifySummary = s.runOnline(operationID, client, instances, nginxTargets, forceNginx)
 	}
 
 	status := "success"
@@ -145,8 +139,8 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 	if verifySummary.Message != "" {
 		auditDetail += "；复核：" + verifySummary.Message
 	}
-	if target != nil {
-		auditDetail += "；nginx 目标：" + target.Name
+	if target := nginxTargetNames(nginxTargets); target != "" {
+		auditDetail += "；nginx 目标：" + target
 	} else {
 		auditDetail += "；未联动 nginx"
 	}
@@ -195,13 +189,31 @@ func newOperationItem(operationID int64, instance nacos.Instance) domain.Operati
 }
 
 // runOffline 执行下线批次，等待后复核实例离线状态。
-func (s *OperationService) runOffline(operationID int64, client *nacos.Client, instances []nacos.Instance, target *domain.NginxTarget) (int, int, int, VerifySummary) {
+func (s *OperationService) runOffline(operationID int64, client *nacos.Client, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool) (int, int, int, VerifySummary) {
 	success, skipped, failed := 0, 0, 0
 	targets := make([]VerifyTarget, 0, len(instances))
 	for _, instance := range instances {
 		started := time.Now()
 		item := newOperationItem(operationID, instance)
 		if !instance.Enabled {
+			if forceNginx && len(nginxTargets) > 0 {
+				address := fmt.Sprintf("%s:%d", instance.IP, instance.Port)
+				results, err := s.disableNginxTargets(nginxTargets, address, operationID)
+				item.NginxResults = results
+				item.NginxResult = aggregateNginxResult(results, "disable")
+				if err != nil {
+					item.Result = "failed"
+					item.Message = "实例已下线，nginx 同步失败: " + err.Error()
+					failed++
+				} else {
+					item.Result = "success"
+					item.Message = "实例已下线，nginx 已同步"
+					success++
+				}
+				item.DurationMS = time.Since(started).Milliseconds()
+				s.finishItem(operationID, item, success, skipped, failed, len(instances))
+				continue
+			}
 			item.Result = "skipped"
 			item.Message = "实例已处于目标状态"
 			skipped++
@@ -209,9 +221,10 @@ func (s *OperationService) runOffline(operationID int64, client *nacos.Client, i
 			s.finishItem(operationID, item, success, skipped, failed, len(instances))
 			continue
 		}
-		result, nginxResult, message := s.executeOffline(client, instance, target, operationID)
+		result, nginxResults, message := s.executeOffline(client, instance, nginxTargets, operationID)
 		item.Result = result
-		item.NginxResult = nginxResult
+		item.NginxResults = nginxResults
+		item.NginxResult = aggregateNginxResult(nginxResults, "disable")
 		item.Message = message
 		item.DurationMS = time.Since(started).Milliseconds()
 		switch result {
@@ -242,13 +255,31 @@ func (s *OperationService) runOffline(operationID int64, client *nacos.Client, i
 }
 
 // runOnline 执行上线批次，复核实例在线后再恢复 nginx。
-func (s *OperationService) runOnline(operationID int64, client *nacos.Client, instances []nacos.Instance, target *domain.NginxTarget) (int, int, int, VerifySummary) {
+func (s *OperationService) runOnline(operationID int64, client *nacos.Client, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool) (int, int, int, VerifySummary) {
 	success, skipped, failed := 0, 0, 0
 	pending := make([]onlinePending, 0, len(instances))
 	for _, instance := range instances {
 		started := time.Now()
 		item := newOperationItem(operationID, instance)
 		if instance.Enabled {
+			if forceNginx && len(nginxTargets) > 0 {
+				address := fmt.Sprintf("%s:%d", instance.IP, instance.Port)
+				results, err := s.enableNginxTargets(nginxTargets, address, operationID)
+				item.NginxResults = results
+				item.NginxResult = aggregateNginxResult(results, "enable")
+				if err != nil {
+					item.Result = "failed"
+					item.Message = "实例已在线，nginx 同步失败: " + err.Error()
+					failed++
+				} else {
+					item.Result = "success"
+					item.Message = "实例已在线，nginx 已同步"
+					success++
+				}
+				item.DurationMS = time.Since(started).Milliseconds()
+				s.finishItem(operationID, item, success, skipped, failed, len(instances))
+				continue
+			}
 			item.Result = "skipped"
 			item.Message = "实例已处于目标状态"
 			skipped++
@@ -295,24 +326,25 @@ func (s *OperationService) runOnline(operationID int64, client *nacos.Client, in
 		switch {
 		case verify.Result != "confirmed":
 			item.Result = "failed"
-			if target != nil {
+			if len(nginxTargets) > 0 {
+				item.NginxResults = blockedNginxResults(nginxTargets, verify.Message)
 				item.NginxResult = "blocked"
 				item.Message = "复核未确认实例在线，未恢复 nginx: " + verify.Message
 			} else {
 				item.Message = "复核未确认实例在线: " + verify.Message
 			}
 			failed++
-		case target != nil:
-			result, err := s.callNginx(target, "enable", address, operationID)
+		case len(nginxTargets) > 0:
+			results, err := s.enableNginxTargets(nginxTargets, address, operationID)
+			item.NginxResults = results
+			item.NginxResult = aggregateNginxResult(results, "enable")
 			if err != nil {
 				item.Result = "failed"
-				item.NginxResult = "failed"
 				item.Message = "实例已上线且复核通过，nginx 恢复失败: " + err.Error()
 				failed++
 				break
 			}
 			item.Result = "success"
-			item.NginxResult = enableResultLabel(result)
 			item.Message = "上线成功"
 			success++
 		default:
@@ -353,25 +385,25 @@ func (s *OperationService) waitAndVerify(operationID int64, action string, clien
 	return summary
 }
 
-// executeOffline 先注释 nginx 目标，再调用 Nacos 下线。
-func (s *OperationService) executeOffline(client *nacos.Client, instance nacos.Instance, target *domain.NginxTarget, operationID int64) (string, string, string) {
+// executeOffline 先注释全部 nginx 目标，再调用 Nacos 下线。
+func (s *OperationService) executeOffline(client *nacos.Client, instance nacos.Instance, nginxTargets []domain.NginxTarget, operationID int64) (string, []domain.NginxTargetResult, string) {
 	address := fmt.Sprintf("%s:%d", instance.IP, instance.Port)
-	nginxResult := ""
-	if target != nil {
-		result, err := s.callNginx(target, "disable", address, operationID)
+	var nginxResults []domain.NginxTargetResult
+	if len(nginxTargets) > 0 {
+		results, err := s.disableNginxTargets(nginxTargets, address, operationID)
+		nginxResults = results
 		if err != nil {
-			return "failed", "failed", "nginx 处理失败，未执行下线: " + err.Error()
+			return "failed", nginxResults, "nginx 处理失败，未执行下线: " + err.Error()
 		}
-		nginxResult = disableResultLabel(result)
 	}
 	if err := client.Toggle(context.Background(), instance, false); err != nil {
 		message := "Nacos 下线失败: " + err.Error()
-		if nginxResult == "disabled" {
-			message += "（nginx 已注释，请人工检查）"
+		if names := activeNginxTargetNames(nginxResults); names != "" {
+			message += "（nginx 已注释，请人工检查：" + names + "）"
 		}
-		return "failed", nginxResult, message
+		return "failed", nginxResults, message
 	}
-	return "success", nginxResult, "下线成功"
+	return "success", nginxResults, "下线成功"
 }
 
 func (s *OperationService) callNginx(target *domain.NginxTarget, taskType, address string, operationID int64) (NginxTaskResult, error) {
@@ -409,32 +441,6 @@ func (s *OperationService) callNginx(target *domain.NginxTarget, taskType, addre
 		}
 	}
 	return result, nil
-}
-
-func disableResultLabel(result NginxTaskResult) string {
-	switch {
-	case result.Changed:
-		return "disabled"
-	case result.AlreadyDisabled:
-		return "skipped"
-	case result.NotFound:
-		return "not_found"
-	default:
-		return "skipped"
-	}
-}
-
-func enableResultLabel(result NginxTaskResult) string {
-	switch {
-	case result.Changed:
-		return "restored"
-	case result.AlreadyEnabled:
-		return "skipped"
-	case result.NotFound:
-		return "not_found"
-	default:
-		return "skipped"
-	}
 }
 
 // finishItem 保存并推送单实例结果，返回明细 ID。

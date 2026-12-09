@@ -4,6 +4,7 @@ import type { Environment, NginxTarget } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
+import { MultiSelect } from '@/components/ui/multi-select';
 import { Spinner, Switch } from '@/components/ui/primitives';
 
 export type EnvironmentForm = {
@@ -17,7 +18,7 @@ export type EnvironmentForm = {
   password: string;
   accessToken: string;
   parallel: number;
-  nginxTargetId: number | null;
+  nginxTargetIds: number[];
   enabled: boolean;
   remark: string;
 };
@@ -33,7 +34,7 @@ export const emptyEnvironmentForm: EnvironmentForm = {
   password: '',
   accessToken: '',
   parallel: 8,
-  nginxTargetId: null,
+  nginxTargetIds: [],
   enabled: true,
   remark: '',
 };
@@ -162,26 +163,20 @@ export function EnvironmentDialog({
               }
             />
           </FormRow>
-          <FormRow label="默认 nginx 目标" hint="批量上下线时默认联动的 nginx 目标，执行时可更换">
-            <Select
-              value={form.nginxTargetId ?? ''}
-              onChange={event =>
-                update('nginxTargetId', event.target.value ? Number(event.target.value) : null)
-              }
-            >
-              <option value="">不绑定</option>
-              {targets.length ? (
-                targets.map(target => (
-                  <option key={target.id} value={target.id}>
-                    {target.name}（{target.agentName || '未知 Agent'}）
-                  </option>
-                ))
-              ) : (
-                <option value="__none__" disabled>
-                  暂无 nginx 目标
-                </option>
-              )}
-            </Select>
+          <FormRow
+            label="nginx 目标"
+            hint="批量上下线时默认联动的 nginx 目标，可多选；执行时可更换"
+          >
+            <MultiSelect
+              options={targets.map(target => ({
+                value: target.id,
+                label: target.name,
+                hint: `${target.agentName || '未知 Agent'} · ${target.agentStatus === 'online' ? '在线' : '离线'}${target.enabled ? '' : ' · 已停用'}`,
+              }))}
+              values={form.nginxTargetIds}
+              onChange={values => update('nginxTargetIds', values)}
+              emptyLabel="不绑定 nginx 目标"
+            />
           </FormRow>
           <FormRow label="备注">
             <Input

@@ -118,10 +118,24 @@ var schemaStatements = []string{
 		prev_enabled INTEGER NOT NULL DEFAULT 1,
 		result TEXT NOT NULL DEFAULT '',
 		nginx_result TEXT NOT NULL DEFAULT '',
+		nginx_results TEXT NOT NULL DEFAULT '',
 		message TEXT NOT NULL DEFAULT '',
 		verify_result TEXT NOT NULL DEFAULT '',
 		verify_message TEXT NOT NULL DEFAULT '',
 		duration_ms INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE TABLE IF NOT EXISTS environment_nginx_target (
+		env_id INTEGER NOT NULL,
+		target_id INTEGER NOT NULL,
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (env_id, target_id)
+	)`,
+	`CREATE TABLE IF NOT EXISTS operation_nginx_target (
+		operation_id INTEGER NOT NULL,
+		target_id INTEGER NOT NULL,
+		target_name TEXT NOT NULL DEFAULT '',
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (operation_id, target_id)
 	)`,
 	`CREATE TABLE IF NOT EXISTS nginx_change (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -156,10 +170,39 @@ var schemaStatements = []string{
 	`CREATE INDEX IF NOT EXISTS idx_operation_env ON operation(env_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_operation_item_op ON operation_item(operation_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_nginx_change_target ON nginx_change(target_id, address)`,
+	`CREATE INDEX IF NOT EXISTS idx_environment_nginx_target_env ON environment_nginx_target(env_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_operation_nginx_target_op ON operation_nginx_target(operation_id)`,
+	`INSERT OR IGNORE INTO environment_nginx_target(env_id, target_id, sort_order)
+		SELECT id, nginx_target_id, 0 FROM nacos_env WHERE nginx_target_id IS NOT NULL AND nginx_target_id > 0`,
+	`DELETE FROM environment_nginx_target WHERE target_id NOT IN (SELECT id FROM nginx_target)`,
 	`CREATE INDEX IF NOT EXISTS idx_agent_task_agent ON agent_task(agent_id, created_at DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_audit_module ON audit_log(module)`,
 	`CREATE INDEX IF NOT EXISTS idx_audit_result ON audit_log(result)`,
+}
+
+// ensureNginxColumns 为旧库补充多目标结果字段，可重复执行。
+func (s *Store) ensureNginxColumns() error {
+	columns := []struct {
+		table  string
+		column string
+		ddl    string
+	}{
+		{"operation_item", "nginx_results", "TEXT NOT NULL DEFAULT ''"},
+	}
+	for _, item := range columns {
+		exists, err := s.hasColumn(item.table, item.column)
+		if err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
+		if _, err := s.db.Exec("ALTER TABLE " + item.table + " ADD COLUMN " + item.column + " " + item.ddl); err != nil {
+			return fmt.Errorf("add column %s.%s: %w", item.table, item.column, err)
+		}
+	}
+	return nil
 }
 
 // ensureVerifyColumns 为旧库补充下线复核字段，可重复执行。

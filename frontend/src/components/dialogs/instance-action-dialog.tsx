@@ -11,7 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Field, Select, Textarea } from '@/components/ui/input';
+import { Field, Textarea } from '@/components/ui/input';
+import { MultiSelect } from '@/components/ui/multi-select';
 import { Badge, Spinner } from '@/components/ui/primitives';
 
 export function InstanceActionDialog({
@@ -20,11 +21,11 @@ export function InstanceActionDialog({
   environmentName,
   instances,
   targets,
-  nginxTargetId,
+  nginxTargetIds,
   note,
   pending,
   onOpenChange,
-  onNginxTargetChange,
+  onNginxTargetsChange,
   onNoteChange,
   onConfirm,
 }: {
@@ -33,11 +34,11 @@ export function InstanceActionDialog({
   environmentName?: string;
   instances: Instance[];
   targets: NginxTarget[];
-  nginxTargetId: number | null;
+  nginxTargetIds: number[];
   note: string;
   pending: boolean;
   onOpenChange: (open: boolean) => void;
-  onNginxTargetChange: (value: number | null) => void;
+  onNginxTargetsChange: (value: number[]) => void;
   onNoteChange: (value: string) => void;
   onConfirm: () => void;
 }) {
@@ -65,26 +66,16 @@ export function InstanceActionDialog({
               : '上线将先调用 Nacos 上线，再恢复 nginx 中该地址的注释；已处于上线状态的实例会跳过。'}
           </div>
           <Field label="联动 nginx 目标">
-            <Select
-              value={nginxTargetId ?? ''}
-              onChange={event =>
-                onNginxTargetChange(event.target.value ? Number(event.target.value) : null)
-              }
-            >
-              <option value="">不联动 nginx</option>
-              {targets.length ? (
-                targets.map(target => (
-                  <option key={target.id} value={target.id}>
-                    {target.name}（{target.agentName || '未知 Agent'} ·{' '}
-                    {target.agentStatus === 'online' ? '在线' : '离线'}）
-                  </option>
-                ))
-              ) : (
-                <option value="__none__" disabled>
-                  暂无 nginx 目标
-                </option>
-              )}
-            </Select>
+            <MultiSelect
+              options={targets.map(target => ({
+                value: target.id,
+                label: target.name,
+                hint: `${target.agentName || '未知 Agent'} · ${target.agentStatus === 'online' ? '在线' : '离线'}${target.enabled ? '' : ' · 已停用'}`,
+              }))}
+              values={nginxTargetIds}
+              onChange={onNginxTargetsChange}
+              emptyLabel="不联动 nginx"
+            />
           </Field>
           <Field label="备注">
             <Textarea

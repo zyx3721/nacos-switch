@@ -12,11 +12,13 @@ import (
 )
 
 type createOperationRequest struct {
-	EnvID         int64            `json:"envId"`
-	Action        string           `json:"action"`
-	Instances     []nacos.Instance `json:"instances"`
-	NginxTargetID *int64           `json:"nginxTargetId"`
-	Note          string           `json:"note"`
+	EnvID          int64            `json:"envId"`
+	Action         string           `json:"action"`
+	Instances      []nacos.Instance `json:"instances"`
+	NginxTargetID  *int64           `json:"nginxTargetId"`
+	NginxTargetIDs []int64          `json:"nginxTargetIds"`
+	ForceNginx     bool             `json:"forceNginx"`
+	Note           string           `json:"note"`
 }
 
 func (a *App) createOperation(w http.ResponseWriter, r *http.Request) {
@@ -39,10 +41,12 @@ func (a *App) createOperation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	operationID, err := a.operations.Start(env, service.ToggleRequest{
-		Action:        request.Action,
-		Instances:     request.Instances,
-		NginxTargetID: request.NginxTargetID,
-		Note:          request.Note,
+		Action:         request.Action,
+		Instances:      request.Instances,
+		NginxTargetID:  request.NginxTargetID,
+		NginxTargetIDs: request.NginxTargetIDs,
+		ForceNginx:     request.ForceNginx,
+		Note:           request.Note,
 	}, clientIP(r))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

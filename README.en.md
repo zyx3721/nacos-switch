@@ -53,7 +53,7 @@ Load every service and instance for an environment; search, filter, select, sele
 
 ### Environments and nginx targets
 
-Environments store the Nacos version, address, namespace, group, cluster, credentials, concurrency and default nginx target. nginx targets store the agent, configuration paths, enabled state and remark; the agent handles the nginx binary and backup location automatically, with probe, scan, comment/restore and backup restore support.
+Environments store the Nacos version, address, namespace, group, cluster, credentials, concurrency and one or more default nginx targets. nginx targets store the agent, configuration paths, enabled state and remark; the agent handles the nginx binary and backup location automatically, with probe, scan, comment/restore and backup restore support.
 
 ![Environment Configuration Page](.github/images/ns-environments.png)
 
@@ -68,7 +68,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 | Environments | Nacos 1.x / 2.x / 3.x add, edit, copy, delete, enable/disable and connectivity test |
 | Instance loading | Concurrent service and instance loading, empty services skipped, pagination, health/state/weight/metadata |
 | Batch actions | Multi-select across services, select the current page, attribute preservation per Nacos version, skip already-targeted instances, configurable verification wait after online and offline batches, retry failures |
-| nginx orchestration | Offline: comment location / upstream server, reload, then call Nacos; online: call Nacos, wait for verification to confirm the instance is online, then restore and reload |
+| nginx orchestration | Offline: comment every nginx target bound to the batch, reload, then call Nacos; online: call Nacos, verify, then restore and reload all bound targets |
 | Config safety | Backup before change, atomic replacement, `nginx -t`, reload and automatic rollback with verification; the backup is removed after a successful reload and kept only for failed changes |
 | Agent management | Registration tokens, heartbeat, online state, version, task records, Linux binary hosting and update push |
 | Batch execution | Batches, instance results, nginx changes, source IP, duration, errors and CSV export |
@@ -123,9 +123,9 @@ flowchart LR
 ```
 
 1. The server loads services and instances concurrently for the selected environment and returns them for multi-select.
-2. For offline, the server first asks the agent to comment the matching nginx target and reload, then calls Nacos.
+2. For offline, the server first asks the agents to comment every nginx target bound to the batch and reload; only after all targets succeed does it call Nacos. If any target fails, the already-commented targets are rolled back and the Nacos change is skipped.
 3. After an offline batch completes, it waits a configurable delay (30 seconds by default), reloads the Nacos instance list to confirm the target instances are offline, and stores and streams the verification result.
-4. For online, the server first calls Nacos, then waits and verifies that the instances are online; when nginx is linked, only confirmed instances have their configuration restored and reloaded.
+4. For online, the server first calls Nacos, then waits and verifies that the instances are online; when nginx is linked, only confirmed instances have all bound targets restored and reloaded.
 5. Every instance result is stored in the batch record; SSE streams progress and failed items can be retried.
 6. The agent stays online through heartbeat and WebSocket; the server can push binary updates.
 
@@ -492,17 +492,21 @@ The console has **no login**. Anyone who can reach the port can take instances o
 
 Swagger UI: `/swagger/index.html` (OpenAPI JSON: `/swagger/doc.json`). The full interface list is in [docs/manual.md](docs/manual.md).
 
+Environment and batch requests accept a `nginxTargetIds` array while remaining compatible with the legacy single `nginxTargetId`; each batch snapshots its target list, so later environment changes do not affect a running batch.
+
 ## Database
 
 | Table | Purpose |
 | --- | --- |
 | `nacos_env` | Nacos environments and encrypted credentials |
+| `environment_nginx_target` | Bindings between an environment and multiple nginx targets |
 | `nginx_target` | nginx targets bound to agents |
 | `agent` | Agent registration, heartbeat and version |
 | `agent_token` | Registration tokens, bound hostname, enabled state and last use |
 | `agent_binary` | Hosted agent binaries with Go version, one per platform and architecture |
 | `agent_task` | Agent tasks and results |
-| `operation` / `operation_item` | Batches and instance results |
+| `operation` / `operation_item` | Batches, instance results and per-target nginx results |
+| `operation_nginx_target` | nginx target snapshot captured when the batch is created |
 | `nginx_change` | nginx comment/restore records |
 | `audit_log` | Configuration and operation audit with module, action, target, detail, result and linked batch |
 | `app_secret` | Credential encryption key generated and persisted on first start |
@@ -535,7 +539,7 @@ nacos-switch/
 │   │   ├── repository/            schema.go, store.go and domain queries
 │   │   ├── nacos/                 1.x / 2.x / 3.x adapter
 │   │   ├── security/              AES-GCM
-│   │   └── service/               Instance loading, orchestration, agent hub, SSE
+│   │   └── service/               Instance loading, multi-target nginx fan-out, agent hub, SSE
 │   ├── data/                      SQLite database and logs (runtime)
 │   ├── docs/                      Generated Swagger/OpenAPI artifacts
 │   ├── router/                    app.go, response.go and domain handlers

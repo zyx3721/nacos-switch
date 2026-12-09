@@ -53,7 +53,7 @@ export function InstancesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultTablePageSize);
   const [action, setAction] = useState<'online' | 'offline' | null>(null);
-  const [nginxTargetId, setNginxTargetId] = useState<number | null>(null);
+  const [nginxTargetIds, setNginxTargetIds] = useState<number[]>([]);
   const [note, setNote] = useState('');
   const [progressId, setProgressId] = useState<number | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -155,7 +155,7 @@ export function InstancesPage() {
         envId: selectedEnvId,
         action: nextAction,
         instances: selectedInstances,
-        nginxTargetId: nginxTargetId || null,
+        nginxTargetIds,
         note,
       }),
     onSuccess: (result, nextAction) => {
@@ -197,7 +197,13 @@ export function InstancesPage() {
       return;
     }
     setAction(nextAction);
-    setNginxTargetId(environment?.nginxTargetId ?? null);
+    setNginxTargetIds(
+      environment?.nginxTargetIds?.length
+        ? environment.nginxTargetIds
+        : environment?.nginxTargetId
+          ? [environment.nginxTargetId]
+          : []
+    );
   };
 
   const openExport = () => {
@@ -483,11 +489,11 @@ export function InstancesPage() {
         environmentName={environment?.name}
         instances={selectedInstances}
         targets={targets.data ?? []}
-        nginxTargetId={nginxTargetId}
+        nginxTargetIds={nginxTargetIds}
         note={note}
         pending={createOperation.isPending}
         onOpenChange={open => !open && setAction(null)}
-        onNginxTargetChange={setNginxTargetId}
+        onNginxTargetsChange={setNginxTargetIds}
         onNoteChange={setNote}
         onConfirm={() => {
           if (action) createOperation.mutate(action);

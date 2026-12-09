@@ -94,7 +94,7 @@ nacos-switch/
 │   │   ├── repository/            schema.go、store.go 与各域查询
 │   │   ├── nacos/                 1.x / 2.x / 3.x 适配
 │   │   ├── security/              AES-GCM
-│   │   └── service/               实例加载、批量编排、Agent 通道、SSE
+│   │   └── service/               实例加载、批量编排与多 nginx 目标 fan-out、Agent 通道、SSE
 │   ├── data/                      SQLite 数据库与日志目录（运行时生成）
 │   ├── docs/                      Swagger/OpenAPI 生成产物
 │   ├── router/                    app.go、response.go 与各域处理器
@@ -1056,7 +1056,7 @@ server {
 | 用户名 / 密码 | 开启鉴权时填写；密码加密存储 |
 | AccessToken | 可手工指定；为空自动登录获取 |
 | 并发数 | 1-64 |
-| 默认 nginx 目标 | 可在执行时覆盖 |
+| 默认 nginx 目标 | 可多选，执行时可覆盖；一个环境可绑定多台 nginx |
 | 启用 | 停用后不出现在执行页 |
 
 操作：添加、编辑、复制、启用/停用、删除、测试连通性。复制会打开表单预填副本，删除前会检查是否有运行中的批次。
@@ -1065,8 +1065,8 @@ server {
 
 1. 选择环境，页面自动加载服务与实例。
 2. 使用搜索与状态筛选；多选或「全选本页」。
-3. 点击「上线」或「下线」，确认弹窗展示数量与 nginx 目标。
-4. 执行中通过 SSE 查看进度；结束后可「重试失败项」。
+3. 点击「上线」或「下线」，确认弹窗展示数量与本次联动的 nginx 目标（可多选）。
+4. 执行中通过 SSE 查看进度；结束后可「重试失败项」，重试会强制同步 nginx，避免 Nacos 已达标时跳过未恢复的目标。
 5. 下线批次执行完成后进入复核等待，默认 30 秒；进度弹窗显示倒计时，随后重新拉取 Nacos 实例列表确认目标实例 `enabled=false`，并展示逐实例复核结果。
 6. 上线批次在 Nacos 上线后同样进入复核等待，确认实例 `enabled=true` 后再恢复 nginx 配置；复核未通过的实例不会恢复 nginx。
 
@@ -1074,12 +1074,14 @@ server {
 
 | 动作 | 顺序 | 失败处理 |
 | --- | --- | --- |
-| 下线 | 注释 nginx → `nginx -t` → reload → Nacos 下线 → 等待复核 → 确认实例离线 | nginx 失败：不下线；Nacos 失败：nginx 保持注释并提示；复核未通过：批次状态不变，单独标记复核结果 |
-| 上线 | Nacos 上线 → 等待复核 → 确认实例在线 → 恢复 nginx → test → reload | Nacos 失败：不处理 nginx；复核未通过：不恢复 nginx；nginx 失败：实例已上线并提示 |
+| 下线 | 注释全部 nginx 目标 → 各目标 `nginx -t` → reload → Nacos 下线 → 等待复核 → 确认实例离线 | 任一 nginx 目标失败：回滚已注释目标，不下线 Nacos；Nacos 失败：nginx 保持注释并提示；复核未通过：批次状态不变，单独标记复核结果 |
+| 上线 | Nacos 上线 → 等待复核 → 确认实例在线 → 恢复全部 nginx 目标 → test → reload | Nacos 失败：不处理 nginx；复核未通过：不恢复 nginx；某个目标失败：实例失败，其他目标保持已恢复 |
 
 复核等待时长分别由 `OFFLINE_VERIFY_DELAY_SEC` 与 `ONLINE_VERIFY_DELAY_SEC` 控制，默认均为 30 秒，范围 0-600；`0` 表示不等待、立即复核。没有成功操作的实例时跳过复核。复核只覆盖本次成功操作的实例，不会改动批次原有的成功/失败统计。
 
 ## 5.3 Nginx 配置
+
+一个环境可以绑定多个 nginx 目标；批量上下线会对本次批次快照中的所有目标执行相同的 nginx 变更，并按目标分别记录结果。批次创建后修改环境绑定，不影响运行中的批次。
 
 目标字段：Agent、配置文件（多行文本，一行一个绝对路径，支持 `*` 等通配符）、启用状态、备注。nginx 可执行文件由 Agent 自动探测，备份默认写在配置文件同目录；`nginx -t` 与 reload 成功后立即删除本次备份，失败或回滚时保留备份以便排查。
 
@@ -1165,6 +1167,8 @@ server {
 | POST | `/api/environments/{id}/test` | 测试环境连通性 |
 | GET | `/api/environments/{id}/instances` | 加载环境实例 |
 
+环境新增/更新请求支持 `nginxTargetIds` 数组；旧的 `nginxTargetId` 单值继续兼容，列表为空时按单值处理。
+
 ### 6.2.4 nginx 目标
 
 | 方法 | 路径 | 说明 |
@@ -1188,6 +1192,8 @@ server {
 | POST | `/api/operations` | 创建批量上下线批次 |
 | GET | `/api/operations/{id}` | 获取批次详情与实例执行明细 |
 | GET | `/api/operations/{id}/events` | 订阅批次进度（SSE） |
+
+创建批次请求支持 `nginxTargetIds` 数组；批次会快照目标列表，并在实例明细中返回每个目标的 `nginxResults`。
 
 ### 6.2.6 Agent 管理
 
@@ -1233,14 +1239,16 @@ server {
 
 | 表 | 主要字段 |
 | --- | --- |
-| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、默认 nginx 目标 |
+| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、默认 nginx 目标（可多个） |
+| `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | 名称、Agent、配置文件、启用、备注 |
 | `agent` | UUID、主机、平台/架构、版本、IP、状态、自动更新、心跳 |
 | `agent_token` | 注册令牌、名称、绑定主机、启用状态、最后使用时间 |
 | `agent_binary` | 平台、架构、版本、Go 版本、文件名、路径、SHA-256、大小；平台与架构唯一 |
 | `agent_task` | 任务键、Agent、类型、参数、状态、结果、错误、来源 IP |
 | `operation` | 环境、动作、nginx 目标、来源 IP、计数、状态、复核状态与时间、时间 |
-| `operation_item` | 批次、服务、IP、端口、集群、原状态、结果、nginx 结果、复核结果、耗时 |
+| `operation_nginx_target` | 批次创建时的 nginx 目标快照（ID、名称、顺序） |
+| `operation_item` | 批次、服务、IP、端口、集群、原状态、结果、nginx 结果、每个目标的 nginx 结果、复核结果、耗时 |
 | `nginx_change` | 目标、批次、地址、类型、行号、备份文件、状态 |
 | `audit_log` | 时间、模块、来源 IP、操作、目标、详情、结果、关联批次 ID |
 | `app_secret` | 凭据加密密钥（首次启动生成并持久化） |

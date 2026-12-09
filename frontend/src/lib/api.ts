@@ -11,6 +11,7 @@ export type Environment = {
   hasToken: boolean;
   parallel: number;
   nginxTargetId: number | null;
+  nginxTargetIds: number[];
   enabled: boolean;
   remark: string;
   createdAt: string;
@@ -128,6 +129,27 @@ export type InstanceLoadResult = {
   elapsedMs: number;
 };
 
+export type NginxTargetRef = {
+  id: number;
+  name: string;
+};
+
+export type NginxMatched = {
+  kind: string;
+  lineStart: number;
+  lineEnd: number;
+};
+
+export type NginxTargetResult = {
+  targetId: number;
+  targetName: string;
+  result: string;
+  message: string;
+  changed: boolean;
+  backupFile: string;
+  matched: NginxMatched[];
+};
+
 export type Operation = {
   id: number;
   envId: number;
@@ -135,6 +157,8 @@ export type Operation = {
   action: string;
   nginxTargetId: number | null;
   nginxTarget: string;
+  nginxTargetIds: number[];
+  nginxTargets: NginxTargetRef[];
   sourceIp: string;
   note: string;
   total: number;
@@ -160,6 +184,7 @@ export type OperationItem = {
   prevEnabled: boolean;
   result: string;
   nginxResult: string;
+  nginxResults: NginxTargetResult[];
   message: string;
   verifyResult: string;
   verifyMessage: string;
