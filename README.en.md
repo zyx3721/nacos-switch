@@ -606,6 +606,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v1.0.2](verchanglog/v1.0.2.md) | 2026-12-04 | Fix: agent identity uses hostname, resolving connection flapping with multiple agents on one host |
 | [v1.0.3](verchanglog/v1.0.3.md) | 2026-12-04 | Fix: repeated agent binary uploads for the same architecture replace one slot; duplicate hosted packages are merged on startup |
 | [v1.0.4](verchanglog/v1.0.4.md) | 2026-12-04 | Improvement: agent update push is platform-level with per-host architecture package selection; hosts without a matching package are skipped individually |
+| [v1.0.5](verchanglog/v1.0.5.md) | 2026-12-09 | Enhancement: offline batches wait a configurable delay and verify the instance state before finishing, with verification results shown in the progress dialog |
 
 ### Agent
 
