@@ -642,6 +642,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v1.2.3](verchanglog/v1.2.3.md) | 2026-12-10 | Enhancement: offline total-rounds multiplier setting; the environment dialog uses a two-row, two-column layout |
 | [v1.2.4](verchanglog/v1.2.4.md) | 2026-12-10 | Fix: instances with a missing log file or service agent stop polling immediately |
 | [v1.2.5](verchanglog/v1.2.5.md) | 2026-12-10 | Enhancement: agent log config binds service names to paths, with wildcard paths and heartbeat compatibility |
+| [v1.2.6](verchanglog/v1.2.6.md) | 2026-12-10 | Enhancement: instance health wording unified as abnormal; nginx actions gain copy and enable/disable |
 
 ### Agent
 
