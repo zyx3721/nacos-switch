@@ -308,7 +308,7 @@ export function OperationProgressDialog({
 
   const showVerify = operation?.action === 'offline' || verify.status !== '' || !finished;
   const columnWidths = showVerify
-    ? ['w-[15%]', 'w-[19%]', 'w-[10%]', 'w-[18%]', 'w-[10%]', 'w-[28%]']
+    ? ['w-[17%]', 'w-[18%]', 'w-[10%]', 'w-[15%]', 'w-[14%]', 'w-[26%]']
     : ['w-[18%]', 'w-[20%]', 'w-[11%]', 'w-[18%]', 'w-[33%]'];
   const roundLabel =
     verify.maxAttempts > 0 ? `第 ${Math.max(verify.round, 1)}/${verify.maxAttempts} 轮` : '日志检查';
@@ -321,7 +321,7 @@ export function OperationProgressDialog({
 
   return (
     <Dialog open={operationId !== null} onOpenChange={open => !open && onClose()}>
-      <DialogContent wide>
+      <DialogContent wide className="max-w-[1200px]">
         <DialogHeader>
           <DialogTitle>执行进度</DialogTitle>
           <DialogDescription>
@@ -411,9 +411,18 @@ export function OperationProgressDialog({
                   {items.map(item => (
                     <tr key={item.id}>
                       <td className="px-4 py-2">
-                        <span className="mono mx-auto block max-w-full truncate text-sm text-[var(--ns-text)]">
-                          {item.serviceName}
-                        </span>
+                        <AppTooltip
+                          label={item.serviceName}
+                          wrap
+                          wrapAlign="center"
+                          alignText="center"
+                          maxWidth={360}
+                          className="block"
+                        >
+                          <span className="mono mx-auto block max-w-full truncate text-sm text-[var(--ns-text)]">
+                            {item.serviceName}
+                          </span>
+                        </AppTooltip>
                       </td>
                       <td className="px-4 py-2">
                         <AppTooltip

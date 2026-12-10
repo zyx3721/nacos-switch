@@ -76,7 +76,10 @@ export function VerifyResultBadge({
   };
   const item = map[result] ?? { label: result || '待检查', tone: 'slate' as const };
   return (
-    <Badge tone={item.tone} className={shape === 'rect' ? 'ns-badge-rect' : undefined}>
+    <Badge
+      tone={item.tone}
+      className={cn(shape === 'rect' ? 'ns-badge-rect' : undefined, 'whitespace-nowrap')}
+    >
       {item.label}
     </Badge>
   );
