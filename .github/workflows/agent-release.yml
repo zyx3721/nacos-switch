@@ -102,12 +102,45 @@ jobs:
           sha256sum nacos-agent_*.tar.gz > SHA256SUMS
           cat SHA256SUMS
 
+      - name: 计算变更范围
+        id: range
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          BASE="HEAD"
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            BASE="refs/tags/${TAG}"
+          fi
+          PREV_TAG=$(git describe --tags --abbrev=0 --match 'agent-v*' --exclude "${TAG}" "${BASE}" 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            RANGE="${PREV_TAG}..${BASE}"
+            echo "变更范围：${PREV_TAG}..${TAG}"
+          else
+            RANGE="${BASE}"
+            echo "变更范围：未找到上一个 agent-v* 标签，按全历史统计"
+          fi
+          echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          echo "range=${RANGE}" >> "$GITHUB_OUTPUT"
+
       - name: 生成 Release 说明
         env:
           VERSION: ${{ steps.ver.outputs.version }}
+          RANGE: ${{ steps.range.outputs.range }}
+          PREV_TAG: ${{ steps.range.outputs.prev_tag }}
         run: |
           mkdir -p release-assets-agent
           cp agent/dist/SHA256SUMS release-assets-agent/SHA256SUMS
+          CHANGES=$(git log "${RANGE}" --no-merges --pretty='- %s (%h)' \
+            --invert-grep --grep='^docs: 新增 agent-v' --grep='^chore: 发布 Agent v' \
+            -- agent/)
+          if [ -z "$CHANGES" ]; then
+            CHANGES="- 本次发布无 agent/ 功能变更（仅版本号与发布信息更新）"
+          fi
+          if [ -n "$PREV_TAG" ]; then
+            SCOPE="自 ${PREV_TAG} 以来的 agent/ 变更"
+          else
+            SCOPE="agent/ 目录的全部变更（首次发布）"
+          fi
           {
             echo "## 🎉 Nacos Switch Agent v${VERSION}"
             echo
@@ -116,9 +149,9 @@ jobs:
             echo "- **Commit**: ${GITHUB_SHA:0:7}"
             echo "- **构建时间**: $(TZ=Asia/Shanghai date +"%Y-%m-%dT%H:%M:%S%:z")"
             echo
-            echo "### 📝 最近的 Agent 变更"
+            echo "### 📝 ${SCOPE}"
             echo
-            git log --no-merges --max-count=20 --pretty='- %s (%h)' -- agent/ || true
+            echo "${CHANGES}"
             echo
             echo "### 📦 产物"
             echo
