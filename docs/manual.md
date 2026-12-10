@@ -1278,7 +1278,7 @@ server {
   "hostname": "nginx-01",
   "platform": "linux",
   "arch": "amd64",
-  "version": "2.0.0",
+  "version": "1.2.0",
   "role": "service",
   "logPaths": ["/data/erp-service/*/logs/default.log"],
   "ips": ["172.18.0.168", "10.0.0.168"]

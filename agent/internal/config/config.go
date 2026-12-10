@@ -13,7 +13,7 @@ import (
 )
 
 // Version 是 Agent 版本号，可通过 -ldflags -X 注入，上传二进制时与服务端版本比较。
-var Version = "2.0.0"
+var Version = "1.2.0"
 
 // LogPaths 是日志路径模板列表，JSON 同时兼容字符串与字符串数组两种写法。
 type LogPaths []string

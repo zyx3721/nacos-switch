@@ -27,7 +27,7 @@ Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（�
   "hostname": "nginx-01",
   "platform": "linux",
   "arch": "amd64",
-  "version": "2.0.0",
+  "version": "1.2.0",
   "role": "service",
   "logPaths": ["/data/erp-service/*/logs/default.log"],
   "ips": ["172.18.0.168", "10.0.0.168"]
