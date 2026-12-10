@@ -637,6 +637,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v1.2.1](verchanglog/v1.2.1.md) | 2026-12-10 | Fix: agent role label unified to service, matching the configuration value |
 | [v1.2.2](verchanglog/v1.2.2.md) | 2026-12-10 | Enhancement: offline uses a rolling consecutive-silence window; online/offline log-check settings are independent |
 | [v1.2.3](verchanglog/v1.2.3.md) | 2026-12-10 | Enhancement: offline total-rounds multiplier setting; the environment dialog uses a two-row, two-column layout |
+| [v1.2.4](verchanglog/v1.2.4.md) | 2026-12-10 | Fix: instances with a missing log file or service agent stop polling immediately |
 
 ### Agent
 
