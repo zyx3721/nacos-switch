@@ -124,6 +124,7 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 
 	pending := append([]VerifyTarget{}, targets...)
 	resultByKey := make(map[string]VerifyItemResult, len(targets))
+	consecutiveSilent := make(map[string]int, len(targets))
 	for round := 1; round <= maxAttempts && len(pending) > 0; round++ {
 		roundDeadline := time.Now().Add(time.Duration(intervalSec) * time.Second)
 		if err := s.store.UpdateOperationVerifyStage(operationID, "check", round, roundDeadline.UTC().Format(time.RFC3339)); err != nil {
@@ -138,6 +139,17 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 		next := make([]VerifyTarget, 0, len(pending))
 		for index := range roundResults {
 			item := roundResults[index]
+			if action == "offline" {
+				key := item.key()
+				consecutiveSilent[key], item.Result = advanceSilence(consecutiveSilent[key], item.Result, maxAttempts)
+				switch item.Result {
+				case "confirmed":
+					item.Message = fmt.Sprintf("连续 %d 轮日志无新写入", maxAttempts)
+				case "silent_pending":
+					item.Message = fmt.Sprintf("连续静默 %d/%d 轮", consecutiveSilent[key], maxAttempts)
+				}
+				roundResults[index] = item
+			}
 			resultByKey[item.key()] = item
 			if item.Result != "confirmed" {
 				next = append(next, VerifyTarget{
@@ -154,7 +166,12 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 
 	items := make([]VerifyItemResult, 0, len(targets))
 	for _, target := range targets {
-		if item, ok := resultByKey[target.key()]; ok {
+		key := target.key()
+		if item, ok := resultByKey[key]; ok {
+			if action == "offline" && item.Result == "silent_pending" {
+				item.Result = "insufficient_silence"
+				item.Message = fmt.Sprintf("连续静默 %d/%d 轮，未达到要求", consecutiveSilent[key], maxAttempts)
+			}
 			items = append(items, item)
 			continue
 		}
@@ -274,6 +291,18 @@ func logCheckErrorResults(targets []VerifyTarget, round int, message string) []V
 	return results
 }
 
+// advanceSilence 推进下线连续静默计数并返回本轮结果。
+func advanceSilence(consecutive int, result string, maxAttempts int) (int, string) {
+	if result != "silent" {
+		return 0, result
+	}
+	consecutive++
+	if consecutive >= maxAttempts {
+		return consecutive, "confirmed"
+	}
+	return consecutive, "silent_pending"
+}
+
 // classifyLogCheck 根据动作与日志活跃状态判定本轮结果。
 func classifyLogCheck(action string, item logCheckItemResult) (string, string) {
 	if !item.Exists {
@@ -298,7 +327,7 @@ func classifyLogCheck(action string, item logCheckItemResult) (string, string) {
 	if item.Active {
 		return "still_writing", "本轮窗口内日志仍有新写入"
 	}
-	return "confirmed", "本轮窗口内日志无新写入"
+	return "silent", "本轮窗口内日志无新写入"
 }
 
 // summarizeLogCheck 汇总日志检查结果。
@@ -306,13 +335,15 @@ func summarizeLogCheck(action string, items []VerifyItemResult) VerifySummary {
 	if len(items) == 0 {
 		return VerifySummary{Status: "skipped", Message: "没有需要检查日志的实例", Items: items}
 	}
-	confirmed, wrong, missing, failed := 0, 0, 0, 0
+	confirmed, wrong, insufficient, missing, failed := 0, 0, 0, 0, 0
 	for _, item := range items {
 		switch item.Result {
 		case "confirmed":
 			confirmed++
 		case "still_writing", "no_write":
 			wrong++
+		case "insufficient_silence":
+			insufficient++
 		case "missing":
 			missing++
 		default:
@@ -334,6 +365,9 @@ func summarizeLogCheck(action string, items []VerifyItemResult) VerifySummary {
 		}
 	} else if wrong > 0 {
 		message += fmt.Sprintf("，%d 个仍有写入", wrong)
+	}
+	if insufficient > 0 {
+		message += fmt.Sprintf("，%d 个静默轮数不足", insufficient)
 	}
 	if missing > 0 {
 		message += fmt.Sprintf("，%d 个未找到日志", missing)

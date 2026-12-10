@@ -65,6 +65,8 @@ export function VerifyResultBadge({
   const map: Record<string, { label: string; tone: 'green' | 'red' | 'yellow' | 'slate' }> = {
     '': { label: '待检查', tone: 'slate' },
     confirmed: { label: '已确认', tone: 'green' },
+    silent_pending: { label: '观察中', tone: 'yellow' },
+    insufficient_silence: { label: '静默不足', tone: 'red' },
     still_writing: { label: '仍有写入', tone: 'red' },
     no_write: { label: '无新写入', tone: 'red' },
     missing: { label: '日志未找到', tone: 'yellow' },

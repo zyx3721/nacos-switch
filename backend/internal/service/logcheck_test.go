@@ -15,10 +15,10 @@ func TestClassifyLogCheck(t *testing.T) {
 		want   string
 	}{
 		{
-			name:   "offline silent is confirmed",
+			name:   "offline silent needs consecutive rounds",
 			action: "offline",
 			item:   logCheckItemResult{Exists: true, Readable: true, Active: false},
-			want:   "confirmed",
+			want:   "silent",
 		},
 		{
 			name:   "offline writing keeps checking",
@@ -76,6 +76,31 @@ func TestClassifyLogCheck(t *testing.T) {
 	}
 }
 
+func TestAdvanceSilence(t *testing.T) {
+	cases := []struct {
+		name        string
+		consecutive int
+		result      string
+		maxAttempts int
+		wantCount   int
+		wantResult  string
+	}{
+		{name: "first silent", consecutive: 0, result: "silent", maxAttempts: 4, wantCount: 1, wantResult: "silent_pending"},
+		{name: "last silent", consecutive: 3, result: "silent", maxAttempts: 4, wantCount: 4, wantResult: "confirmed"},
+		{name: "writing resets", consecutive: 2, result: "still_writing", maxAttempts: 4, wantCount: 0, wantResult: "still_writing"},
+		{name: "missing resets", consecutive: 2, result: "missing", maxAttempts: 4, wantCount: 0, wantResult: "missing"},
+		{name: "single round", consecutive: 0, result: "silent", maxAttempts: 1, wantCount: 1, wantResult: "confirmed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			count, result := advanceSilence(tc.consecutive, tc.result, tc.maxAttempts)
+			if count != tc.wantCount || result != tc.wantResult {
+				t.Fatalf("advanceSilence = (%d, %q), want (%d, %q)", count, result, tc.wantCount, tc.wantResult)
+			}
+		})
+	}
+}
+
 func TestSummarizeLogCheckOffline(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -94,6 +119,12 @@ func TestSummarizeLogCheckOffline(t *testing.T) {
 			items:      []VerifyItemResult{{Result: "confirmed"}, {Result: "still_writing"}},
 			wantStatus: "partial",
 			wantText:   "1 个仍有写入",
+		},
+		{
+			name:       "insufficient silence is partial",
+			items:      []VerifyItemResult{{Result: "confirmed"}, {Result: "insufficient_silence"}},
+			wantStatus: "partial",
+			wantText:   "1 个静默轮数不足",
 		},
 		{
 			name:       "none confirmed",

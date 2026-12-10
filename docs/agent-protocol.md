@@ -112,7 +112,7 @@ Agent 回执：
 }
 ```
 
-`active = now - mtime <= windowSec`，由 Agent 用本机时钟计算。服务端按 `knownServices` 做最长服务名归属，避免 `sunerp-wecom` 误匹配 `sunerp-wecom-gateway` 的日志。
+`active = now - mtime <= windowSec`，由 Agent 用本机时钟计算。服务端按 `knownServices` 做最长服务名归属，避免 `sunerp-wecom` 误匹配 `sunerp-wecom-gateway` 的日志。服务端下线要求连续 N 轮 `active=false` 才确认静默，任一轮 `active=true` 会重置连续计数；上线任一轮 `active=true` 即确认恢复。
 
 `disable` / `enable` 结果：
 
