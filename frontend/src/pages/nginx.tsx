@@ -1,63 +1,34 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Download,
-  FileSearch,
-  Pencil,
-  Plus,
-  RefreshCcw,
-  RotateCcw,
-  Search,
-  Trash2,
-  Wrench,
-} from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type Agent, type NginxChange, type NginxScan, type NginxTarget } from '@/lib/api';
-import { formatTime } from '@/lib/utils';
 import { type ExportColumn } from '@/lib/export-data';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input, Select, Textarea } from '@/components/ui/input';
-import {
-  Badge,
-  Card,
-  EmptyState,
-  ErrorBox,
-  PageHeader,
-  Spinner,
-  Switch,
-} from '@/components/ui/primitives';
+import { Input, Select } from '@/components/ui/input';
+import { Badge, Card, EmptyState, ErrorBox, PageHeader, Spinner } from '@/components/ui/primitives';
 import { Pagination } from '@/components/ui/pagination';
 import { defaultTablePageSize, tableEffectivePageSize } from '@/components/ui/pagination-constants';
 import { EnabledTag } from '@/components/status';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
 import { ExportDialog } from '@/components/dialogs/export-dialog';
+import { NginxChangesDialog } from '@/components/dialogs/nginx-changes-dialog';
 import { NginxScanDialog } from '@/components/dialogs/nginx-scan-dialog';
-
-type TargetForm = {
-  name: string;
-  agentId: number;
-  confPath: string;
-  enabled: boolean;
-  remark: string;
-};
-
-const emptyForm: TargetForm = {
-  name: '',
-  agentId: 0,
-  confPath: '',
-  enabled: true,
-  remark: '',
-};
+import {
+  NginxTargetDialog,
+  emptyNginxTargetForm,
+  type NginxTargetForm,
+} from '@/components/dialogs/nginx-target-dialog';
+import { NginxTargetActions } from '@/components/nginx/target-actions';
 
 const nginxTargetExportColumns: ExportColumn<NginxTarget>[] = [
   { id: 'index', header: '序号', value: (_item, index) => index + 1 },
@@ -85,12 +56,23 @@ function normalizeScan(data: Partial<NginxScan> | null | undefined): NginxScan {
   };
 }
 
+function nextCopyName(source: NginxTarget, all: NginxTarget[]): string {
+  const base = `${source.name} 副本`;
+  const names = new Set(all.map(item => item.name));
+  if (!names.has(base)) return base;
+  for (let index = 2; ; index += 1) {
+    const candidate = `${base} ${index}`;
+    if (!names.has(candidate)) return candidate;
+  }
+}
+
 export function NginxPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<NginxTarget | null>(null);
+  const [copySource, setCopySource] = useState<NginxTarget | null>(null);
   const [deleting, setDeleting] = useState<NginxTarget | null>(null);
-  const [form, setForm] = useState<TargetForm>(emptyForm);
+  const [form, setForm] = useState<NginxTargetForm>(emptyNginxTargetForm);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultTablePageSize);
   const [query, setQuery] = useState('');
@@ -121,12 +103,34 @@ export function NginxPage() {
       return api.post<NginxTarget>('/api/nginx-targets', form);
     },
     onSuccess: () => {
-      toast.success(`目标 ${editing?.name ?? form.name} ${editing ? '已更新' : '已创建'}`);
+      toast.success(
+        `目标 ${editing?.name ?? form.name} ${editing ? '已更新' : copySource ? '已复制' : '已创建'}`
+      );
       setDialogOpen(false);
       setEditing(null);
+      setCopySource(null);
       void queryClient.invalidateQueries({ queryKey: ['nginx-targets'] });
     },
     onError: error => toast.error((error as Error).message),
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: (target: NginxTarget) =>
+      api.put<NginxTarget>(`/api/nginx-targets/${target.id}`, {
+        name: target.name,
+        agentId: target.agentId,
+        confPath: target.confPath,
+        enabled: !target.enabled,
+        remark: target.remark,
+      }),
+    onSuccess: (_result, target) => {
+      toast.success(`目标 ${target.name} ${target.enabled ? '已停用' : '已启用'}`);
+      void queryClient.invalidateQueries({ queryKey: ['nginx-targets'] });
+    },
+    onError: (error, target) =>
+      toast.error(
+        `目标 ${target.name} ${target.enabled ? '停用' : '启用'}失败：${(error as Error).message}`
+      ),
   });
 
   const deleteMutation = useMutation({
@@ -199,8 +203,9 @@ export function NginxPage() {
 
   const openCreate = () => {
     setEditing(null);
+    setCopySource(null);
     setForm({
-      ...emptyForm,
+      ...emptyNginxTargetForm,
       agentId: agents.data?.find(item => item.online)?.id ?? 0,
     });
     setDialogOpen(true);
@@ -208,6 +213,7 @@ export function NginxPage() {
 
   const openEdit = (target: NginxTarget) => {
     setEditing(target);
+    setCopySource(null);
     setForm({
       name: target.name,
       agentId: target.agentId,
@@ -216,6 +222,25 @@ export function NginxPage() {
       remark: target.remark,
     });
     setDialogOpen(true);
+  };
+
+  const openCopy = (target: NginxTarget) => {
+    setEditing(null);
+    setCopySource(target);
+    setForm({
+      name: nextCopyName(target, targets.data ?? []),
+      agentId: target.agentId,
+      confPath: target.confPath,
+      enabled: false,
+      remark: target.remark,
+    });
+    setDialogOpen(true);
+  };
+
+  const closeDialog = () => {
+    setDialogOpen(false);
+    setEditing(null);
+    setCopySource(null);
   };
 
   const ensureAgentOnline = async (target: NginxTarget, failurePrefix = '') => {
@@ -292,7 +317,7 @@ export function NginxPage() {
     setExportOpen(true);
   };
 
-  const update = <K extends keyof TargetForm>(key: K, value: TargetForm[K]) =>
+  const update = <K extends keyof NginxTargetForm>(key: K, value: NginxTargetForm[K]) =>
     setForm(previous => ({ ...previous, [key]: value }));
 
   const rows = (targets.data ?? []).filter(target => {
@@ -387,10 +412,10 @@ export function NginxPage() {
                     <th className="w-[5%] px-4 py-3 font-semibold">序号</th>
                     <th className="w-[12%] px-4 py-3 font-semibold">名称</th>
                     <th className="w-[15%] px-4 py-3 font-semibold">Agent</th>
-                    <th className="w-[25%] px-4 py-3 font-semibold">配置文件</th>
-                    <th className="w-[16%] px-4 py-3 font-semibold">备注</th>
+                    <th className="w-[24%] px-4 py-3 font-semibold">配置文件</th>
+                    <th className="w-[15%] px-4 py-3 font-semibold">备注</th>
                     <th className="w-[8%] px-4 py-3 font-semibold">状态</th>
-                    <th className="w-[19%] px-4 py-3 font-semibold">操作</th>
+                    <th className="w-[21%] px-4 py-3 font-semibold">操作</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--ns-border)]">
@@ -437,64 +462,18 @@ export function NginxPage() {
                         <EnabledTag enabled={target.enabled} />
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <AppTooltip label="编辑">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="编辑"
-                              className="ns-row-action ns-row-action-edit"
-                              onClick={() => openEdit(target)}
-                            >
-                              <Pencil />
-                            </Button>
-                          </AppTooltip>
-                          <AppTooltip label="探测">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="探测"
-                              className="ns-row-action ns-row-action-test"
-                              onClick={() => void runTask(target, 'probe', '探测失败：')}
-                            >
-                              <Wrench />
-                            </Button>
-                          </AppTooltip>
-                          <AppTooltip label="解析">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="解析"
-                              className="ns-row-action ns-row-action-copy"
-                              onClick={() => void openScan(target)}
-                              disabled={scanningId === target.id}
-                            >
-                              {scanningId === target.id ? <Spinner /> : <FileSearch />}
-                            </Button>
-                          </AppTooltip>
-                          <AppTooltip label="变更">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="变更"
-                              className="ns-row-action ns-row-action-warning"
-                              onClick={() => void openChanges(target)}
-                            >
-                              <RefreshCcw />
-                            </Button>
-                          </AppTooltip>
-                          <AppTooltip label="删除">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="删除"
-                              className="ns-row-action ns-row-action-delete"
-                              onClick={() => setDeleting(target)}
-                            >
-                              <Trash2 />
-                            </Button>
-                          </AppTooltip>
-                        </div>
+                        <NginxTargetActions
+                          target={target}
+                          scanning={scanningId === target.id}
+                          toggling={toggleMutation.isPending}
+                          onEdit={() => openEdit(target)}
+                          onCopy={() => openCopy(target)}
+                          onProbe={() => void runTask(target, 'probe', '探测失败：')}
+                          onScan={() => void openScan(target)}
+                          onChanges={() => void openChanges(target)}
+                          onToggle={() => toggleMutation.mutate(target)}
+                          onDelete={() => setDeleting(target)}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -515,92 +494,17 @@ export function NginxPage() {
         )}
       </Card>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-3xl">
-          <div
-            className="flex items-center gap-2 border-b px-6 py-4 pr-16"
-            style={{ borderColor: 'var(--ns-border)' }}
-          >
-            {editing ? (
-              <Pencil size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
-            ) : (
-              <Plus size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
-            )}
-            <DialogTitle>{editing ? '编辑 nginx 目标' : '新增 nginx 目标'}</DialogTitle>
-          </div>
-          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
-            <FormRow label="名称" required>
-              <Input
-                value={form.name}
-                onChange={event => update('name', event.target.value)}
-                placeholder="如：Nginx 目标"
-              />
-            </FormRow>
-            <FormRow label="Agent" required>
-              <Select
-                value={form.agentId || ''}
-                placeholder=""
-                onChange={event => update('agentId', Number(event.target.value))}
-              >
-                {agents.data?.length ? (
-                  agents.data.map(agent => (
-                    <option key={agent.id} value={agent.id}>
-                      {agent.hostname} · {agent.ip} · {agent.online ? '在线' : '离线'}
-                    </option>
-                  ))
-                ) : (
-                  <option value="__none__" disabled>
-                    暂无 Agent 主机
-                  </option>
-                )}
-              </Select>
-            </FormRow>
-            <FormRow
-              label="配置文件"
-              required
-              hint="一行一个绝对路径，支持通配符，如：/etc/nginx/conf.d/*.conf"
-            >
-              <Textarea
-                className="mono min-h-28"
-                value={form.confPath}
-                onChange={event => update('confPath', event.target.value)}
-                placeholder={'/etc/nginx/conf.d/*.conf\n/etc/nginx/nginx.conf'}
-              />
-            </FormRow>
-            <FormRow label="启用">
-              <div className="flex h-10 items-center gap-3">
-                <Switch
-                  checked={form.enabled}
-                  onChange={value => update('enabled', value)}
-                  label="启用目标"
-                />
-                <span className="text-sm text-[var(--ns-text-muted)]">
-                  {form.enabled ? '启用' : '停用'}
-                </span>
-              </div>
-            </FormRow>
-            <FormRow label="备注">
-              <Textarea
-                value={form.remark}
-                onChange={event => update('remark', event.target.value)}
-                placeholder="可选"
-              />
-            </FormRow>
-          </div>
-          <div
-            className="flex justify-end gap-2 border-t px-6 py-4"
-            style={{ borderColor: 'var(--ns-border)' }}
-          >
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              取消
-            </Button>
-            <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? <Spinner /> : null}
-              保存
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <NginxTargetDialog
+        open={dialogOpen}
+        editing={editing}
+        copySource={copySource}
+        form={form}
+        agents={agents.data ?? []}
+        saving={saveMutation.isPending}
+        onOpenChange={open => (open ? setDialogOpen(true) : closeDialog())}
+        onChange={update}
+        onSave={() => saveMutation.mutate()}
+      />
 
       <Dialog open={resultContent !== null} onOpenChange={open => !open && setResultContent(null)}>
         <DialogContent>
@@ -632,160 +536,30 @@ export function NginxPage() {
         onRetry={() => void retryScan()}
       />
 
-      <Dialog
-        open={changesTarget !== null}
-        onOpenChange={open => {
-          if (!open) {
-            setChangesTarget(null);
-            setChanges([]);
-            setBackupFile('');
-          }
+      <NginxChangesDialog
+        target={changesTarget}
+        changes={changes}
+        backupFile={backupFile}
+        onBackupFileChange={setBackupFile}
+        onClose={() => {
+          setChangesTarget(null);
+          setChanges([]);
+          setBackupFile('');
         }}
-      >
-        <DialogContent wide>
-          <DialogHeader>
-            <DialogTitle>nginx 变更 · {changesTarget?.name}</DialogTitle>
-            <DialogDescription>按地址恢复注释，或从备份文件整体恢复</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ns-row-action ns-row-action-edit ns-row-action-text"
-                onClick={() =>
-                  changesTarget && taskMutation.mutate({ id: changesTarget.id, task: 'test' })
-                }
-              >
-                校验文件
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ns-row-action ns-row-action-success ns-row-action-text"
-                onClick={() =>
-                  changesTarget && taskMutation.mutate({ id: changesTarget.id, task: 'reload' })
-                }
-              >
-                重新加载
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ns-row-action ns-row-action-warning ns-row-action-text ml-auto"
-                onClick={refreshChanges}
-              >
-                <RefreshCcw /> 刷新
-              </Button>
-            </div>
-            <div className="overflow-hidden rounded-lg border border-[var(--ns-border)]">
-              <div className="bg-[var(--ns-table-head-bg)] pr-2.5">
-                <table className="ns-data-table w-full table-fixed text-center text-sm">
-                  <colgroup>
-                    <col className="w-[28%]" />
-                    <col className="w-[16%]" />
-                    <col className="w-[14%]" />
-                    <col className="w-[24%]" />
-                    <col className="w-[18%]" />
-                  </colgroup>
-                  <thead className="text-center text-xs font-semibold text-[var(--ns-text-muted)]">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">地址</th>
-                      <th className="px-4 py-3 font-semibold">类型</th>
-                      <th className="px-4 py-3 font-semibold">行号</th>
-                      <th className="px-4 py-3 font-semibold">时间</th>
-                      <th className="px-4 py-3 font-semibold">操作</th>
-                    </tr>
-                  </thead>
-                </table>
-              </div>
-              <div className="ns-scroll-visible max-h-60 overflow-y-auto [scrollbar-gutter:stable]">
-                <table className="ns-data-table w-full table-fixed text-center text-sm">
-                  <colgroup>
-                    <col className="w-[28%]" />
-                    <col className="w-[16%]" />
-                    <col className="w-[14%]" />
-                    <col className="w-[24%]" />
-                    <col className="w-[18%]" />
-                  </colgroup>
-                  <tbody className="divide-y divide-[var(--ns-border)]">
-                    {changes.map(change => (
-                      <tr key={change.id} className="ns-table-row-hover">
-                        <td className="mono px-4 py-3 text-sm text-[var(--ns-text)]">
-                          <span className="mx-auto block max-w-full truncate">
-                            {change.address}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-[var(--ns-text-muted)]">{change.kind}</td>
-                        <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                          {change.lineStart}-{change.lineEnd}
-                        </td>
-                        <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                          {formatTime(change.createdAt)}
-                        </td>
-                        <td className="px-4 py-3">
-                          {change.state === 'disabled' ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="ns-row-action ns-row-action-edit ns-row-action-text"
-                              onClick={() =>
-                                changesTarget &&
-                                restoreMutation.mutate({
-                                  id: changesTarget.id,
-                                  address: change.address,
-                                })
-                              }
-                            >
-                              <RotateCcw /> 恢复
-                            </Button>
-                          ) : (
-                            <Badge tone="green">已恢复</Badge>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                    {changes.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="px-4 py-6 text-center text-sm text-[var(--ns-text-muted)]"
-                        >
-                          没有未恢复的注释
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div className="rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)] p-3">
-              <p className="mb-2 text-sm font-medium text-[var(--ns-text)]">从备份恢复</p>
-              <div className="flex gap-2">
-                <Input
-                  value={backupFile}
-                  onChange={event => setBackupFile(event.target.value)}
-                  placeholder="/path/site.conf.nacos-switch.bak.20260101-120000.000000000"
-                />
-                <Button
-                  variant="danger"
-                  onClick={() =>
-                    changesTarget &&
-                    backupFile.trim() &&
-                    restoreMutation.mutate({ id: changesTarget.id, backup: backupFile.trim() })
-                  }
-                  disabled={!backupFile.trim()}
-                >
-                  恢复备份
-                </Button>
-              </div>
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            <Button onClick={() => setChangesTarget(null)}>关闭</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onTest={() =>
+          changesTarget && taskMutation.mutate({ id: changesTarget.id, task: 'test' })
+        }
+        onReload={() =>
+          changesTarget && taskMutation.mutate({ id: changesTarget.id, task: 'reload' })
+        }
+        onRefresh={refreshChanges}
+        onRestore={address =>
+          changesTarget && restoreMutation.mutate({ id: changesTarget.id, address })
+        }
+        onRestoreBackup={backup =>
+          changesTarget && restoreMutation.mutate({ id: changesTarget.id, backup })
+        }
+      />
 
       <ConfirmDialog
         open={Boolean(deleting)}
@@ -807,33 +581,6 @@ export function NginxPage() {
         columns={nginxTargetExportColumns}
         successText={`已导出 ${rows.length} 条 nginx 目标`}
       />
-    </div>
-  );
-}
-
-function FormRow({
-  label,
-  required = false,
-  hint,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  hint?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="grid gap-2 sm:grid-cols-[96px_1fr] sm:items-start sm:gap-4">
-      <div className="text-sm leading-5 text-[var(--ns-text-muted)] sm:pt-2.5 sm:text-right">
-        {required ? <span className="mr-1 text-[var(--ns-danger)]">*</span> : null}
-        {label}
-      </div>
-      <div className="min-w-0">
-        {children}
-        {hint ? (
-          <p className="mt-1.5 text-xs leading-5 text-[var(--ns-text-muted)]">{hint}</p>
-        ) : null}
-      </div>
     </div>
   );
 }

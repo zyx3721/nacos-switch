@@ -118,7 +118,7 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                文件路由与根文档
 │   │   ├── pages/                 六个页面组件
-│   │   ├── components/            布局、状态、弹窗、Agent 面板与基础 UI
+│   │   ├── components/            布局、状态、弹窗、Nginx 操作列、Agent 面板与基础 UI
 │   │   ├── lib/                   API、SSE、工具
 │   │   ├── router.tsx             getRouter 入口
 │   │   ├── routeTree.gen.ts       自动生成的路由树

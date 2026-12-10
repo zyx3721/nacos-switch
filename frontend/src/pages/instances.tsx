@@ -288,7 +288,7 @@ export function InstancesPage() {
               }}
             >
               <option value="healthy">健康</option>
-              <option value="unhealthy">不健康</option>
+              <option value="unhealthy">异常</option>
             </Select>
           </div>
           <div className="w-32 shrink-0">

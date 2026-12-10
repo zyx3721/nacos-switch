@@ -583,7 +583,7 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                File routes and root document
 │   │   ├── pages/                 Six page components
-│   │   ├── components/            Layout, status, dialogs, agent panels and base UI
+│   │   ├── components/            Layout, status, dialogs, nginx actions, agent panels and base UI
 │   │   ├── lib/                   API, SSE, utilities
 │   │   ├── router.tsx             getRouter entry
 │   │   ├── routeTree.gen.ts       Generated route tree
