@@ -15,7 +15,7 @@
 ## ✨ 新增特性
 
 - Agent 改名为 `nacos-agent`：命令目录、二进制、systemd 服务名、显示名、默认配置目录 `/etc/nacos-agent` 与版本标记同步调整
-- 新增 `-role nginx|service`（默认 `nginx`），控制台角色列将 `service` 显示为 `server`
+- 新增 `-role nginx|service`（默认 `nginx`），控制台角色列同步显示 `service`
 - 新增 `-log-path`，可重复传入，支持逗号或换行分隔；配置文件 `logPath` 同时支持字符串与字符串数组
 - 日志路径支持 `*` 跨级匹配与 `**` 显式多级，Agent 按实例服务名筛选路径中包含服务名的文件
 - 新增服务名归属规则：L3 路径段完全等于服务名、L2 服务名加版本号、L1 服务名前缀、L0 任意包含；同文件按等级最高、服务名最长归属，解决 `sunerp-wecom` 与 `sunerp-wecom-gateway` 前缀重叠

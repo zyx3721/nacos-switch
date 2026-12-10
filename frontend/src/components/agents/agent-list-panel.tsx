@@ -109,7 +109,7 @@ export function AgentListPanel() {
               }}
             >
               <option value="nginx">nginx</option>
-              <option value="service">server</option>
+              <option value="service">service</option>
             </Select>
           </div>
           <div className="w-32 shrink-0">
@@ -204,11 +204,11 @@ export function AgentListPanel() {
                               className="block"
                             >
                               <span className="cursor-help border-b border-dashed border-[var(--ns-border)] pb-0.5">
-                                server
+                                service
                               </span>
                             </AppTooltip>
                           ) : (
-                            <span>server</span>
+                            <span>service</span>
                           )
                         ) : (
                           <span>nginx</span>

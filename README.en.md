@@ -633,7 +633,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v1.0.5](verchanglog/v1.0.5.md) | 2026-12-09 | Enhancement: offline batches wait a configurable delay and verify the instance state before finishing, with verification results shown in the progress dialog |
 | [v1.0.6](verchanglog/v1.0.6.md) | 2026-12-09 | Enhancement: online batches wait and verify the instance state before nginx is restored, using a separate configurable delay |
 | [v1.1.0](verchanglog/v1.1.0.md) | 2026-12-09 | Feature: an environment can bind multiple nginx targets; one batch updates all of them with per-target results and failure compensation |
-| [v1.2.0](verchanglog/v1.2.0.md) | 2026-12-10 | Feature: online/offline now checks instance service logs with environment-level timing; the agent becomes generic nacos-agent with nginx / server roles and log checks |
+| [v1.2.0](verchanglog/v1.2.0.md) | 2026-12-10 | Feature: online/offline now checks instance service logs with environment-level timing; the agent becomes generic nacos-agent with nginx / service roles and log checks |
 
 ### Agent
 
@@ -642,7 +642,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [agent-v1.0.0](verchanglog/agent-v1.0.0.md) | 2026-12-04 | First stable release: registration and heartbeat, WebSocket tasks, nginx parsing and restore, self-update and service installation |
 | [agent-v1.0.1](verchanglog/agent-v1.0.1.md) | 2026-12-04 | Release artifact change: Linux amd64/arm64 only; runtime behavior unchanged from v1.0.0 |
 | [agent-v1.0.2](verchanglog/agent-v1.0.2.md) | 2026-12-04 | Fix: identity uses hostname, resolving connection flapping with multiple agents on one host |
-| [agent-v1.2.0](verchanglog/agent-v1.2.0.md) | 2026-12-10 | Feature: renamed to nacos-agent with nginx / server roles, log checks and legacy service migration |
+| [agent-v1.2.0](verchanglog/agent-v1.2.0.md) | 2026-12-10 | Feature: renamed to nacos-agent with nginx / service roles, log checks and legacy service migration |
 
 Both artifact sets and release notes live under [GitHub Releases](https://github.com/zyx3721/nacos-switch/releases), distinguished by tag prefix.
 

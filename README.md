@@ -633,7 +633,7 @@ cd agent && go build ./... && go vet ./... && go test ./...
 | [v1.0.5](verchanglog/v1.0.5.md) | 2026-12-09 | 功能增强：下线批次增加可配置复核等待，确认实例离线状态并展示复核结果 |
 | [v1.0.6](verchanglog/v1.0.6.md) | 2026-12-09 | 功能增强：上线批次增加独立复核等待，复核确认实例在线后再恢复 nginx |
 | [v1.1.0](verchanglog/v1.1.0.md) | 2026-12-09 | 功能新增：环境可绑定多个 nginx 目标，一次批次同步摘除/恢复多台 nginx，支持按目标结果与失败补偿 |
-| [v1.2.0](verchanglog/v1.2.0.md) | 2026-12-10 | 功能新增：上下线改为实例日志检查，等待策略下沉到环境配置；Agent 改造为通用 nacos-agent，支持 nginx / server 角色与日志检查 |
+| [v1.2.0](verchanglog/v1.2.0.md) | 2026-12-10 | 功能新增：上下线改为实例日志检查，等待策略下沉到环境配置；Agent 改造为通用 nacos-agent，支持 nginx / service 角色与日志检查 |
 
 ### Agent
 
@@ -642,7 +642,7 @@ cd agent && go build ./... && go vet ./... && go test ./...
 | [agent-v1.0.0](verchanglog/agent-v1.0.0.md) | 2026-12-04 | 首个正式版本：注册心跳、WebSocket 任务、nginx 解析与注释恢复、自更新与服务安装 |
 | [agent-v1.0.1](verchanglog/agent-v1.0.1.md) | 2026-12-04 | 发布产物调整：仅构建 Linux amd64/arm64，运行时功能与 v1.0.0 一致 |
 | [agent-v1.0.2](verchanglog/agent-v1.0.2.md) | 2026-12-04 | 缺陷修复：主机标识改为 hostname，修复同机多实例连接互踢 |
-| [agent-v1.2.0](verchanglog/agent-v1.2.0.md) | 2026-12-10 | 功能新增：Agent 改名 nacos-agent，新增 nginx / server 角色、日志检查与旧服务迁移 |
+| [agent-v1.2.0](verchanglog/agent-v1.2.0.md) | 2026-12-10 | 功能新增：Agent 改名 nacos-agent，新增 nginx / service 角色、日志检查与旧服务迁移 |
 
 两类产物与发布说明都在 [GitHub Releases](https://github.com/zyx3721/nacos-switch/releases)，通过标签前缀区分。
 
