@@ -98,11 +98,11 @@ func (s *Store) FinishOperation(id int64, success, skipped, failed int, status, 
 }
 
 // MarkOperationVerifying 记录批次进入日志检查阶段。
-func (s *Store) MarkOperationVerifying(id int64, startedAt string, bufferSec, intervalSec, maxAttempts int, phase, deadlineAt string) error {
+func (s *Store) MarkOperationVerifying(id int64, startedAt string, bufferSec, intervalSec, maxAttempts, totalAttempts int, phase, deadlineAt string) error {
 	_, err := s.db.Exec(`UPDATE operation SET verify_status='pending',verify_message='',verify_phase=?,
-		verify_round=0,verify_buffer_sec=?,verify_interval_sec=?,verify_max_attempts=?,verify_started_at=?,
-		verify_finished_at='',verify_deadline_at=? WHERE id=?`,
-		phase, bufferSec, intervalSec, maxAttempts, startedAt, deadlineAt, id)
+		verify_round=0,verify_buffer_sec=?,verify_interval_sec=?,verify_max_attempts=?,verify_total_attempts=?,
+		verify_started_at=?,verify_finished_at='',verify_deadline_at=? WHERE id=?`,
+		phase, bufferSec, intervalSec, maxAttempts, totalAttempts, startedAt, deadlineAt, id)
 	return err
 }
 
@@ -139,7 +139,7 @@ func (s *Store) GetOperation(id int64) (domain.Operation, error) {
 	row := s.db.QueryRow(`SELECT o.id,o.env_id,COALESCE(e.name,''),o.action,o.nginx_target_id,COALESCE(t.name,''),
 		o.source_ip,o.note,o.total,o.success,o.skipped,o.failed,o.status,o.message,
 		o.verify_status,o.verify_message,o.verify_phase,o.verify_round,o.verify_buffer_sec,o.verify_interval_sec,
-		o.verify_max_attempts,o.verify_deadline_at,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
+		o.verify_max_attempts,o.verify_total_attempts,o.verify_deadline_at,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
 		FROM operation o LEFT JOIN nacos_env e ON e.id=o.env_id LEFT JOIN nginx_target t ON t.id=o.nginx_target_id
 		WHERE o.id=?`, id)
 	op, err := scanOperation(row)
@@ -180,7 +180,7 @@ func (s *Store) ListOperations(envID int64, status, query string, limit, offset 
 	rows, err := s.db.Query(`SELECT o.id,o.env_id,COALESCE(e.name,''),o.action,o.nginx_target_id,COALESCE(t.name,''),
 		o.source_ip,o.note,o.total,o.success,o.skipped,o.failed,o.status,o.message,
 		o.verify_status,o.verify_message,o.verify_phase,o.verify_round,o.verify_buffer_sec,o.verify_interval_sec,
-		o.verify_max_attempts,o.verify_deadline_at,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
+		o.verify_max_attempts,o.verify_total_attempts,o.verify_deadline_at,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
 		FROM operation o LEFT JOIN nacos_env e ON e.id=o.env_id LEFT JOIN nginx_target t ON t.id=o.nginx_target_id`+
 		where+` ORDER BY o.id DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
@@ -419,7 +419,7 @@ func scanOperation(row rowScanner) (domain.Operation, error) {
 	err := row.Scan(&op.ID, &op.EnvID, &op.EnvName, &op.Action, &op.NginxTargetID, &op.NginxTarget,
 		&op.SourceIP, &op.Note, &op.Total, &op.Success, &op.Skipped, &op.Failed, &op.Status, &op.Message,
 		&op.VerifyStatus, &op.VerifyMessage, &op.VerifyPhase, &op.VerifyRound, &op.VerifyBufferSec,
-		&op.VerifyIntervalSec, &op.VerifyMaxAttempts, &op.VerifyDeadlineAt,
+		&op.VerifyIntervalSec, &op.VerifyMaxAttempts, &op.VerifyTotalAttempts, &op.VerifyDeadlineAt,
 		&op.VerifyStartedAt, &op.VerifyFinishedAt, &op.StartedAt, &op.FinishedAt)
 	if err != nil {
 		return domain.Operation{}, err

@@ -79,16 +79,19 @@ func TestClassifyLogCheck(t *testing.T) {
 func TestTotalAttemptsFor(t *testing.T) {
 	cases := []struct {
 		maxAttempts int
+		multiplier  int
 		want        int
 	}{
-		{maxAttempts: 0, want: 1},
-		{maxAttempts: 1, want: 2},
-		{maxAttempts: 4, want: 8},
-		{maxAttempts: 5, want: 10},
+		{maxAttempts: 0, multiplier: 3, want: 1},
+		{maxAttempts: 1, multiplier: 2, want: 2},
+		{maxAttempts: 4, multiplier: 2, want: 8},
+		{maxAttempts: 5, multiplier: 3, want: 15},
+		{maxAttempts: 5, multiplier: 0, want: 10},
+		{maxAttempts: 5, multiplier: 6, want: 30},
 	}
 	for _, tc := range cases {
-		if got := totalAttemptsFor(tc.maxAttempts); got != tc.want {
-			t.Fatalf("totalAttemptsFor(%d) = %d, want %d", tc.maxAttempts, got, tc.want)
+		if got := totalAttemptsFor(tc.maxAttempts, tc.multiplier); got != tc.want {
+			t.Fatalf("totalAttemptsFor(%d, %d) = %d, want %d", tc.maxAttempts, tc.multiplier, got, tc.want)
 		}
 	}
 }

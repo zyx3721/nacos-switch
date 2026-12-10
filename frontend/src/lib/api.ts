@@ -13,6 +13,7 @@ export type Environment = {
   offlineVerifyBufferSec?: number;
   offlineVerifyIntervalSec?: number;
   offlineVerifyMaxAttempts?: number;
+  offlineVerifyMultiplier?: number;
   onlineVerifyIntervalSec?: number;
   onlineVerifyMaxAttempts?: number;
   verifyBufferSec?: number;
@@ -185,6 +186,7 @@ export type Operation = {
   verifyBufferSec: number;
   verifyIntervalSec: number;
   verifyMaxAttempts: number;
+  verifyTotalAttempts: number;
   verifyDeadlineAt: string;
   remainingSec: number;
   startedAt: string;

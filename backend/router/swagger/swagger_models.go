@@ -88,6 +88,7 @@ type swaggerEnvironmentRequest struct {
 	OfflineVerifyBufferSec   int     `json:"offlineVerifyBufferSec" example:"10"`
 	OfflineVerifyIntervalSec int     `json:"offlineVerifyIntervalSec" example:"5"`
 	OfflineVerifyMaxAttempts int     `json:"offlineVerifyMaxAttempts" example:"4"`
+	OfflineVerifyMultiplier  int     `json:"offlineVerifyMultiplier" example:"3"`
 	OnlineVerifyIntervalSec  int     `json:"onlineVerifyIntervalSec" example:"5"`
 	OnlineVerifyMaxAttempts  int     `json:"onlineVerifyMaxAttempts" example:"4"`
 	NginxTargetID            *int64  `json:"nginxTargetId" example:"1"`

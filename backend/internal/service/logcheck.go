@@ -94,10 +94,12 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 	intervalSec := env.OnlineVerifyIntervalSec
 	maxAttempts := env.OnlineVerifyMaxAttempts
 	bufferSec := 0
+	multiplier := 2
 	if action == "offline" {
 		intervalSec = env.OfflineVerifyIntervalSec
 		maxAttempts = env.OfflineVerifyMaxAttempts
 		bufferSec = env.OfflineVerifyBufferSec
+		multiplier = env.OfflineVerifyMultiplier
 		if bufferSec < 0 {
 			bufferSec = 0
 		}
@@ -108,12 +110,16 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 	if maxAttempts <= 0 {
 		maxAttempts = 4
 	}
+	totalAttempts := maxAttempts
+	if action == "offline" {
+		totalAttempts = totalAttemptsFor(maxAttempts, multiplier)
+	}
 	phase := "check"
 	if action == "offline" && bufferSec > 0 {
 		phase = "buffer"
 	}
 	deadline := time.Now().Add(time.Duration(bufferSec) * time.Second)
-	if err := s.store.MarkOperationVerifying(operationID, repository.Now(), bufferSec, intervalSec, maxAttempts, phase, deadline.UTC().Format(time.RFC3339)); err != nil {
+	if err := s.store.MarkOperationVerifying(operationID, repository.Now(), bufferSec, intervalSec, maxAttempts, totalAttempts, phase, deadline.UTC().Format(time.RFC3339)); err != nil {
 		log.Printf("mark operation verifying failed: %v", err)
 	}
 	if phase == "buffer" {
@@ -124,10 +130,6 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 		time.Sleep(time.Duration(bufferSec) * time.Second)
 	}
 
-	totalAttempts := maxAttempts
-	if action == "offline" {
-		totalAttempts = totalAttemptsFor(maxAttempts)
-	}
 	pending := append([]VerifyTarget{}, targets...)
 	resultByKey := make(map[string]VerifyItemResult, len(targets))
 	consecutiveSilent := make(map[string]int, len(targets))
@@ -299,14 +301,17 @@ func logCheckErrorResults(targets []VerifyTarget, round int, message string) []V
 	return results
 }
 
-// totalAttemptsFor 返回下线滚动静默检查的总轮数上限。
-func totalAttemptsFor(maxAttempts int) int {
+// totalAttemptsFor 返回下线滚动静默检查的总轮数上限，倍数为连续静默轮数的倍数。
+func totalAttemptsFor(maxAttempts, multiplier int) int {
 	if maxAttempts <= 0 {
 		return 1
 	}
-	total := maxAttempts * 2
+	if multiplier < 2 {
+		multiplier = 2
+	}
+	total := maxAttempts * multiplier
 	if total <= maxAttempts {
-		return maxAttempts + 1
+		return maxAttempts
 	}
 	return total
 }

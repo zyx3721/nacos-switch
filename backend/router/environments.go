@@ -34,6 +34,7 @@ type environmentRequest struct {
 	OfflineVerifyBufferSec   *int    `json:"offlineVerifyBufferSec"`
 	OfflineVerifyIntervalSec *int    `json:"offlineVerifyIntervalSec"`
 	OfflineVerifyMaxAttempts *int    `json:"offlineVerifyMaxAttempts"`
+	OfflineVerifyMultiplier  *int    `json:"offlineVerifyMultiplier"`
 	OnlineVerifyIntervalSec  *int    `json:"onlineVerifyIntervalSec"`
 	OnlineVerifyMaxAttempts  *int    `json:"onlineVerifyMaxAttempts"`
 	NginxTargetID            *int64  `json:"nginxTargetId"`
@@ -340,6 +341,13 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 	if offlineVerifyMaxAttempts < 1 || offlineVerifyMaxAttempts > 20 {
 		return domain.Environment{}, errors.New("下线最大检查轮数必须在 1-20 之间")
 	}
+	offlineVerifyMultiplier := 3
+	if request.OfflineVerifyMultiplier != nil {
+		offlineVerifyMultiplier = *request.OfflineVerifyMultiplier
+	}
+	if offlineVerifyMultiplier < 2 {
+		return domain.Environment{}, errors.New("下线总轮数倍数必须大于等于 2")
+	}
 	onlineVerifyIntervalSec := 5
 	if request.OnlineVerifyIntervalSec != nil {
 		onlineVerifyIntervalSec = *request.OnlineVerifyIntervalSec
@@ -407,6 +415,7 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		OfflineVerifyBufferSec:   offlineVerifyBufferSec,
 		OfflineVerifyIntervalSec: offlineVerifyIntervalSec,
 		OfflineVerifyMaxAttempts: offlineVerifyMaxAttempts,
+		OfflineVerifyMultiplier:  offlineVerifyMultiplier,
 		OnlineVerifyIntervalSec:  onlineVerifyIntervalSec,
 		OnlineVerifyMaxAttempts:  onlineVerifyMaxAttempts,
 		NginxTargetID:            domain.PrimaryNginxTargetID(nginxTargetIDs),
@@ -484,6 +493,9 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	}
 	if before.OfflineVerifyMaxAttempts != after.OfflineVerifyMaxAttempts {
 		changes = append(changes, "下线最大检查轮数")
+	}
+	if before.OfflineVerifyMultiplier != after.OfflineVerifyMultiplier {
+		changes = append(changes, "下线总轮数倍数")
 	}
 	if before.OnlineVerifyIntervalSec != after.OnlineVerifyIntervalSec {
 		changes = append(changes, "上线每轮等待秒数")

@@ -93,11 +93,7 @@ export function OperationProgressDialog({
           round: data.operation.verifyRound ?? 0,
           maxAttempts: data.operation.verifyMaxAttempts ?? 0,
           totalAttempts:
-            (data.operation.verifyMaxAttempts ?? 0) > 0
-              ? data.operation.action === 'offline'
-                ? (data.operation.verifyMaxAttempts ?? 0) * 2
-                : (data.operation.verifyMaxAttempts ?? 0)
-              : 0,
+            data.operation.verifyTotalAttempts ?? data.operation.verifyMaxAttempts ?? 0,
           intervalSec: data.operation.verifyIntervalSec ?? 0,
           bufferSec: data.operation.verifyBufferSec ?? 0,
         });
@@ -322,8 +318,7 @@ export function OperationProgressDialog({
   const columnWidths = showVerify
     ? ['w-[17%]', 'w-[18%]', 'w-[10%]', 'w-[15%]', 'w-[14%]', 'w-[26%]']
     : ['w-[18%]', 'w-[20%]', 'w-[11%]', 'w-[18%]', 'w-[33%]'];
-  const totalRounds =
-    verify.totalAttempts > 0 ? verify.totalAttempts : verify.maxAttempts;
+  const totalRounds = verify.totalAttempts > 0 ? verify.totalAttempts : verify.maxAttempts;
   const roundLabel =
     totalRounds > 0 ? `第 ${Math.max(verify.round, 1)}/${totalRounds} 轮` : '日志检查';
   const silenceHint =

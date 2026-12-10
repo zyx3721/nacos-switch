@@ -26,6 +26,7 @@ type Environment struct {
 	OfflineVerifyBufferSec   int     `json:"offlineVerifyBufferSec"`
 	OfflineVerifyIntervalSec int     `json:"offlineVerifyIntervalSec"`
 	OfflineVerifyMaxAttempts int     `json:"offlineVerifyMaxAttempts"`
+	OfflineVerifyMultiplier  int     `json:"offlineVerifyMultiplier"`
 	OnlineVerifyIntervalSec  int     `json:"onlineVerifyIntervalSec"`
 	OnlineVerifyMaxAttempts  int     `json:"onlineVerifyMaxAttempts"`
 	Enabled                  bool    `json:"enabled"`
@@ -161,35 +162,36 @@ func PrimaryNginxTargetID(ids []int64) *int64 {
 
 // Operation 是一次批量上下线批次。
 type Operation struct {
-	ID                int64            `json:"id"`
-	EnvID             int64            `json:"envId"`
-	EnvName           string           `json:"envName"`
-	Action            string           `json:"action"`
-	NginxTargetID     *int64           `json:"nginxTargetId"`
-	NginxTarget       string           `json:"nginxTarget"`
-	NginxTargetIDs    []int64          `json:"nginxTargetIds"`
-	NginxTargets      []NginxTargetRef `json:"nginxTargets"`
-	SourceIP          string           `json:"sourceIp"`
-	Note              string           `json:"note"`
-	Total             int              `json:"total"`
-	Success           int              `json:"success"`
-	Skipped           int              `json:"skipped"`
-	Failed            int              `json:"failed"`
-	Status            string           `json:"status"`
-	Message           string           `json:"message"`
-	VerifyStatus      string           `json:"verifyStatus"`
-	VerifyMessage     string           `json:"verifyMessage"`
-	VerifyPhase       string           `json:"verifyPhase"`
-	VerifyRound       int              `json:"verifyRound"`
-	VerifyBufferSec   int              `json:"verifyBufferSec"`
-	VerifyIntervalSec int              `json:"verifyIntervalSec"`
-	VerifyMaxAttempts int              `json:"verifyMaxAttempts"`
-	VerifyStartedAt   string           `json:"verifyStartedAt"`
-	VerifyFinishedAt  string           `json:"verifyFinishedAt"`
-	VerifyDeadlineAt  string           `json:"verifyDeadlineAt"`
-	RemainingSec      int              `json:"remainingSec"`
-	StartedAt         string           `json:"startedAt"`
-	FinishedAt        string           `json:"finishedAt"`
+	ID                  int64            `json:"id"`
+	EnvID               int64            `json:"envId"`
+	EnvName             string           `json:"envName"`
+	Action              string           `json:"action"`
+	NginxTargetID       *int64           `json:"nginxTargetId"`
+	NginxTarget         string           `json:"nginxTarget"`
+	NginxTargetIDs      []int64          `json:"nginxTargetIds"`
+	NginxTargets        []NginxTargetRef `json:"nginxTargets"`
+	SourceIP            string           `json:"sourceIp"`
+	Note                string           `json:"note"`
+	Total               int              `json:"total"`
+	Success             int              `json:"success"`
+	Skipped             int              `json:"skipped"`
+	Failed              int              `json:"failed"`
+	Status              string           `json:"status"`
+	Message             string           `json:"message"`
+	VerifyStatus        string           `json:"verifyStatus"`
+	VerifyMessage       string           `json:"verifyMessage"`
+	VerifyPhase         string           `json:"verifyPhase"`
+	VerifyRound         int              `json:"verifyRound"`
+	VerifyBufferSec     int              `json:"verifyBufferSec"`
+	VerifyIntervalSec   int              `json:"verifyIntervalSec"`
+	VerifyMaxAttempts   int              `json:"verifyMaxAttempts"`
+	VerifyTotalAttempts int              `json:"verifyTotalAttempts"`
+	VerifyStartedAt     string           `json:"verifyStartedAt"`
+	VerifyFinishedAt    string           `json:"verifyFinishedAt"`
+	VerifyDeadlineAt    string           `json:"verifyDeadlineAt"`
+	RemainingSec        int              `json:"remainingSec"`
+	StartedAt           string           `json:"startedAt"`
+	FinishedAt          string           `json:"finishedAt"`
 }
 
 // OperationTrendPoint 是某一天的批次状态统计。

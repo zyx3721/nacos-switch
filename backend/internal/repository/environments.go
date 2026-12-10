@@ -13,7 +13,7 @@ var ErrNotFound = errors.New("记录不存在")
 // ListEnvironments 返回全部环境配置，按名称排序。
 func (s *Store) ListEnvironments() ([]domain.Environment, error) {
 	rows, err := s.db.Query(`SELECT id,name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,
-		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,remark,created_at,updated_at
+		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,remark,created_at,updated_at
 		FROM nacos_env ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -43,7 +43,7 @@ func (s *Store) ListEnvironments() ([]domain.Environment, error) {
 // GetEnvironment 按 ID 读取环境配置，包含加密后的凭据。
 func (s *Store) GetEnvironment(id int64) (domain.Environment, error) {
 	row := s.db.QueryRow(`SELECT id,name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,
-		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,remark,created_at,updated_at
+		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,remark,created_at,updated_at
 		FROM nacos_env WHERE id=?`, id)
 	env, err := scanEnvironment(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -69,13 +69,13 @@ func (s *Store) CreateEnvironment(env domain.Environment) (int64, error) {
 	defer tx.Rollback()
 	result, err := tx.Exec(`INSERT INTO nacos_env
 		(name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,access_token_cipher,
-		 parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,remark,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		 parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,remark,created_at,updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		env.Name, env.Version, env.ServerURL, env.Namespace, env.Group, env.Cluster, env.Username,
 		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, env.OfflineVerifyBufferSec,
-		env.OfflineVerifyIntervalSec, env.OfflineVerifyMaxAttempts, env.OnlineVerifyIntervalSec,
-		env.OnlineVerifyMaxAttempts, domain.PrimaryNginxTargetID(ids), BoolInt(env.Enabled),
-		env.Remark, now, now)
+		env.OfflineVerifyIntervalSec, env.OfflineVerifyMaxAttempts, env.OfflineVerifyMultiplier,
+		env.OnlineVerifyIntervalSec, env.OnlineVerifyMaxAttempts, domain.PrimaryNginxTargetID(ids),
+		BoolInt(env.Enabled), env.Remark, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -103,14 +103,14 @@ func (s *Store) UpdateEnvironment(env domain.Environment) error {
 	result, err := tx.Exec(`UPDATE nacos_env SET
 		name=?,version=?,server_url=?,namespace_id=?,group_name=?,cluster_name=?,username=?,
 		password_cipher=?,access_token_cipher=?,parallel=?,verify_buffer_sec=?,verify_interval_sec=?,verify_max_attempts=?,
-		online_verify_interval_sec=?,online_verify_max_attempts=?,
+		offline_verify_multiplier=?,online_verify_interval_sec=?,online_verify_max_attempts=?,
 		nginx_target_id=?,enabled=?,remark=?,updated_at=?
 		WHERE id=?`,
 		env.Name, env.Version, env.ServerURL, env.Namespace, env.Group, env.Cluster, env.Username,
 		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, env.OfflineVerifyBufferSec,
-		env.OfflineVerifyIntervalSec, env.OfflineVerifyMaxAttempts, env.OnlineVerifyIntervalSec,
-		env.OnlineVerifyMaxAttempts, domain.PrimaryNginxTargetID(ids), BoolInt(env.Enabled),
-		env.Remark, Now(), env.ID)
+		env.OfflineVerifyIntervalSec, env.OfflineVerifyMaxAttempts, env.OfflineVerifyMultiplier,
+		env.OnlineVerifyIntervalSec, env.OnlineVerifyMaxAttempts, domain.PrimaryNginxTargetID(ids),
+		BoolInt(env.Enabled), env.Remark, Now(), env.ID)
 	if err != nil {
 		return err
 	}
@@ -207,7 +207,8 @@ func scanEnvironment(row rowScanner) (domain.Environment, error) {
 	err := row.Scan(&env.ID, &env.Name, &env.Version, &env.ServerURL, &env.Namespace, &env.Group, &env.Cluster,
 		&env.Username, &env.PasswordCipher, &env.AccessTokenCipher, &env.Parallel,
 		&env.OfflineVerifyBufferSec, &env.OfflineVerifyIntervalSec, &env.OfflineVerifyMaxAttempts,
-		&env.OnlineVerifyIntervalSec, &env.OnlineVerifyMaxAttempts, &env.NginxTargetID,
+		&env.OfflineVerifyMultiplier, &env.OnlineVerifyIntervalSec, &env.OnlineVerifyMaxAttempts,
+		&env.NginxTargetID,
 		&enabled, &env.Remark, &env.CreatedAt, &env.UpdatedAt)
 	if err != nil {
 		return domain.Environment{}, err

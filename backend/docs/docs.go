@@ -2165,6 +2165,9 @@ const docTemplate = `{
                 "offlineVerifyMaxAttempts": {
                     "type": "integer"
                 },
+                "offlineVerifyMultiplier": {
+                    "type": "integer"
+                },
                 "onlineVerifyIntervalSec": {
                     "type": "integer"
                 },
@@ -2502,6 +2505,9 @@ const docTemplate = `{
                 },
                 "verifyStatus": {
                     "type": "string"
+                },
+                "verifyTotalAttempts": {
+                    "type": "integer"
                 }
             }
         },
@@ -3205,6 +3211,10 @@ const docTemplate = `{
                 "offlineVerifyMaxAttempts": {
                     "type": "integer",
                     "example": 4
+                },
+                "offlineVerifyMultiplier": {
+                    "type": "integer",
+                    "example": 3
                 },
                 "onlineVerifyIntervalSec": {
                     "type": "integer",

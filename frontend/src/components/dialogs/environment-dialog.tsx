@@ -21,6 +21,7 @@ export type EnvironmentForm = {
   offlineVerifyBufferSec: number;
   offlineVerifyIntervalSec: number;
   offlineVerifyMaxAttempts: number;
+  offlineVerifyMultiplier: number;
   onlineVerifyIntervalSec: number;
   onlineVerifyMaxAttempts: number;
   nginxTargetIds: number[];
@@ -42,6 +43,7 @@ export const emptyEnvironmentForm: EnvironmentForm = {
   offlineVerifyBufferSec: 10,
   offlineVerifyIntervalSec: 5,
   offlineVerifyMaxAttempts: 4,
+  offlineVerifyMultiplier: 3,
   onlineVerifyIntervalSec: 5,
   onlineVerifyMaxAttempts: 4,
   nginxTargetIds: [],
@@ -82,7 +84,7 @@ export function EnvironmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[1120px]">
+      <DialogContent className="max-w-[920px]">
         <div className="flex items-center gap-2 border-b border-[var(--ns-border)] px-6 py-4 pr-16">
           <Icon size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
           <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
@@ -135,16 +137,17 @@ export function EnvironmentDialog({
             />
           </FormRow>
           <FormRow label="下线配置">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <CompactField label="下线缓冲秒数" hint="下线动作完成后等待该时长再开始检查，范围为：0-600">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <CompactField
+                label="下线缓冲秒数"
+                hint="下线动作完成后等待该时长再开始检查，范围为：0-600"
+              >
                 <Input
                   type="number"
                   min={0}
                   max={600}
                   value={form.offlineVerifyBufferSec}
-                  onChange={event =>
-                    update('offlineVerifyBufferSec', Number(event.target.value))
-                  }
+                  onChange={event => update('offlineVerifyBufferSec', Number(event.target.value))}
                   onBlur={() =>
                     update(
                       'offlineVerifyBufferSec',
@@ -159,9 +162,7 @@ export function EnvironmentDialog({
                   min={1}
                   max={60}
                   value={form.offlineVerifyIntervalSec}
-                  onChange={event =>
-                    update('offlineVerifyIntervalSec', Number(event.target.value))
-                  }
+                  onChange={event => update('offlineVerifyIntervalSec', Number(event.target.value))}
                   onBlur={() =>
                     update(
                       'offlineVerifyIntervalSec',
@@ -176,15 +177,27 @@ export function EnvironmentDialog({
                   min={1}
                   max={20}
                   value={form.offlineVerifyMaxAttempts}
-                  onChange={event =>
-                    update('offlineVerifyMaxAttempts', Number(event.target.value))
-                  }
+                  onChange={event => update('offlineVerifyMaxAttempts', Number(event.target.value))}
                   onBlur={() =>
                     update(
                       'offlineVerifyMaxAttempts',
                       clampNumber(form.offlineVerifyMaxAttempts, 1, 20, 4)
                     )
                   }
+                />
+              </CompactField>
+              <CompactField label="总轮数倍数" hint="总检查轮数 = 最大轮数 × 倍数，倍数至少为 2">
+                <Input
+                  type="number"
+                  min={2}
+                  value={form.offlineVerifyMultiplier}
+                  onChange={event => update('offlineVerifyMultiplier', Number(event.target.value))}
+                  onBlur={() => {
+                    const value = Number.isFinite(form.offlineVerifyMultiplier)
+                      ? Math.trunc(form.offlineVerifyMultiplier)
+                      : 3;
+                    update('offlineVerifyMultiplier', Math.max(2, value));
+                  }}
                 />
               </CompactField>
             </div>
@@ -197,9 +210,7 @@ export function EnvironmentDialog({
                   min={1}
                   max={60}
                   value={form.onlineVerifyIntervalSec}
-                  onChange={event =>
-                    update('onlineVerifyIntervalSec', Number(event.target.value))
-                  }
+                  onChange={event => update('onlineVerifyIntervalSec', Number(event.target.value))}
                   onBlur={() =>
                     update(
                       'onlineVerifyIntervalSec',
@@ -214,9 +225,7 @@ export function EnvironmentDialog({
                   min={1}
                   max={20}
                   value={form.onlineVerifyMaxAttempts}
-                  onChange={event =>
-                    update('onlineVerifyMaxAttempts', Number(event.target.value))
-                  }
+                  onChange={event => update('onlineVerifyMaxAttempts', Number(event.target.value))}
                   onBlur={() =>
                     update(
                       'onlineVerifyMaxAttempts',
@@ -351,7 +360,9 @@ function CompactField({
     <div className="min-w-0">
       <div className="mb-1 text-xs text-[var(--ns-text-muted)]">{label}</div>
       {children}
-      <p className="mt-1.5 whitespace-nowrap text-xs leading-5 text-[var(--ns-text-muted)]">{hint}</p>
+      <p className="mt-1.5 whitespace-nowrap text-xs leading-5 text-[var(--ns-text-muted)]">
+        {hint}
+      </p>
     </div>
   );
 }
