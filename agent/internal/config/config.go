@@ -13,7 +13,7 @@ import (
 )
 
 // Version 是 Agent 版本号，可通过 -ldflags -X 注入，上传二进制时与服务端版本比较。
-var Version = "1.2.0"
+var Version = "1.2.5"
 
 // ParseServiceLogs 解析 serviceLogs JSON 对象。
 func ParseServiceLogs(value string) (map[string]string, error) {

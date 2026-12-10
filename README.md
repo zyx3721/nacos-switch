@@ -651,6 +651,7 @@ cd agent && go build ./... && go vet ./... && go test ./...
 | [agent-v1.0.1](verchanglog/agent-v1.0.1.md) | 2026-12-04 | 发布产物调整：仅构建 Linux amd64/arm64，运行时功能与 v1.0.0 一致 |
 | [agent-v1.0.2](verchanglog/agent-v1.0.2.md) | 2026-12-04 | 缺陷修复：主机标识改为 hostname，修复同机多实例连接互踢 |
 | [agent-v1.2.0](verchanglog/agent-v1.2.0.md) | 2026-12-10 | 功能新增：Agent 改名 nacos-agent，新增 nginx / service 角色、日志检查与旧服务迁移 |
+| [agent-v1.2.5](verchanglog/agent-v1.2.5.md) | 2026-12-10 | 功能增强：Agent 日志配置改为服务名绑定，服务名精确查表，心跳兼容 logPaths |
 
 两类产物与发布说明都在 [GitHub Releases](https://github.com/zyx3721/nacos-switch/releases)，通过标签前缀区分。
 

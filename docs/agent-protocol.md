@@ -27,7 +27,7 @@ Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（�
   "hostname": "nginx-01",
   "platform": "linux",
   "arch": "amd64",
-  "version": "1.2.0",
+  "version": "1.2.5",
   "role": "service",
   "serviceLogs": {
     "demo-web": "/data/apps/demo-web/logs/*.log"

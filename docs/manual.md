@@ -1281,7 +1281,7 @@ server {
   "hostname": "nginx-01",
   "platform": "linux",
   "arch": "amd64",
-  "version": "1.2.0",
+  "version": "1.2.5",
   "role": "service",
   "serviceLogs": {
     "demo-web": "/data/apps/demo-web/logs/*.log"
