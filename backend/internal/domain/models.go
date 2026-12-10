@@ -51,21 +51,22 @@ type NginxTarget struct {
 
 // Agent 是注册到服务端的 nginx Agent。
 type Agent struct {
-	ID         int64    `json:"id"`
-	UUID       string   `json:"uuid"`
-	Hostname   string   `json:"hostname"`
-	Platform   string   `json:"platform"`
-	Arch       string   `json:"arch"`
-	Version    string   `json:"version"`
-	IP         string   `json:"ip"`
-	Role       string   `json:"role"`
-	LogPaths   []string `json:"logPaths"`
-	IPs        []string `json:"ips"`
-	Status     string   `json:"status"`
-	AutoUpdate bool     `json:"autoUpdate"`
-	LastSeenAt string   `json:"lastSeenAt"`
-	CreatedAt  string   `json:"createdAt"`
-	UpdatedAt  string   `json:"updatedAt"`
+	ID          int64             `json:"id"`
+	UUID        string            `json:"uuid"`
+	Hostname    string            `json:"hostname"`
+	Platform    string            `json:"platform"`
+	Arch        string            `json:"arch"`
+	Version     string            `json:"version"`
+	IP          string            `json:"ip"`
+	Role        string            `json:"role"`
+	ServiceLogs map[string]string `json:"serviceLogs,omitempty"`
+	LogPaths    []string          `json:"logPaths"`
+	IPs         []string          `json:"ips"`
+	Status      string            `json:"status"`
+	AutoUpdate  bool              `json:"autoUpdate"`
+	LastSeenAt  string            `json:"lastSeenAt"`
+	CreatedAt   string            `json:"createdAt"`
+	UpdatedAt   string            `json:"updatedAt"`
 }
 
 // AgentToken 是 Agent 首次注册使用的访问令牌。

@@ -1,4 +1,4 @@
-// Package logcheck 按实例服务名定位日志文件并检查最近写入。
+// Package logcheck 按服务名绑定日志文件并检查最近写入。
 package logcheck
 
 import (
@@ -30,14 +30,18 @@ type Result struct {
 	Error       string   `json:"error"`
 }
 
-// Checker 按配置的日志路径模板执行检查。
+// Checker 按服务名绑定的日志路径执行检查。
 type Checker struct {
-	patterns []string
+	serviceLogs map[string]string
 }
 
 // New 创建检查器。
-func New(patterns []string) *Checker {
-	return &Checker{patterns: patterns}
+func New(serviceLogs map[string]string) *Checker {
+	logs := make(map[string]string, len(serviceLogs))
+	for service, pattern := range serviceLogs {
+		logs[service] = pattern
+	}
+	return &Checker{serviceLogs: logs}
 }
 
 type candidate struct {
@@ -53,76 +57,65 @@ type expandBudget struct {
 	maxFiles int
 }
 
-// Check 检查一批服务。
-func (c *Checker) Check(items []Item) []Result {
-	return c.CheckWithKnown(items, nil)
+type expandedPattern struct {
+	candidates []candidate
+	errors     []string
 }
 
-// CheckWithKnown 使用同主机已知服务名集合做最长匹配归属。
-func (c *Checker) CheckWithKnown(items []Item, knownServices []string) []Result {
+// Check 检查一批服务。
+func (c *Checker) Check(items []Item) []Result {
 	now := time.Now()
-	candidates, expandErrors := c.expand()
-	serviceSet := make(map[string]bool)
-	for _, service := range knownServices {
-		if service = strings.TrimSpace(service); service != "" {
-			serviceSet[service] = true
-		}
-	}
-	for _, item := range items {
-		if item.ServiceName != "" {
-			serviceSet[item.ServiceName] = true
-		}
-	}
-	services := make([]string, 0, len(serviceSet))
-	for service := range serviceSet {
-		services = append(services, service)
-	}
-	sort.Strings(services)
-	assigned := assignCandidates(services, candidates)
+	cache := make(map[string]expandedPattern)
 	results := make([]Result, 0, len(items))
 	for _, item := range items {
-		results = append(results, checkItem(item, assigned[item.ServiceName], candidates, expandErrors, now))
+		pattern := strings.TrimSpace(c.serviceLogs[item.ServiceName])
+		expanded, ok := cache[pattern]
+		if !ok {
+			expanded = expandPattern(pattern)
+			cache[pattern] = expanded
+		}
+		results = append(results, checkItem(item, pattern, expanded, now))
 	}
 	return results
 }
 
-func (c *Checker) expand() ([]candidate, []string) {
+func expandPattern(pattern string) expandedPattern {
+	if pattern == "" {
+		return expandedPattern{}
+	}
 	budget := &expandBudget{maxDirs: 20000, maxFiles: 200}
-	seen := make(map[string]bool)
-	candidates := make([]candidate, 0)
-	expandErrors := make([]string, 0)
-	for _, pattern := range c.patterns {
-		pattern = filepath.Clean(pattern)
-		if !filepath.IsAbs(pattern) {
-			expandErrors = append(expandErrors, "日志路径不是绝对路径: "+pattern)
+	pattern = filepath.Clean(pattern)
+	if !filepath.IsAbs(pattern) {
+		return expandedPattern{errors: []string{"日志路径不是绝对路径: " + pattern}}
+	}
+	base, segments := splitPattern(pattern)
+	paths := make([]string, 0)
+	errors := make([]string, 0)
+	if len(segments) == 0 {
+		info, err := os.Stat(pattern)
+		if err == nil && !info.IsDir() {
+			paths = append(paths, pattern)
+		}
+	} else if err := expandSegments(base, segments, 0, budget, &paths); err != nil {
+		errors = append(errors, pattern+": "+err.Error())
+	}
+	if len(paths) == 0 {
+		errors = append(errors, "未匹配到日志文件: "+pattern)
+	}
+	seen := make(map[string]bool, len(paths))
+	candidates := make([]candidate, 0, len(paths))
+	for _, path := range paths {
+		if seen[path] {
 			continue
 		}
-		base, segments := splitPattern(pattern)
-		paths := make([]string, 0)
-		if len(segments) == 0 {
-			info, err := os.Stat(pattern)
-			if err == nil && !info.IsDir() {
-				paths = append(paths, pattern)
-			}
-		} else if err := expandSegments(base, segments, 0, budget, &paths); err != nil {
-			expandErrors = append(expandErrors, pattern+": "+err.Error())
+		seen[path] = true
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() {
+			continue
 		}
-		if len(paths) == 0 {
-			expandErrors = append(expandErrors, "未匹配到日志文件: "+pattern)
-		}
-		for _, path := range paths {
-			if seen[path] {
-				continue
-			}
-			seen[path] = true
-			info, err := os.Stat(path)
-			if err != nil || info.IsDir() {
-				continue
-			}
-			candidates = append(candidates, candidate{path: path, mtime: info.ModTime(), size: info.Size()})
-		}
+		candidates = append(candidates, candidate{path: path, mtime: info.ModTime(), size: info.Size()})
 	}
-	return candidates, expandErrors
+	return expandedPattern{candidates: candidates, errors: errors}
 }
 
 func splitPattern(pattern string) (string, []string) {
@@ -273,56 +266,35 @@ func expandFiles(base, pattern string, budget *expandBudget, out *[]string) erro
 	return nil
 }
 
-func assignCandidates(services []string, candidates []candidate) map[string][]candidate {
-	assigned := make(map[string][]candidate)
-	for _, candidate := range candidates {
-		bestService := ""
-		bestLevel := 0
-		for _, service := range services {
-			level := matchLevel(candidate.path, service)
-			if level > bestLevel || (level == bestLevel && len(service) > len(bestService)) {
-				bestService = service
-				bestLevel = level
-			}
-		}
-		if bestLevel >= 1 && bestService != "" {
-			assigned[bestService] = append(assigned[bestService], candidate)
-		}
-	}
-	return assigned
-}
-
-func checkItem(item Item, assigned []candidate, candidates []candidate, expandErrors []string, now time.Time) Result {
+func checkItem(item Item, pattern string, expanded expandedPattern, now time.Time) Result {
 	result := Result{ServiceName: item.ServiceName, NowUnix: now.Unix()}
-	if len(assigned) == 0 {
-		assigned = uniqueCandidateForService(item.ServiceName, candidates)
+	if pattern == "" {
+		result.Error = "未配置该服务的日志文件"
+		return result
 	}
-	if len(assigned) == 0 {
-		result.Error = "未找到匹配服务名的日志文件"
-		if len(expandErrors) > 0 {
-			result.Error += ": " + strings.Join(expandErrors, "; ")
+	if len(expanded.candidates) == 0 {
+		if len(expanded.errors) > 0 {
+			result.Error = strings.Join(expanded.errors, "; ")
+		} else {
+			result.Error = "未找到日志文件"
 		}
 		return result
 	}
-	sort.Slice(assigned, func(i, j int) bool {
-		left := matchLevel(assigned[i].path, item.ServiceName)
-		right := matchLevel(assigned[j].path, item.ServiceName)
-		if left != right {
-			return left > right
+	candidates := append([]candidate{}, expanded.candidates...)
+	sort.Slice(candidates, func(i, j int) bool {
+		if !candidates[i].mtime.Equal(candidates[j].mtime) {
+			return candidates[i].mtime.After(candidates[j].mtime)
 		}
-		if !assigned[i].mtime.Equal(assigned[j].mtime) {
-			return assigned[i].mtime.After(assigned[j].mtime)
-		}
-		return assigned[i].path < assigned[j].path
+		return candidates[i].path < candidates[j].path
 	})
-	chosen := assigned[0]
+	chosen := candidates[0]
 	result.Path = chosen.path
 	result.Exists = true
 	result.Size = chosen.size
 	result.MtimeUnix = chosen.mtime.Unix()
-	result.Matched = make([]string, 0, len(assigned))
-	for _, candidate := range assigned {
-		result.Matched = append(result.Matched, candidate.path)
+	result.Matched = make([]string, 0, len(candidates))
+	for _, item := range candidates {
+		result.Matched = append(result.Matched, item.path)
 	}
 	if err := checkReadable(chosen.path); err != nil {
 		result.Error = err.Error()
@@ -334,70 +306,10 @@ func checkItem(item Item, assigned []candidate, candidates []candidate, expandEr
 	return result
 }
 
-func uniqueCandidateForService(service string, candidates []candidate) []candidate {
-	if len(candidates) != 1 {
-		return nil
-	}
-	service = strings.ToLower(strings.TrimSpace(service))
-	if service == "" {
-		return nil
-	}
-	if !strings.Contains(strings.ToLower(filepath.ToSlash(candidates[0].path)), service) {
-		return nil
-	}
-	return candidates
-}
-
 func checkReadable(path string) error {
 	file, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("日志文件不可读: %w", err)
 	}
 	return file.Close()
-}
-
-func matchLevel(path, service string) int {
-	service = strings.ToLower(strings.TrimSpace(service))
-	if service == "" {
-		return 0
-	}
-	lowerPath := strings.ToLower(filepath.ToSlash(path))
-	best := 0
-	for _, segment := range strings.Split(lowerPath, "/") {
-		if segment == "" {
-			continue
-		}
-		if segment == service {
-			return 3
-		}
-		if hasVersionSuffix(segment, service) {
-			if best < 2 {
-				best = 2
-			}
-			continue
-		}
-		if strings.HasPrefix(segment, service+"-") || strings.HasPrefix(segment, service+"_") || strings.HasPrefix(segment, service+".") {
-			if best < 1 {
-				best = 1
-			}
-		}
-	}
-	if best > 0 {
-		return best
-	}
-	if strings.Contains(lowerPath, service) {
-		return 0
-	}
-	return 0
-}
-
-func hasVersionSuffix(segment, service string) bool {
-	if len(segment) <= len(service)+1 {
-		return false
-	}
-	if !strings.HasPrefix(segment, service+"-") {
-		return false
-	}
-	rest := segment[len(service)+1:]
-	return rest != "" && rest[0] >= '0' && rest[0] <= '9'
 }

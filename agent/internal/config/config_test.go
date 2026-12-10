@@ -70,6 +70,72 @@ func TestNormalizeTrimsTrailingSlash(t *testing.T) {
 	}
 }
 
+func TestLoadServiceLogs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	content := `{"serverUrl":"http://127.0.0.1:8080","token":"token-1234567890","role":"service","serviceLogs":{"demo-web":"/data/demo-web/logs/*.log","demo-api":"/data/demo-api/logs/default.log"}}`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	if len(cfg.ServiceLogs) != 2 {
+		t.Fatalf("serviceLogs = %+v", cfg.ServiceLogs)
+	}
+	if cfg.ServiceLogs["demo-web"] != "/data/demo-web/logs/*.log" {
+		t.Fatalf("demo-web path = %q", cfg.ServiceLogs["demo-web"])
+	}
+}
+
+func TestNormalizeRejectsInvalidServiceLogs(t *testing.T) {
+	cases := []struct {
+		name string
+		logs map[string]string
+	}{
+		{name: "empty service", logs: map[string]string{" ": "/data/logs/*.log"}},
+		{name: "empty path", logs: map[string]string{"demo-web": " "}},
+		{name: "relative path", logs: map[string]string{"demo-web": "logs/default.log"}},
+		{name: "parent path", logs: map[string]string{"demo-web": "/data/../logs/default.log"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Default()
+			cfg.Role = "service"
+			cfg.ServiceLogs = tc.logs
+			if err := cfg.Normalize(); err == nil {
+				t.Fatalf("expected error for %+v", tc.logs)
+			}
+		})
+	}
+}
+
+func TestNormalizeRequiresServiceLogsForServiceRole(t *testing.T) {
+	cfg := Default()
+	cfg.Role = "service"
+	if err := cfg.Normalize(); err == nil {
+		t.Fatal("expected missing serviceLogs error")
+	}
+	cfg.ServiceLogs = map[string]string{"demo-web": "/data/demo-web/logs/*.log"}
+	if err := cfg.Normalize(); err != nil {
+		t.Fatalf("normalize: %v", err)
+	}
+	if len(cfg.ServiceLogs) != 1 {
+		t.Fatalf("serviceLogs = %+v", cfg.ServiceLogs)
+	}
+}
+
+func TestNormalizeClearsServiceLogsForNginxRole(t *testing.T) {
+	cfg := Default()
+	cfg.ServiceLogs = map[string]string{"demo-web": "/data/demo-web/logs/*.log"}
+	if err := cfg.Normalize(); err != nil {
+		t.Fatalf("normalize: %v", err)
+	}
+	if len(cfg.ServiceLogs) != 0 {
+		t.Fatalf("nginx role should clear serviceLogs: %+v", cfg.ServiceLogs)
+	}
+}
+
 func TestLoadRejectsNegativeValues(t *testing.T) {
 	for _, content := range []string{
 		`{"heartbeatSec":-1}`,

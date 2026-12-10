@@ -249,7 +249,7 @@ vim config.json
   "token": "",
   "hostname": "",
   "role": "nginx",
-  "logPath": [],
+  "serviceLogs": {},
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,
@@ -265,7 +265,7 @@ vim config.json
 | `token` | Agent 注册令牌，对应请求头 `X-Agent-Token` | 空 | `NS_AGENT_TOKEN` |
 | `hostname` | 上报主机名，同时作为 Agent 机器标识；留空使用系统主机名。同一台主机部署多个 Agent 时必须为每个实例配置不同值 | 系统主机名 | `NS_HOSTNAME` |
 | `role` | Agent 角色：`nginx` 或 `service`；`service` 用于实例服务日志检查 | `nginx` | `NS_ROLE` |
-| `logPath` | 日志路径模板，字符串或字符串数组；仅 `service` 角色生效，支持 `*` 跨级与 `**` 多级 | 空 | `NS_LOG_PATH` |
+| `serviceLogs` | 服务名到单一日志路径的 JSON 对象；仅 `service` 角色生效，路径支持 `*` 跨级与 `**` 多级 | 空 | `NS_SERVICE_LOGS` |
 | `heartbeatSec` | 心跳间隔（秒）；0 使用默认值 30，负数启动失败 | `30` | 无 |
 | `logFile` | 日志文件路径，留空写入二进制同目录 `agent.log` | 同目录 `agent.log` | `NS_LOG_FILE` |
 | `logMaxMb` | 单个日志文件上限（MB）；0 使用默认值 10，负数启动失败 | `10` | `NS_LOG_MAX_MB` |
@@ -688,7 +688,7 @@ vim config.json
   "token": "",
   "hostname": "",
   "role": "nginx",
-  "logPath": [],
+  "serviceLogs": {},
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,
@@ -731,12 +731,12 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dis
 systemctl status nacos-agent
 
 # 实例服务主机：日志检查角色
-./nacos-agent -install -role service -log-path '/data/erp-service/*/logs/default.log'
+./nacos-agent -install -role service -service-logs '{"demo-web":"/data/apps/demo-web/logs/*.log"}'
 ```
 
 `-install` 会自动写入 `/etc/systemd/system/nacos-agent.service`（`ExecStart` 为安装时二进制的绝对路径并带 `-config`，`StandardOutput` 与 `StandardError` 为 `null`，`SyslogIdentifier=nacos-agent`），日志由 Agent 自己写入二进制同目录的 `agent.log`。安装时若检测到旧 `nacos-nginx-agent` 服务，会停止并移除旧单元后安装新服务。
 
-`-role` 支持 `nginx`（默认）与 `service`；`service` 角色必须配置至少一个 `-log-path`，也可在配置文件中写 `"logPath": ["/data/erp-service/*/logs/default.log"]`。`logPath` 支持单个字符串或字符串数组，`*` 可跨级匹配，`**` 保留显式多级；Agent 按实例服务名筛选路径中包含服务名的日志文件。同一台主机同时需要 nginx 与日志检查时，部署两个 Agent 实例并配置不同 `hostname`。
+`-role` 支持 `nginx`（默认）与 `service`；`service` 角色必须配置至少一个 `-service-logs`，也可在配置文件中写 `"serviceLogs": {"demo-web": "/data/apps/demo-web/logs/*.log"}`。`serviceLogs` 是服务名到单一日志路径的对象，服务名必须与 Nacos 实例服务名完全一致；路径支持 `*` 跨级与 `**` 多级，命中多个文件时取最新修改时间。旧 `logPath` 配置已由 `serviceLogs` 取代。同一台主机同时需要 nginx 与日志检查时，部署两个 Agent 实例并配置不同 `hostname`。
 
 二进制放在哪个目录都可以（当前目录、`/opt/nacos-agent/`、`/usr/local/bin/` 均可），只要满足：
 
@@ -1283,13 +1283,17 @@ server {
   "arch": "amd64",
   "version": "1.2.0",
   "role": "service",
-  "logPaths": ["/data/erp-service/*/logs/default.log"],
-  "ips": ["172.18.0.168", "10.0.0.168"]
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log"
+  },
+  "logPaths": ["/data/apps/demo-web/logs/*.log"],
+  "ips": ["192.0.2.10", "198.51.100.10"]
 }
 ```
 
 - `role`：`nginx`（默认）或 `service`。
-- `logPaths`：日志路径模板数组，仅 `service` 角色有效；兼容旧字段 `logPath` 字符串。
+- `serviceLogs`：服务名到单一日志路径的对象，仅 `service` 角色有效。
+- `logPaths`：兼容字段，新 Agent 由 `serviceLogs` 的值展开生成，供旧服务端展示与旧 Agent 兼容。
 - `ips`：Agent 本机非回环 IP 列表，服务端按实例 IP 匹配 `service` Agent。
 
 心跳响应：
@@ -1333,9 +1337,9 @@ Agent 回执：
 | `list_changes` | `confPath` | 标记列表 |
 | `restore_backup` | `confPath`、`backupFile` | changed、message（成功后安全备份已清理） |
 | `update` | `version`、`sha256`、`downloadUrl` | version、sha256 |
-| `log_check` | `knownServices`、`items[]{serviceName,windowSec}` | items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error} |
+| `log_check` | `items[]{serviceName,windowSec}`（旧 Agent 兼容字段 `knownServices`） | items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error} |
 
-`log_check` 只由 `service` 角色执行，返回 `active = now - mtime <= windowSec`；服务端按 `knownServices` 做最长服务名归属，避免同前缀服务误匹配。
+`log_check` 只由 `service` 角色执行，返回 `active = now - mtime <= windowSec`；新 Agent 按 `serviceLogs` 精确查表定位日志，不再进行服务名推断；旧 Agent 仍使用 `knownServices` 做兼容匹配。
 
 ## 8.5 更新流程
 
@@ -1350,7 +1354,7 @@ Agent 回执：
 
 - 只接受固定任务类型，不执行任意 Shell。
 - `confPath` 支持多行绝对路径与 `*` 通配符；由控制台目标配置下发，Agent 只展开并处理匹配到的普通文件。
-- `logPath` 只来自 Agent 本地配置，服务端任务不能指定任意路径；Agent 只对匹配文件执行 `stat`，不读取日志内容。
+- `serviceLogs` 只来自 Agent 本地配置，服务端任务不能指定任意路径；Agent 只对绑定路径展开后的文件执行 `stat`，不读取日志内容。
 - 日志路径必须是绝对路径并拒绝 `..`；`*` 跨级匹配，`**` 显式多级，最大遍历目录 20000、最大匹配文件 200。
 - 备份文件必须符合 `<conf>.nacos-switch.bak.*` 命名，默认与配置文件同目录。
 - 同一配置文件串行修改（进程内互斥 + 锁文件）。

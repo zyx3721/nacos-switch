@@ -1959,6 +1959,12 @@
                 "role": {
                     "type": "string"
                 },
+                "serviceLogs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
                 "status": {
                     "type": "string"
                 },
@@ -2231,6 +2237,12 @@
                 },
                 "role": {
                     "type": "string"
+                },
+                "serviceLogs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 },
                 "uuid": {
                     "type": "string"
@@ -2854,7 +2866,7 @@
                 },
                 "ip": {
                     "type": "string",
-                    "example": "10.22.50.78"
+                    "example": "192.0.2.10"
                 },
                 "lastSeenAt": {
                     "type": "string",
@@ -3556,7 +3568,7 @@
             "properties": {
                 "address": {
                     "type": "string",
-                    "example": "10.22.50.78:10101"
+                    "example": "192.0.2.10:10101"
                 },
                 "backupFile": {
                     "type": "string",
@@ -3805,7 +3817,7 @@
                 },
                 "ip": {
                     "type": "string",
-                    "example": "10.22.50.78"
+                    "example": "192.0.2.10"
                 },
                 "message": {
                     "type": "string",

@@ -134,7 +134,7 @@ The JSON file is parsed strictly: unknown fields or trailing content make startu
 | `token` | `NS_AGENT_TOKEN` | Agent registration token, sent as `X-Agent-Token` |
 | `hostname` | `NS_HOSTNAME` | Reported hostname; empty uses the system hostname |
 | `role` | `NS_ROLE` | Agent role: `nginx` (default) or `service` |
-| `logPath` | `NS_LOG_PATH` | Log path templates, string or string array; only used by `service` |
+| `serviceLogs` | `NS_SERVICE_LOGS` | JSON object mapping service names to one log path; only used by `service` |
 | `heartbeatSec` | none | Heartbeat interval in seconds; 0 uses 30, negative values fail startup |
 | `logFile` | `NS_LOG_FILE` | Log path; empty writes `agent.log` next to the executable |
 | `logMaxMb` | `NS_LOG_MAX_MB` | Max log file size in MB; 0 uses 10, negative values fail startup |
@@ -150,7 +150,7 @@ Service name: `-name` / `NS_SERVICE_NAME` (default `nacos-agent`), `-displayname
   "token": "<AGENT_TOKEN>",
   "hostname": "",
   "role": "nginx",
-  "logPath": [],
+  "serviceLogs": {},
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,
@@ -166,11 +166,14 @@ Instance service host example:
   "token": "<AGENT_TOKEN>",
   "hostname": "app-01-service",
   "role": "service",
-  "logPath": ["/data/erp-service/*/logs/default.log"]
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log",
+    "demo-service": "/data/apps/demo/demo-service-boot-2.3.4/logs/default.log"
+  }
 }
 ```
 
-`logPath` accepts a single string or a string array; `*` matches across directory levels and `**` keeps explicit multi-level matching. The agent filters log files by instance service name so `sunerp-wecom` does not pick up `sunerp-wecom-gateway` logs.
+`serviceLogs` maps each service name to one log path; the service name must exactly match the Nacos instance service name. The path supports `*` across directory levels and `**` for explicit multi-level matching, and the latest file wins when several match. The legacy `logPath` setting is replaced by `serviceLogs`.
 
 `serverUrl` and `token` are required (`token` is created under **Agents → Agent tokens**). The machine identity is read from `/etc/machine-id`; when missing, a `.agent-id` file is generated next to the executable.
 
@@ -183,7 +186,7 @@ Instance service host example:
 | `-token` | `NS_AGENT_TOKEN` | Registration token |
 | `-hostname` | `NS_HOSTNAME` | Reported hostname |
 | `-role` | `NS_ROLE` | Agent role: `nginx` or `service` |
-| `-log-path` | `NS_LOG_PATH` | Log path templates; repeatable, comma or newline separated |
+| `-service-logs` | `NS_SERVICE_LOGS` | JSON object mapping service names to log paths |
 | `-log` | `NS_LOG_FILE` | Log file path |
 | `-log-max-mb` | `NS_LOG_MAX_MB` | Max log file size (MB) |
 | `-log-backups` | `NS_LOG_BACKUPS` | Retained history files |
@@ -251,7 +254,7 @@ POST /api/agent/heartbeat
 X-Agent-Token: <token>
 ```
 
-The body carries `uuid`, `hostname`, `platform`, `arch` and `version`. The server creates or refreshes the agent record by `uuid`; a successful heartbeat is required before the WebSocket handshake.
+The body carries `uuid`, `hostname`, `platform`, `arch`, `version`, `role`, `serviceLogs` and the compatibility `logPaths` field. The server creates or refreshes the agent record by `uuid`; a successful heartbeat is required before the WebSocket handshake.
 
 ### WebSocket
 
@@ -293,6 +296,7 @@ After a disconnect the agent reconnects with exponential backoff, capped at 30 s
 | `test` | none | `nginx -t` output |
 | `reload` | none | `nginx -s reload` output |
 | `update` | `version`, `sha256`, `downloadUrl` | `version`, `sha256`, `message` |
+| `log_check` | `items[]{serviceName,windowSec}` | `items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error}` |
 
 `confPath` accepts multiple absolute paths and `*` wildcards; the agent resolves symlinks and processes regular files only. Tasks touching the same configuration file are serialized with an in-process mutex and a lock file.
 

@@ -136,7 +136,7 @@ type swaggerNginxTargetRequest struct {
 }
 
 type swaggerNginxRestoreRequest struct {
-	Address    string `json:"address" example:"10.22.50.78:10101"`
+	Address    string `json:"address" example:"192.0.2.10:10101"`
 	BackupFile string `json:"backupFile" example:"/etc/nginx/conf.d/site.conf.nacos-switch.bak.20260101-120000.000000000"`
 }
 
@@ -266,7 +266,7 @@ type swaggerAgentView struct {
 	Platform        string `json:"platform" example:"linux"`
 	Arch            string `json:"arch" example:"amd64"`
 	Version         string `json:"version" example:"1.0.1"`
-	IP              string `json:"ip" example:"10.22.50.78"`
+	IP              string `json:"ip" example:"192.0.2.10"`
 	Status          string `json:"status" example:"online"`
 	AutoUpdate      bool   `json:"autoUpdate" example:"true"`
 	LastSeenAt      string `json:"lastSeenAt" example:"2026-12-04T02:18:10Z"`
@@ -297,7 +297,7 @@ type swaggerPushAgentUpdatesRequest struct {
 type swaggerPushAgentUpdateResult struct {
 	AgentID       int64  `json:"agentId" example:"1"`
 	Hostname      string `json:"hostname" example:"nginx-01"`
-	IP            string `json:"ip" example:"10.22.50.78"`
+	IP            string `json:"ip" example:"192.0.2.10"`
 	Arch          string `json:"arch" example:"amd64"`
 	AgentVersion  string `json:"agentVersion" example:"1.0.0"`
 	TargetVersion string `json:"targetVersion" example:"1.0.1"`

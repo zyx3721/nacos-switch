@@ -37,9 +37,33 @@ func TestHeartbeatRequiresServiceLogPath(t *testing.T) {
 		t.Fatal("expected missing log path error")
 	}
 	if _, err := agentService.Heartbeat(HeartbeatRequest{
-		UUID: "uuid-svc", Role: "service", LogPaths: []string{"relative/path.log"},
+		UUID: "uuid-svc", Role: "service", ServiceLogs: map[string]string{"demo-web": "relative/path.log"},
 	}); err == nil {
 		t.Fatal("expected non-absolute log path error")
+	}
+	if _, err := agentService.Heartbeat(HeartbeatRequest{
+		UUID: "uuid-svc", Role: "service", ServiceLogs: map[string]string{"demo-web": "/data/demo-web/logs/*.log"},
+	}); err != nil {
+		t.Fatalf("heartbeat with serviceLogs: %v", err)
+	}
+}
+
+func TestHeartbeatAcceptsLegacyLogPaths(t *testing.T) {
+	store := newAgentTokenStore(t)
+	agentService := &AgentService{store: store, hub: NewAgentHub()}
+	agentID, err := agentService.Heartbeat(HeartbeatRequest{
+		UUID: "uuid-legacy", Role: "service",
+		LogPaths: []string{"/data/apps/*/logs/default.log"},
+	})
+	if err != nil {
+		t.Fatalf("heartbeat: %v", err)
+	}
+	agent, err := store.GetAgent(agentID)
+	if err != nil {
+		t.Fatalf("get agent: %v", err)
+	}
+	if len(agent.ServiceLogs) != 0 || len(agent.LogPaths) != 1 {
+		t.Fatalf("unexpected agent: %+v", agent)
 	}
 }
 
@@ -52,8 +76,11 @@ func TestHeartbeatStoresServiceRoleAndFindsByIP(t *testing.T) {
 		Platform: "linux",
 		Arch:     "amd64",
 		Role:     "service",
-		LogPaths: []string{"/data/erp-service/*/logs/default.log", "/opt/apps/*/logs/default.log"},
-		IPs:      []string{"192.0.2.10", "198.51.100.10"},
+		ServiceLogs: map[string]string{
+			"demo-web": "/data/apps/*/logs/default.log",
+			"demo-api": "/opt/apps/*/logs/default.log",
+		},
+		IPs: []string{"192.0.2.10", "198.51.100.10"},
 	})
 	if err != nil {
 		t.Fatalf("heartbeat: %v", err)
@@ -62,7 +89,7 @@ func TestHeartbeatStoresServiceRoleAndFindsByIP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get agent: %v", err)
 	}
-	if agent.Role != "service" || len(agent.LogPaths) != 2 || len(agent.IPs) != 2 {
+	if agent.Role != "service" || len(agent.ServiceLogs) != 2 || len(agent.LogPaths) != 2 || len(agent.IPs) != 2 {
 		t.Fatalf("unexpected agent: %+v", agent)
 	}
 	found, err := agentService.FindServiceAgentByIP("198.51.100.10")

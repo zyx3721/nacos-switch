@@ -1966,6 +1966,12 @@ const docTemplate = `{
                 "role": {
                     "type": "string"
                 },
+                "serviceLogs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
                 "status": {
                     "type": "string"
                 },
@@ -2238,6 +2244,12 @@ const docTemplate = `{
                 },
                 "role": {
                     "type": "string"
+                },
+                "serviceLogs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 },
                 "uuid": {
                     "type": "string"
@@ -2861,7 +2873,7 @@ const docTemplate = `{
                 },
                 "ip": {
                     "type": "string",
-                    "example": "10.22.50.78"
+                    "example": "192.0.2.10"
                 },
                 "lastSeenAt": {
                     "type": "string",
@@ -3563,7 +3575,7 @@ const docTemplate = `{
             "properties": {
                 "address": {
                     "type": "string",
-                    "example": "10.22.50.78:10101"
+                    "example": "192.0.2.10:10101"
                 },
                 "backupFile": {
                     "type": "string",
@@ -3812,7 +3824,7 @@ const docTemplate = `{
                 },
                 "ip": {
                     "type": "string",
-                    "example": "10.22.50.78"
+                    "example": "192.0.2.10"
                 },
                 "message": {
                     "type": "string",

@@ -15,59 +15,30 @@ import (
 // Version 是 Agent 版本号，可通过 -ldflags -X 注入，上传二进制时与服务端版本比较。
 var Version = "1.2.0"
 
-// LogPaths 是日志路径模板列表，JSON 同时兼容字符串与字符串数组两种写法。
-type LogPaths []string
-
-// UnmarshalJSON 解析字符串、字符串数组或多行字符串。
-func (l *LogPaths) UnmarshalJSON(data []byte) error {
-	trimmed := strings.TrimSpace(string(data))
-	if trimmed == "" || trimmed == "null" {
-		*l = nil
-		return nil
+// ParseServiceLogs 解析 serviceLogs JSON 对象。
+func ParseServiceLogs(value string) (map[string]string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
 	}
-	if strings.HasPrefix(trimmed, "\"") {
-		var single string
-		if err := json.Unmarshal(data, &single); err != nil {
-			return err
-		}
-		*l = SplitLogPathText(single)
-		return nil
+	var logs map[string]string
+	if err := json.Unmarshal([]byte(value), &logs); err != nil {
+		return nil, fmt.Errorf("serviceLogs 必须是 JSON 对象: %w", err)
 	}
-	var items []string
-	if err := json.Unmarshal(data, &items); err != nil {
-		return err
-	}
-	result := make(LogPaths, 0, len(items))
-	for _, item := range items {
-		result = append(result, SplitLogPathText(item)...)
-	}
-	*l = result
-	return nil
-}
-
-// splitLogPathText 按换行或逗号拆分路径模板并去空。
-func SplitLogPathText(value string) LogPaths {
-	replacer := strings.NewReplacer("\r\n", "\n", "\r", "\n", ",", "\n")
-	result := make(LogPaths, 0)
-	for _, line := range strings.Split(replacer.Replace(value), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			result = append(result, line)
-		}
-	}
-	return result
+	return logs, nil
 }
 
 // Config 是 Agent 本地配置。
 type Config struct {
-	ServerURL    string   `json:"serverUrl"`
-	Token        string   `json:"token"`
-	Hostname     string   `json:"hostname"`
-	HeartbeatSec int      `json:"heartbeatSec"`
-	Role         string   `json:"role"`
-	LogPath      LogPaths `json:"logPath"`
-	LogFile      string   `json:"logFile"`
-	LogMaxMB     int      `json:"logMaxMb"`
-	LogBackups   int      `json:"logBackups"`
+	ServerURL    string            `json:"serverUrl"`
+	Token        string            `json:"token"`
+	Hostname     string            `json:"hostname"`
+	HeartbeatSec int               `json:"heartbeatSec"`
+	Role         string            `json:"role"`
+	ServiceLogs  map[string]string `json:"serviceLogs"`
+	LogFile      string            `json:"logFile"`
+	LogMaxMB     int               `json:"logMaxMb"`
+	LogBackups   int               `json:"logBackups"`
 	path         string
 }
 
@@ -148,26 +119,39 @@ func (c *Config) Normalize() error {
 	if c.Role != "nginx" && c.Role != "service" {
 		return fmt.Errorf("role 必须是 nginx 或 service")
 	}
-	normalizedPaths := make(LogPaths, 0, len(c.LogPath))
-	for _, path := range c.LogPath {
+	normalizedLogs := make(map[string]string, len(c.ServiceLogs))
+	for service, path := range c.ServiceLogs {
+		service = strings.TrimSpace(service)
+		if service == "" {
+			return fmt.Errorf("serviceLogs 中的服务名不能为空")
+		}
+		if len(service) > 128 {
+			return fmt.Errorf("serviceLogs 服务名过长: %s", service)
+		}
+		if _, exists := normalizedLogs[service]; exists {
+			return fmt.Errorf("serviceLogs 服务名重复: %s", service)
+		}
 		path = strings.TrimSpace(path)
 		if path == "" {
-			continue
+			return fmt.Errorf("服务 %s 的日志路径不能为空", service)
 		}
-		if !filepath.IsAbs(path) {
-			return fmt.Errorf("日志路径必须是绝对路径: %s", path)
+		if !isAbsoluteLogPath(path) {
+			return fmt.Errorf("服务 %s 的日志路径必须是绝对路径: %s", service, path)
 		}
 		if strings.Contains(path, "..") {
-			return fmt.Errorf("日志路径不能包含 ..: %s", path)
+			return fmt.Errorf("服务 %s 的日志路径不能包含 ..: %s", service, path)
 		}
-		normalizedPaths = append(normalizedPaths, path)
+		if len(path) > 1024 {
+			return fmt.Errorf("服务 %s 的日志路径过长", service)
+		}
+		normalizedLogs[service] = path
 	}
-	c.LogPath = normalizedPaths
-	if c.Role == "service" && len(c.LogPath) == 0 {
-		return fmt.Errorf("service 角色必须配置至少一个 logPath")
+	c.ServiceLogs = normalizedLogs
+	if c.Role == "service" && len(c.ServiceLogs) == 0 {
+		return fmt.Errorf("service 角色必须配置至少一个 serviceLogs")
 	}
 	if c.Role == "nginx" {
-		c.LogPath = nil
+		c.ServiceLogs = nil
 	}
 	if c.HeartbeatSec < 0 {
 		return fmt.Errorf("heartbeatSec 不能为负数")
@@ -185,6 +169,18 @@ func (c *Config) Normalize() error {
 		c.LogMaxMB = 10
 	}
 	return nil
+}
+
+// isAbsoluteLogPath 判断 Linux 与 Windows 风格的绝对路径。
+func isAbsoluteLogPath(value string) bool {
+	if strings.HasPrefix(value, "/") {
+		return true
+	}
+	if len(value) >= 3 && value[1] == ':' && (value[2] == '/' || value[2] == '\\') {
+		first := value[0]
+		return (first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')
+	}
+	return filepath.IsAbs(value)
 }
 
 // resolvePath 返回配置文件路径，显式路径不存在时返回错误。

@@ -212,15 +212,18 @@ Instance service hosts use the `service` role with log path templates:
   "token": "<AGENT_TOKEN>",
   "hostname": "app-01-service",
   "role": "service",
-  "logPath": ["/data/erp-service/*/logs/default.log", "/opt/apps/*/logs/default.log"]
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log",
+    "demo-api": "/data/apps/demo-api/logs/default.log"
+  }
 }
 ```
 
 ```bash
-sudo ./nacos-agent -install -role service -log-path '/data/erp-service/*/logs/default.log'
+sudo ./nacos-agent -install -role service -service-logs '{"demo-web":"/data/apps/demo-web/logs/*.log"}'
 ```
 
-`logPath` accepts a single string or a string array; `*` matches across directory levels and `**` keeps explicit multi-level matching. The agent filters log files by instance service name. When one host needs both nginx and log checks, run two agent instances with distinct `hostname` values.
+`serviceLogs` maps each service name to one log path; the service name must exactly match the Nacos instance service name. The path supports `*` across directory levels and `**` for explicit multi-level matching, and the latest file wins when several match. The legacy `logPath` setting is replaced by `serviceLogs`. When one host needs both nginx and log checks, run two agent instances with distinct `hostname` values.
 
 `serverUrl` and `token` are required (`token` is created under **Agents → Agent tokens**). The agent auto-detects nginx from PATH and common paths; config file paths are managed per nginx target in the console. The agent uses `hostname` as its machine identity (falls back to the system hostname); when running multiple agents on one host, give each instance a distinct `hostname`.
 

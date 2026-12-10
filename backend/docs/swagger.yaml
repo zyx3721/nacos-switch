@@ -88,6 +88,10 @@ definitions:
         type: string
       role:
         type: string
+      serviceLogs:
+        additionalProperties:
+          type: string
+        type: object
       status:
         type: string
       updatedAt:
@@ -268,6 +272,10 @@ definitions:
         type: string
       role:
         type: string
+      serviceLogs:
+        additionalProperties:
+          type: string
+        type: object
       uuid:
         type: string
       version:
@@ -686,7 +694,7 @@ definitions:
         example: 1
         type: integer
       ip:
-        example: 10.22.50.78
+        example: 192.0.2.10
         type: string
       lastSeenAt:
         example: "2026-12-04T02:18:10Z"
@@ -1179,7 +1187,7 @@ definitions:
   swagger.swaggerNginxRestoreRequest:
     properties:
       address:
-        example: 10.22.50.78:10101
+        example: 192.0.2.10:10101
         type: string
       backupFile:
         example: /etc/nginx/conf.d/site.conf.nacos-switch.bak.20260101-120000.000000000
@@ -1352,7 +1360,7 @@ definitions:
         example: nginx-01
         type: string
       ip:
-        example: 10.22.50.78
+        example: 192.0.2.10
         type: string
       message:
         example: 更新任务已下发，等待 Agent 重启

@@ -107,8 +107,8 @@ func TestOperationNginxTargetsAndResults(t *testing.T) {
 
 	itemID, err := store.AddOperationItem(domain.OperationItem{
 		OperationID: operationID,
-		ServiceName: "ad-web",
-		IP:          "172.18.0.168",
+		ServiceName: "demo-web",
+		IP:          "192.0.2.10",
 		Port:        10101,
 		Cluster:     "DEFAULT",
 		PrevEnabled: true,

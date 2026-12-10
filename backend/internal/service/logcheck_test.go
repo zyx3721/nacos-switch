@@ -94,6 +94,32 @@ func TestIsTerminalVerifyResult(t *testing.T) {
 	}
 }
 
+func TestClassifyLogCheckMissingMessage(t *testing.T) {
+	cases := []struct {
+		name string
+		item logCheckItemResult
+		want string
+	}{
+		{name: "unconfigured service", item: logCheckItemResult{Error: "未配置该服务的日志文件"}, want: "未配置该服务的日志文件"},
+		{name: "missing file", item: logCheckItemResult{Error: "未匹配到日志文件: /data/apps/*.log"}, want: "未匹配到日志文件: /data/apps/*.log"},
+		{name: "empty diagnostic", item: logCheckItemResult{}, want: "未找到日志文件"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, message := classifyLogCheck("offline", tc.item)
+			if result != "missing" {
+				t.Fatalf("result = %q, want missing", result)
+			}
+			if message != tc.want {
+				t.Fatalf("message = %q, want %q", message, tc.want)
+			}
+			if strings.HasPrefix(message, "未找到日志文件: 未") {
+				t.Fatalf("message has duplicated prefix: %q", message)
+			}
+		})
+	}
+}
+
 func TestTotalAttemptsFor(t *testing.T) {
 	cases := []struct {
 		maxAttempts int

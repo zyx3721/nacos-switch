@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 
 	"nacos-switch-backend/internal/domain"
@@ -54,6 +55,13 @@ func (s *Store) GetAgentByUUID(uuid string) (domain.Agent, error) {
 func (s *Store) UpsertAgentHeartbeat(agent domain.Agent) (int64, error) {
 	now := Now()
 	logPath := strings.Join(agent.LogPaths, "\n")
+	if len(agent.ServiceLogs) > 0 {
+		raw, err := json.Marshal(agent.ServiceLogs)
+		if err != nil {
+			return 0, err
+		}
+		logPath = string(raw)
+	}
 	ips := ""
 	if len(agent.IPs) > 0 {
 		raw, err := json.Marshal(agent.IPs)
@@ -284,9 +292,24 @@ func scanAgent(row rowScanner) (domain.Agent, error) {
 		return domain.Agent{}, err
 	}
 	agent.AutoUpdate = IntBool(autoUpdate)
-	for _, line := range strings.Split(logPath, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			agent.LogPaths = append(agent.LogPaths, line)
+	trimmedLogPath := strings.TrimSpace(logPath)
+	if strings.HasPrefix(trimmedLogPath, "{") {
+		if err := json.Unmarshal([]byte(trimmedLogPath), &agent.ServiceLogs); err != nil {
+			return domain.Agent{}, err
+		}
+		services := make([]string, 0, len(agent.ServiceLogs))
+		for service := range agent.ServiceLogs {
+			services = append(services, service)
+		}
+		sort.Strings(services)
+		for _, service := range services {
+			agent.LogPaths = append(agent.LogPaths, agent.ServiceLogs[service])
+		}
+	} else {
+		for _, line := range strings.Split(trimmedLogPath, "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				agent.LogPaths = append(agent.LogPaths, line)
+			}
 		}
 	}
 	if strings.TrimSpace(ips) != "" {

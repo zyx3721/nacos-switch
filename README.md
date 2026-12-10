@@ -212,15 +212,18 @@ sudo systemctl status nacos-agent
   "token": "<AGENT_TOKEN>",
   "hostname": "app-01-service",
   "role": "service",
-  "logPath": ["/data/erp-service/*/logs/default.log", "/opt/apps/*/logs/default.log"]
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log",
+    "demo-api": "/data/apps/demo-api/logs/default.log"
+  }
 }
 ```
 
 ```bash
-sudo ./nacos-agent -install -role service -log-path '/data/erp-service/*/logs/default.log'
+sudo ./nacos-agent -install -role service -service-logs '{"demo-web":"/data/apps/demo-web/logs/*.log"}'
 ```
 
-`logPath` 支持单个字符串或字符串数组，`*` 可跨级匹配，`**` 保留显式多级；Agent 会按实例服务名筛选路径中包含服务名的日志文件。同一台主机同时需要 nginx 与日志检查时，部署两个 Agent 实例并配置不同 `hostname`。
+`serviceLogs` 是「服务名 → 单一日志路径」对象，服务名必须与 Nacos 实例服务名完全一致；路径支持 `*` 跨级与 `**` 多级，命中多个文件时取最新修改时间。旧 `logPath` 配置已由 `serviceLogs` 取代。同一台主机同时需要 nginx 与日志检查时，部署两个 Agent 实例并配置不同 `hostname`。
 
 必须填写 `serverUrl` 与 `token`（「Agent 管理 → Agent 令牌」中创建）。nginx 可执行文件由 Agent 自动从 PATH 与常见路径探测，配置文件在控制台「Nginx 配置」目标中按行填写；Agent 以 `hostname` 作为机器标识（留空使用系统主机名），同一台主机部署多个 Agent 时需为每个实例配置不同 `hostname`。
 

@@ -3,7 +3,7 @@
   "token": "",
   "hostname": "",
   "role": "nginx",
-  "logPath": [],
+  "serviceLogs": {},
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,

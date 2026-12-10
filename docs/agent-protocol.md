@@ -29,13 +29,17 @@ Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（�
   "arch": "amd64",
   "version": "1.2.0",
   "role": "service",
-  "logPaths": ["/data/erp-service/*/logs/default.log"],
-  "ips": ["172.18.0.168", "10.0.0.168"]
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log"
+  },
+  "logPaths": ["/data/apps/demo-web/logs/*.log"],
+  "ips": ["192.0.2.10", "198.51.100.10"]
 }
 ```
 
 - `role`：`nginx`（默认）或 `service`；`service` 角色用于实例服务日志检查。
-- `logPaths`：日志路径模板数组，仅在 `service` 角色下有效；兼容旧字段 `logPath`（字符串，按换行或逗号拆分）。
+- `serviceLogs`：服务名到单一日志路径的对象，仅在 `service` 角色下有效；服务名必须与实例服务名完全一致。
+- `logPaths`：兼容字段，新 Agent 由 `serviceLogs` 的值展开生成，供旧服务端与旧 Agent 使用。
 - `ips`：Agent 本机非回环 IP 列表，服务端按实例 IP 匹配 `service` Agent。
 
 心跳响应：
@@ -87,7 +91,7 @@ Agent 回执：
 | `list_changes` | `confPath` | 标记列表 |
 | `restore_backup` | `confPath`、`backupFile` | `changed`、`message`（成功后安全备份已清理） |
 | `update` | `version`、`sha256`、`downloadUrl` | `version`、`sha256`、`message` |
-| `log_check` | `knownServices`、`items[]{serviceName,windowSec}` | `items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error}` |
+| `log_check` | `items[]{serviceName,windowSec}`（旧 Agent 兼容字段 `knownServices`） | `items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error}` |
 
 `log_check` 仅由 `service` 角色执行；`nginx` 角色收到该任务返回「当前 Agent 角色不支持日志检查」。`service` 角色收到 nginx 任务返回「当前 Agent 角色不支持 nginx 任务」。`update` 两种角色都支持。
 
@@ -97,22 +101,22 @@ Agent 回执：
 {
   "items": [
     {
-      "serviceName": "ad-server",
-      "path": "/data/erp-service/boot/ad-server-1.0-SNAPSHOT/logs/default.log",
+      "serviceName": "demo-api",
+      "path": "/data/apps/boot/demo-api-1.0-SNAPSHOT/logs/default.log",
       "exists": true,
       "readable": true,
       "size": 12345,
       "mtimeUnix": 1765000000,
       "nowUnix": 1765000003,
       "active": true,
-      "matched": ["/data/erp-service/boot/ad-server-1.0-SNAPSHOT/logs/default.log"],
+      "matched": ["/data/apps/boot/demo-api-1.0-SNAPSHOT/logs/default.log"],
       "error": ""
     }
   ]
 }
 ```
 
-`active = now - mtime <= windowSec`，由 Agent 用本机时钟计算。服务端按 `knownServices` 做最长服务名归属，避免 `sunerp-wecom` 误匹配 `sunerp-wecom-gateway` 的日志。服务端下线要求连续 N 轮 `active=false` 才确认静默，任一轮 `active=true` 会重置连续计数并继续轮询；总检查轮数 = N × 环境配置的总轮数倍数（默认 3，至少 2），用尽仍未连续静默时标记「静默不足」。日志文件不存在或未找到对应 service Agent 的实例会立即结束后续轮次，分别保留 `missing`、`no_agent` 结果。上线任一轮 `active=true` 即确认恢复，最多轮询 N 次。
+`active = now - mtime <= windowSec`，由 Agent 用本机时钟计算。新 Agent 按 `serviceLogs` 精确查表定位日志，不再做服务名推断；旧 Agent 仍按 `knownServices` 兼容匹配。服务端下线要求连续 N 轮 `active=false` 才确认静默，任一轮 `active=true` 会重置连续计数并继续轮询；总检查轮数 = N × 环境配置的总轮数倍数（默认 3，至少 2），用尽仍未连续静默时标记「静默不足」。日志文件不存在或未找到对应 service Agent 的实例会立即结束后续轮次，分别保留 `missing`、`no_agent` 结果。上线任一轮 `active=true` 即确认恢复，最多轮询 N 次。
 
 `disable` / `enable` 结果：
 
@@ -142,7 +146,7 @@ Agent 回执：
 ## 6. 安全约束
 
 - Agent 只接受固定任务类型，不执行任意 Shell。
-- `service` 角色的 `logPath` 由 Agent 本地配置，服务端任务不能指定任意路径；Agent 只对配置模板展开后的文件执行 `stat`，不读取日志内容。
+- `service` 角色的 `serviceLogs` 由 Agent 本地配置，服务端任务不能指定任意路径；Agent 只对绑定路径展开后的文件执行 `stat`，不读取日志内容。
 - 日志路径必须是绝对路径，拒绝 `..`；`*` 支持跨级匹配，`**` 保留显式多级，最大遍历目录 20000、最大匹配文件 200。
 - `confPath` 为多行绝对路径列表，支持 `*` 等通配符；Agent 展开后只处理普通文件。
 - `backupFile` 必须符合 `<conf>.nacos-switch.bak.*` 命名，默认与配置文件同目录。

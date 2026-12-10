@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,16 +42,17 @@ func NewAgentService(store *repository.Store, hub *AgentHub, autoUpdate bool, ta
 
 // HeartbeatRequest 是 Agent 心跳上报。
 type HeartbeatRequest struct {
-	UUID     string   `json:"uuid"`
-	Hostname string   `json:"hostname"`
-	Platform string   `json:"platform"`
-	Arch     string   `json:"arch"`
-	Version  string   `json:"version"`
-	IP       string   `json:"ip"`
-	Role     string   `json:"role"`
-	LogPath  string   `json:"logPath"`
-	LogPaths []string `json:"logPaths"`
-	IPs      []string `json:"ips"`
+	UUID        string            `json:"uuid"`
+	Hostname    string            `json:"hostname"`
+	Platform    string            `json:"platform"`
+	Arch        string            `json:"arch"`
+	Version     string            `json:"version"`
+	IP          string            `json:"ip"`
+	Role        string            `json:"role"`
+	ServiceLogs map[string]string `json:"serviceLogs"`
+	LogPath     string            `json:"logPath"`
+	LogPaths    []string          `json:"logPaths"`
+	IPs         []string          `json:"ips"`
 }
 
 // ErrServiceAgentNotFound 表示没有找到实例 IP 对应的 service Agent。
@@ -121,24 +123,35 @@ func (s *AgentService) Heartbeat(request HeartbeatRequest) (int64, error) {
 	if role != "nginx" && role != "service" {
 		return 0, errors.New("Agent 角色必须是 nginx 或 service")
 	}
+	serviceLogs, err := normalizeServiceLogs(request.ServiceLogs)
+	if err != nil {
+		return 0, err
+	}
 	logPaths, err := normalizeLogPaths(request.LogPaths, request.LogPath)
 	if err != nil {
 		return 0, err
 	}
-	if role == "service" && len(logPaths) == 0 {
+	if len(serviceLogs) > 0 {
+		logPaths = flattenServiceLogs(serviceLogs)
+	}
+	if role == "nginx" {
+		serviceLogs = nil
+	}
+	if role == "service" && len(serviceLogs) == 0 && len(logPaths) == 0 {
 		return 0, errors.New("实例服务 Agent 必须上报至少一个日志路径")
 	}
 	agentID, err := s.store.UpsertAgentHeartbeat(domain.Agent{
-		UUID:       strings.TrimSpace(request.UUID),
-		Hostname:   strings.TrimSpace(request.Hostname),
-		Platform:   strings.ToLower(strings.TrimSpace(request.Platform)),
-		Arch:       strings.ToLower(strings.TrimSpace(request.Arch)),
-		Version:    strings.TrimSpace(request.Version),
-		IP:         strings.TrimSpace(request.IP),
-		Role:       role,
-		LogPaths:   logPaths,
-		IPs:        normalizeAgentIPs(request.IPs),
-		AutoUpdate: true,
+		UUID:        strings.TrimSpace(request.UUID),
+		Hostname:    strings.TrimSpace(request.Hostname),
+		Platform:    strings.ToLower(strings.TrimSpace(request.Platform)),
+		Arch:        strings.ToLower(strings.TrimSpace(request.Arch)),
+		Version:     strings.TrimSpace(request.Version),
+		IP:          strings.TrimSpace(request.IP),
+		Role:        role,
+		ServiceLogs: serviceLogs,
+		LogPaths:    logPaths,
+		IPs:         normalizeAgentIPs(request.IPs),
+		AutoUpdate:  true,
 	})
 	if err != nil {
 		return 0, err
@@ -249,6 +262,56 @@ func (s *AgentService) FindServiceAgentByIP(ip string) (domain.Agent, error) {
 		return domain.Agent{}, ErrServiceAgentNotFound
 	}
 	return *best, nil
+}
+
+func normalizeServiceLogs(logs map[string]string) (map[string]string, error) {
+	if len(logs) == 0 {
+		return nil, nil
+	}
+	result := make(map[string]string, len(logs))
+	for service, path := range logs {
+		service = strings.TrimSpace(service)
+		if service == "" {
+			return nil, errors.New("serviceLogs 中的服务名不能为空")
+		}
+		if len(service) > 128 {
+			return nil, fmt.Errorf("serviceLogs 服务名过长: %s", service)
+		}
+		if _, exists := result[service]; exists {
+			return nil, fmt.Errorf("serviceLogs 服务名重复: %s", service)
+		}
+		path = strings.TrimSpace(path)
+		if path == "" {
+			return nil, fmt.Errorf("服务 %s 的日志路径不能为空", service)
+		}
+		if !isAbsoluteLogPath(path) {
+			return nil, fmt.Errorf("服务 %s 的日志路径必须是绝对路径: %s", service, path)
+		}
+		if strings.Contains(path, "..") {
+			return nil, fmt.Errorf("服务 %s 的日志路径不能包含 ..: %s", service, path)
+		}
+		if len(path) > 1024 {
+			return nil, fmt.Errorf("服务 %s 的日志路径过长", service)
+		}
+		result[service] = path
+	}
+	return result, nil
+}
+
+func flattenServiceLogs(logs map[string]string) []string {
+	if len(logs) == 0 {
+		return nil
+	}
+	services := make([]string, 0, len(logs))
+	for service := range logs {
+		services = append(services, service)
+	}
+	sort.Strings(services)
+	paths := make([]string, 0, len(services))
+	for _, service := range services {
+		paths = append(paths, logs[service])
+	}
+	return paths
 }
 
 func normalizeLogPaths(paths []string, single string) ([]string, error) {

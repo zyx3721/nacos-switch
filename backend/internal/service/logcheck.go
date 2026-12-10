@@ -144,7 +144,7 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 			"remainingSec": intervalSec, "total": len(pending),
 		})
 		time.Sleep(time.Duration(intervalSec) * time.Second)
-		roundResults := s.checkLogTargets(action, pending, intervalSec, round)
+		roundResults := s.checkLogTargets(action, pending, targets, intervalSec, round)
 		next := make([]VerifyTarget, 0, len(pending))
 		for index := range roundResults {
 			item := roundResults[index]
@@ -198,16 +198,24 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 }
 
 // checkLogTargets 按 Agent 分组并行执行一轮日志检查。
-func (s *OperationService) checkLogTargets(action string, targets []VerifyTarget, windowSec, round int) []VerifyItemResult {
-	grouped := make(map[int64][]VerifyTarget)
-	agentFound := make(map[string]bool)
-	for _, target := range targets {
+func (s *OperationService) checkLogTargets(action string, targets, known []VerifyTarget, windowSec, round int) []VerifyItemResult {
+	agentByKey := make(map[string]int64, len(known))
+	knownByAgent := make(map[int64][]string, len(known))
+	for _, target := range known {
 		agent, err := s.agents.FindServiceAgentByIP(target.IP)
 		if err != nil {
 			continue
 		}
-		agentFound[target.key()] = true
-		grouped[agent.ID] = append(grouped[agent.ID], target)
+		agentByKey[target.key()] = agent.ID
+		knownByAgent[agent.ID] = append(knownByAgent[agent.ID], target.ServiceName)
+	}
+	grouped := make(map[int64][]VerifyTarget)
+	for _, target := range targets {
+		agentID, ok := agentByKey[target.key()]
+		if !ok {
+			continue
+		}
+		grouped[agentID] = append(grouped[agentID], target)
 	}
 	resultByKey := make(map[string]VerifyItemResult, len(targets))
 	var mutex sync.Mutex
@@ -219,7 +227,7 @@ func (s *OperationService) checkLogTargets(action string, targets []VerifyTarget
 			defer wait.Done()
 			semaphore <- struct{}{}
 			defer func() { <-semaphore }()
-			agentResults := s.checkAgentLogs(agentID, action, items, windowSec, round)
+			agentResults := s.checkAgentLogs(agentID, action, items, knownByAgent[agentID], windowSec, round)
 			mutex.Lock()
 			for _, item := range agentResults {
 				resultByKey[item.key()] = item
@@ -239,7 +247,7 @@ func (s *OperationService) checkLogTargets(action string, targets []VerifyTarget
 			ItemID: target.ItemID, ServiceName: target.ServiceName, IP: target.IP, Port: target.Port, Cluster: target.Cluster,
 			Result: "no_agent", Message: "未找到对应实例 IP 的 service Agent", Round: round,
 		}
-		if agentFound[target.key()] {
+		if _, ok := agentByKey[target.key()]; ok {
 			result.Result = "error"
 			result.Message = "Agent 未返回日志检查结果"
 		}
@@ -249,12 +257,10 @@ func (s *OperationService) checkLogTargets(action string, targets []VerifyTarget
 }
 
 // checkAgentLogs 向单个 Agent 下发批量日志检查。
-func (s *OperationService) checkAgentLogs(agentID int64, action string, targets []VerifyTarget, windowSec, round int) []VerifyItemResult {
+func (s *OperationService) checkAgentLogs(agentID int64, action string, targets []VerifyTarget, knownServices []string, windowSec, round int) []VerifyItemResult {
 	items := make([]logCheckItem, 0, len(targets))
-	knownServices := make([]string, 0, len(targets))
 	for _, target := range targets {
 		items = append(items, logCheckItem{ServiceName: target.ServiceName, WindowSec: windowSec})
-		knownServices = append(knownServices, target.ServiceName)
 	}
 	payload := logCheckPayload{KnownServices: knownServices, Items: items}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -341,9 +347,9 @@ func advanceSilence(consecutive int, result string, maxAttempts int) (int, strin
 // classifyLogCheck 根据动作与日志活跃状态判定本轮结果。
 func classifyLogCheck(action string, item logCheckItemResult) (string, string) {
 	if !item.Exists {
-		message := "未找到日志文件"
-		if strings.TrimSpace(item.Error) != "" {
-			message += ": " + item.Error
+		message := strings.TrimSpace(item.Error)
+		if message == "" {
+			message = "未找到日志文件"
 		}
 		return "missing", message
 	}

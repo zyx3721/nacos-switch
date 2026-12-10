@@ -15,6 +15,21 @@ import { AgentUpdateDialog } from '@/components/agents/agent-update-dialog';
 import { AgentTaskDialog } from '@/components/agents/agent-task-dialog';
 import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
 
+function agentLogConfigured(agent: Agent): boolean {
+  return (
+    Boolean(agent.serviceLogs && Object.keys(agent.serviceLogs).length > 0) ||
+    Boolean(agent.logPaths?.length)
+  );
+}
+
+function agentLogLabel(agent: Agent): string {
+  const entries = agent.serviceLogs ? Object.entries(agent.serviceLogs) : [];
+  if (entries.length > 0) {
+    return entries.map(([service, path]) => `${service}: ${path}`).join('\n');
+  }
+  return (agent.logPaths ?? []).join('\n');
+}
+
 export function AgentListPanel() {
   const queryClient = useQueryClient();
   const [detailId, setDetailId] = useState<number | null>(null);
@@ -193,9 +208,9 @@ export function AgentListPanel() {
                       </td>
                       <td className="px-4 py-3 text-[var(--ns-text)]">
                         {agent.role === 'service' ? (
-                          agent.logPaths?.length ? (
+                          agentLogConfigured(agent) ? (
                             <AppTooltip
-                              label={agent.logPaths.join('\n')}
+                              label={agentLogLabel(agent)}
                               wrap
                               wrapAlign="center"
                               alignText="center"

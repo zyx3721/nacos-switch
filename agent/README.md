@@ -134,7 +134,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 | `token` | `NS_AGENT_TOKEN` | Agent 注册令牌，对应请求头 `X-Agent-Token` |
 | `hostname` | `NS_HOSTNAME` | 上报主机名，留空使用系统主机名 |
 | `role` | `NS_ROLE` | Agent 角色：`nginx`（默认）或 `service` |
-| `logPath` | `NS_LOG_PATH` | 日志路径模板，字符串或字符串数组；仅 `service` 角色生效 |
+| `serviceLogs` | `NS_SERVICE_LOGS` | 服务名到单一日志路径的 JSON 对象；仅 `service` 角色生效 |
 | `heartbeatSec` | 无 | 心跳间隔（秒）；0 使用默认值 30，负数启动失败 |
 | `logFile` | `NS_LOG_FILE` | 日志文件路径，留空写入二进制同目录 `agent.log` |
 | `logMaxMb` | `NS_LOG_MAX_MB` | 单个日志文件上限（MB）；0 使用默认值 10，负数启动失败 |
@@ -150,7 +150,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
   "token": "<AGENT_TOKEN>",
   "hostname": "",
   "role": "nginx",
-  "logPath": [],
+  "serviceLogs": {},
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,
@@ -166,11 +166,14 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
   "token": "<AGENT_TOKEN>",
   "hostname": "app-01-service",
   "role": "service",
-  "logPath": ["/data/erp-service/*/logs/default.log"]
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log",
+    "demo-service": "/data/apps/demo/demo-service-boot-2.3.4/logs/default.log"
+  }
 }
 ```
 
-`logPath` 支持单个字符串或字符串数组，`*` 可跨级匹配，`**` 保留显式多级；Agent 按实例服务名筛选路径中包含服务名的日志文件，避免 `sunerp-wecom` 误配 `sunerp-wecom-gateway`。
+`serviceLogs` 是「服务名 → 单一日志路径」对象，服务名必须与 Nacos 实例服务名完全一致；路径支持 `*` 跨级与 `**` 多级，命中多个文件时取最新修改时间。旧 `logPath` 配置已由 `serviceLogs` 取代。
 
 必须填写 `serverUrl` 与 `token`（在「Agent 管理 → Agent 令牌」中创建）。机器标识自动读取 `/etc/machine-id`；缺失时在二进制同目录生成 `.agent-id`。
 
@@ -183,7 +186,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 | `-token` | `NS_AGENT_TOKEN` | 注册令牌 |
 | `-hostname` | `NS_HOSTNAME` | 上报主机名 |
 | `-role` | `NS_ROLE` | Agent 角色：`nginx` 或 `service` |
-| `-log-path` | `NS_LOG_PATH` | 日志路径模板，可重复传入，支持逗号或换行分隔 |
+| `-service-logs` | `NS_SERVICE_LOGS` | 服务名到日志路径的 JSON 对象 |
 | `-log` | `NS_LOG_FILE` | 日志文件路径 |
 | `-log-max-mb` | `NS_LOG_MAX_MB` | 单个日志文件上限（MB） |
 | `-log-backups` | `NS_LOG_BACKUPS` | 历史日志保留个数 |
@@ -251,7 +254,7 @@ POST /api/agent/heartbeat
 X-Agent-Token: <token>
 ```
 
-请求体包含 `uuid`、`hostname`、`platform`、`arch`、`version`。服务端按 `uuid` 新增或刷新 Agent 记录；WebSocket 握手前必须先成功发送一次心跳。
+请求体包含 `uuid`、`hostname`、`platform`、`arch`、`version`、`role`、`serviceLogs` 与兼容字段 `logPaths`。服务端按 `uuid` 新增或刷新 Agent 记录；WebSocket 握手前必须先成功发送一次心跳。
 
 ### WebSocket
 
@@ -293,6 +296,7 @@ Agent 回执：
 | `test` | 无 | `nginx -t` 输出 |
 | `reload` | 无 | `nginx -s reload` 输出 |
 | `update` | `version`、`sha256`、`downloadUrl` | `version`、`sha256`、`message` |
+| `log_check` | `items[]{serviceName,windowSec}` | `items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error}` |
 
 `confPath` 支持多行绝对路径与 `*` 等通配符，Agent 会解析符号链接并只处理普通文件；同一配置文件的任务通过进程内互斥与锁文件串行执行。
 

@@ -18,7 +18,7 @@
 - 新增 `-role nginx|service`（默认 `nginx`），控制台角色列同步显示 `service`
 - 新增 `-log-path`，可重复传入，支持逗号或换行分隔；配置文件 `logPath` 同时支持字符串与字符串数组
 - 日志路径支持 `*` 跨级匹配与 `**` 显式多级，Agent 按实例服务名筛选路径中包含服务名的文件
-- 新增服务名归属规则：L3 路径段完全等于服务名、L2 服务名加版本号、L1 服务名前缀、L0 任意包含；同文件按等级最高、服务名最长归属，解决 `sunerp-wecom` 与 `sunerp-wecom-gateway` 前缀重叠
+- 新增服务名归属规则：L3 路径段完全等于服务名、L2 服务名加版本号、L1 服务名前缀、L0 任意包含；同文件按等级最高、服务名最长归属，解决 `demo-web` 与 `demo-web-gateway` 前缀重叠
 - 心跳新增 `role`、`logPaths`、`ips`，服务端按实例 IP 查找在线的 `service` Agent
 - 新增 `log_check` 任务，批量检查多个服务并返回实际路径、文件状态、mtime 与活跃标记
 - 日志检查只对文件执行 `stat` 与可读性检查，不读取日志内容
@@ -54,7 +54,7 @@
 - 实例服务主机使用 `service` 角色：
 
   ```bash
-  ./nacos-agent -install -role service -log-path '/data/erp-service/*/logs/default.log'
+  ./nacos-agent -install -role service -log-path '/data/apps/*/logs/default.log'
   ```
 
 - 配置文件示例：
@@ -65,7 +65,7 @@
     "token": "<AGENT_TOKEN>",
     "hostname": "app-01-service",
     "role": "service",
-    "logPath": ["/data/erp-service/*/logs/default.log", "/opt/apps/*/logs/default.log"]
+    "logPath": ["/data/apps/*/logs/default.log", "/opt/apps/*/logs/default.log"]
   }
   ```
 
