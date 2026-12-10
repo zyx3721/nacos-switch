@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dialog';
 import { NginxResultBadge, ResultBadge, VerifyResultBadge } from '@/components/status';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
+import { verifyTooltip } from '@/lib/operation';
 
 const emptyVerify = {
   status: '',
@@ -32,17 +33,6 @@ const emptyVerify = {
   intervalSec: 0,
   bufferSec: 0,
 };
-
-function verifyTooltip(item: OperationItem): string {
-  const parts: string[] = [item.verifyMessage];
-  if (item.verifyPath && !item.verifyMessage?.includes(item.verifyPath)) {
-    parts.push(item.verifyPath);
-  }
-  if (item.verifyRound) {
-    parts.push(`第 ${item.verifyRound} 轮`);
-  }
-  return parts.filter(Boolean).join(' · ') || '-';
-}
 
 export function OperationProgressDialog({
   operationId,

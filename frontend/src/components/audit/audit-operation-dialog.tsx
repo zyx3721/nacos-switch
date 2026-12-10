@@ -12,8 +12,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { NginxResultBadge, ResultBadge } from '@/components/status';
+import { NginxResultBadge, ResultBadge, VerifyResultBadge } from '@/components/status';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
+import { verifyTooltip } from '@/lib/operation';
 
 type OperationDetail = {
   operation: Operation;
@@ -79,7 +80,7 @@ export function AuditOperationDialog({
                 {items.map(item => (
                   <div
                     key={item.id}
-                    className="ns-instance-row flex items-center justify-between gap-3 rounded-lg px-3 py-2"
+                    className="ns-instance-row flex items-center justify-between gap-3 rounded-lg px-3.5 py-3"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-xs font-medium text-[var(--ns-text)]">
@@ -117,6 +118,21 @@ export function AuditOperationDialog({
                         </div>
                       ) : item.nginxResult ? (
                         <NginxResultBadge result={item.nginxResult} />
+                      ) : null}
+                      {item.verifyResult || item.result === 'success' ? (
+                        <AppTooltip
+                          label={verifyTooltip(item)}
+                          wrap
+                          wrapAlign="center"
+                          alignText="center"
+                          maxWidth={360}
+                          maxHeight={180}
+                          className="block"
+                        >
+                          <span className="inline-flex justify-end">
+                            <VerifyResultBadge result={item.verifyResult ?? ''} shape="rect" />
+                          </span>
+                        </AppTooltip>
                       ) : null}
                     </div>
                   </div>
