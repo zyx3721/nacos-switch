@@ -45,9 +45,15 @@ func TestClassifyLogCheck(t *testing.T) {
 			want:   "missing",
 		},
 		{
+			name:   "missing file with diagnostic",
+			action: "offline",
+			item:   logCheckItemResult{Exists: false, Error: "未找到匹配服务名的日志文件"},
+			want:   "missing",
+		},
+		{
 			name:   "agent error",
 			action: "offline",
-			item:   logCheckItemResult{Error: "permission denied"},
+			item:   logCheckItemResult{Exists: true, Readable: true, Error: "permission denied"},
 			want:   "error",
 		},
 		{

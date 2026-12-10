@@ -322,6 +322,18 @@ func (a *App) callAgent(r *http.Request, target domain.NginxTarget, taskType str
 	return raw, err
 }
 
+// isAbsoluteNginxPath 判断 Linux 与 Windows 风格的绝对路径。
+func isAbsoluteNginxPath(value string) bool {
+	if path.IsAbs(value) {
+		return true
+	}
+	if len(value) >= 3 && value[1] == ':' && (value[2] == '/' || value[2] == '\\') {
+		first := value[0]
+		return (first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')
+	}
+	return false
+}
+
 func (a *App) nginxTargetFromRequest(request nginxTargetRequest, existing *domain.NginxTarget) (domain.NginxTarget, error) {
 	name := strings.TrimSpace(request.Name)
 	if name == "" {
@@ -347,7 +359,7 @@ func (a *App) nginxTargetFromRequest(request nginxTargetRequest, existing *domai
 		if line == "" {
 			continue
 		}
-		if !path.IsAbs(line) {
+		if !isAbsoluteNginxPath(line) {
 			return domain.NginxTarget{}, errors.New("nginx 配置文件必须是绝对路径")
 		}
 		paths = append(paths, line)

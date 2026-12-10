@@ -259,7 +259,7 @@ func normalizeLogPaths(paths []string, single string) ([]string, error) {
 		if value == "" || seen[value] {
 			return nil
 		}
-		if !strings.HasPrefix(value, "/") {
+		if !isAbsoluteLogPath(value) {
 			return fmt.Errorf("日志路径必须是绝对路径: %s", value)
 		}
 		if strings.Contains(value, "..") {
@@ -286,6 +286,18 @@ func normalizeLogPaths(paths []string, single string) ([]string, error) {
 		}
 	}
 	return result, nil
+}
+
+// isAbsoluteLogPath 判断 Linux 与 Windows 风格的绝对路径。
+func isAbsoluteLogPath(value string) bool {
+	if strings.HasPrefix(value, "/") {
+		return true
+	}
+	if len(value) >= 3 && value[1] == ':' && (value[2] == '/' || value[2] == '\\') {
+		first := value[0]
+		return (first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')
+	}
+	return false
 }
 
 func normalizeAgentIPs(values []string) []string {

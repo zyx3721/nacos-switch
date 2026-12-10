@@ -276,11 +276,15 @@ func logCheckErrorResults(targets []VerifyTarget, round int, message string) []V
 
 // classifyLogCheck 根据动作与日志活跃状态判定本轮结果。
 func classifyLogCheck(action string, item logCheckItemResult) (string, string) {
+	if !item.Exists {
+		message := "未找到日志文件"
+		if strings.TrimSpace(item.Error) != "" {
+			message += ": " + item.Error
+		}
+		return "missing", message
+	}
 	if strings.TrimSpace(item.Error) != "" {
 		return "error", item.Error
-	}
-	if !item.Exists {
-		return "missing", "未找到日志文件"
 	}
 	if !item.Readable {
 		return "error", "日志文件不可读"
