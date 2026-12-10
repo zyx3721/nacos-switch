@@ -82,7 +82,7 @@ export function EnvironmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-[1120px]">
         <div className="flex items-center gap-2 border-b border-[var(--ns-border)] px-6 py-4 pr-16">
           <Icon size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
           <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
@@ -136,7 +136,7 @@ export function EnvironmentDialog({
           </FormRow>
           <FormRow label="下线配置">
             <div className="grid gap-3 sm:grid-cols-3">
-              <CompactField label="下线缓冲秒数" hint="0-600">
+              <CompactField label="下线缓冲秒数" hint="下线动作完成后等待该时长再开始检查，范围为：0-600">
                 <Input
                   type="number"
                   min={0}
@@ -153,7 +153,7 @@ export function EnvironmentDialog({
                   }
                 />
               </CompactField>
-              <CompactField label="每轮等待秒数" hint="1-60">
+              <CompactField label="每轮等待秒数" hint="每轮日志检查前等待的秒数，范围为：1-60">
                 <Input
                   type="number"
                   min={1}
@@ -170,7 +170,7 @@ export function EnvironmentDialog({
                   }
                 />
               </CompactField>
-              <CompactField label="最大检查轮数" hint="1-20，连续静默轮数">
+              <CompactField label="最大检查轮数" hint="连续静默所需轮数，范围为：1-20">
                 <Input
                   type="number"
                   min={1}
@@ -191,7 +191,7 @@ export function EnvironmentDialog({
           </FormRow>
           <FormRow label="上线配置">
             <div className="grid gap-3 sm:grid-cols-2">
-              <CompactField label="每轮等待秒数" hint="1-60">
+              <CompactField label="每轮等待秒数" hint="每轮日志检查前等待的秒数，范围为：1-60">
                 <Input
                   type="number"
                   min={1}
@@ -208,7 +208,7 @@ export function EnvironmentDialog({
                   }
                 />
               </CompactField>
-              <CompactField label="最大检查轮数" hint="1-20">
+              <CompactField label="最大检查轮数" hint="最多检查的轮数，范围为：1-20">
                 <Input
                   type="number"
                   min={1}
@@ -351,7 +351,7 @@ function CompactField({
     <div className="min-w-0">
       <div className="mb-1 text-xs text-[var(--ns-text-muted)]">{label}</div>
       {children}
-      <p className="mt-1 text-[11px] leading-4 text-[var(--ns-text-muted)]">{hint}</p>
+      <p className="mt-1.5 whitespace-nowrap text-xs leading-5 text-[var(--ns-text-muted)]">{hint}</p>
     </div>
   );
 }
