@@ -14,7 +14,9 @@ import (
 
 var systemdDirs = []string{"/etc/systemd/system", "/run/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system"}
 
-// Install 写入并启动指定名称的 systemd 单元。
+const legacyName = "nacos-nginx-agent"
+
+// Install 写入并启动指定名称的 systemd 单元，并迁移旧 nacos-nginx-agent 服务。
 func Install(executable, configPath, name, displayName string) (string, error) {
 	if os.Geteuid() != 0 {
 		return "", errors.New("安装系统服务需要 root 权限")
@@ -32,6 +34,19 @@ func Install(executable, configPath, name, displayName string) (string, error) {
 	if path, ok := findUnitFile(name); ok {
 		return "systemd 服务 " + name + " 已安装（" + path + "）", nil
 	}
+	if name != legacyName {
+		if legacyPath, ok := findUnitFile(legacyName); ok {
+			if err := runSystemctl("disable", "--now", legacyName); err != nil {
+				return "", fmt.Errorf("停止旧服务失败: %w", err)
+			}
+			if err := os.Remove(legacyPath); err != nil && !os.IsNotExist(err) {
+				return "", fmt.Errorf("删除旧 systemd 单元失败: %w", err)
+			}
+			if err := runSystemctl("daemon-reload"); err != nil {
+				return "", err
+			}
+		}
+	}
 	unit := fmt.Sprintf(`[Unit]
 Description=%s
 After=network-online.target
@@ -43,7 +58,7 @@ ExecStart=%q -config %q
 # 日志由 Agent 自行写入二进制同目录 agent.log（服务模式下不写 journald）
 StandardOutput=null
 StandardError=null
-SyslogIdentifier=nacos-nginx-agent
+SyslogIdentifier=nacos-agent
 Restart=always
 RestartSec=10
 

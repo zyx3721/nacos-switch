@@ -472,7 +472,7 @@ export function AgentUpdatePanel() {
                   <div className="mt-0.5 text-[11px] text-[var(--ns-text-muted)]">
                     {file
                       ? `${formatBytes(file.size)} · 待上传`
-                      : '支持 ELF 格式 · nacos-nginx-agent'}
+                      : '支持 ELF 格式 · nacos-agent'}
                   </div>
                 </div>
                 {file ? (

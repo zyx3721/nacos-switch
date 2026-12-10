@@ -2,14 +2,16 @@ package repository
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"strings"
 
 	"nacos-switch-backend/internal/domain"
 )
 
 // ListAgents 返回全部 Agent。
 func (s *Store) ListAgents() ([]domain.Agent, error) {
-	rows, err := s.db.Query(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,status,auto_update,last_seen_at,created_at,updated_at
+	rows, err := s.db.Query(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,role,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at
 		FROM agent ORDER BY hostname, id`)
 	if err != nil {
 		return nil, err
@@ -28,7 +30,7 @@ func (s *Store) ListAgents() ([]domain.Agent, error) {
 
 // GetAgent 按 ID 读取 Agent。
 func (s *Store) GetAgent(id int64) (domain.Agent, error) {
-	row := s.db.QueryRow(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,status,auto_update,last_seen_at,created_at,updated_at
+	row := s.db.QueryRow(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,role,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at
 		FROM agent WHERE id=?`, id)
 	agent, err := scanAgent(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -39,7 +41,7 @@ func (s *Store) GetAgent(id int64) (domain.Agent, error) {
 
 // GetAgentByUUID 按 UUID 读取 Agent。
 func (s *Store) GetAgentByUUID(uuid string) (domain.Agent, error) {
-	row := s.db.QueryRow(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,status,auto_update,last_seen_at,created_at,updated_at
+	row := s.db.QueryRow(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,role,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at
 		FROM agent WHERE agent_uuid=?`, uuid)
 	agent, err := scanAgent(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -51,14 +53,23 @@ func (s *Store) GetAgentByUUID(uuid string) (domain.Agent, error) {
 // UpsertAgentHeartbeat 按 UUID 新增或刷新 Agent 心跳，返回记录 ID。
 func (s *Store) UpsertAgentHeartbeat(agent domain.Agent) (int64, error) {
 	now := Now()
-	_, err := s.db.Exec(`INSERT INTO agent(agent_uuid,hostname,platform,arch,version,ip,status,auto_update,last_seen_at,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,'online',?,?,?,?)
+	logPath := strings.Join(agent.LogPaths, "\n")
+	ips := ""
+	if len(agent.IPs) > 0 {
+		raw, err := json.Marshal(agent.IPs)
+		if err != nil {
+			return 0, err
+		}
+		ips = string(raw)
+	}
+	_, err := s.db.Exec(`INSERT INTO agent(agent_uuid,hostname,platform,arch,version,ip,role,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,'online',?,?,?,?)
 		ON CONFLICT(agent_uuid) DO UPDATE SET
 			hostname=excluded.hostname, platform=excluded.platform, arch=excluded.arch, version=excluded.version,
-			ip=excluded.ip, status='online',
+			ip=excluded.ip, role=excluded.role, log_path=excluded.log_path, ips=excluded.ips, status='online',
 			last_seen_at=excluded.last_seen_at, updated_at=excluded.updated_at`,
 		agent.UUID, agent.Hostname, agent.Platform, agent.Arch, agent.Version, agent.IP,
-		BoolInt(agent.AutoUpdate), now, now, now)
+		agent.Role, logPath, ips, BoolInt(agent.AutoUpdate), now, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -266,11 +277,22 @@ func (s *Store) ListAgentTasks(agentID int64, limit int) ([]domain.AgentTask, er
 func scanAgent(row rowScanner) (domain.Agent, error) {
 	var agent domain.Agent
 	var autoUpdate int
+	var logPath, ips string
 	err := row.Scan(&agent.ID, &agent.UUID, &agent.Hostname, &agent.Platform, &agent.Arch, &agent.Version,
-		&agent.IP, &agent.Status, &autoUpdate, &agent.LastSeenAt, &agent.CreatedAt, &agent.UpdatedAt)
+		&agent.IP, &agent.Role, &logPath, &ips, &agent.Status, &autoUpdate, &agent.LastSeenAt, &agent.CreatedAt, &agent.UpdatedAt)
 	if err != nil {
 		return domain.Agent{}, err
 	}
 	agent.AutoUpdate = IntBool(autoUpdate)
+	for _, line := range strings.Split(logPath, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			agent.LogPaths = append(agent.LogPaths, line)
+		}
+	}
+	if strings.TrimSpace(ips) != "" {
+		if err := json.Unmarshal([]byte(ips), &agent.IPs); err != nil {
+			return domain.Agent{}, err
+		}
+	}
 	return agent, nil
 }

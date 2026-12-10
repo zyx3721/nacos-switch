@@ -142,20 +142,16 @@ func writeSSE(w http.ResponseWriter, flusher http.Flusher, eventType string, dat
 	return true
 }
 
-// applyVerifyRemaining 填充快照中的复核剩余秒数。
+// applyVerifyRemaining 填充快照中的日志检查剩余秒数。
 func (a *App) applyVerifyRemaining(operation *domain.Operation) {
-	if operation.VerifyStatus != "pending" || operation.VerifyStartedAt == "" {
+	if operation.VerifyStatus != "pending" || operation.VerifyDeadlineAt == "" {
 		return
 	}
-	started, err := time.Parse(time.RFC3339, operation.VerifyStartedAt)
+	deadline, err := time.Parse(time.RFC3339, operation.VerifyDeadlineAt)
 	if err != nil {
 		return
 	}
-	delay := a.cfg.OfflineVerifyDelay
-	if operation.Action == "online" {
-		delay = a.cfg.OnlineVerifyDelay
-	}
-	remaining := int(time.Until(started.Add(delay)).Seconds())
+	remaining := int(time.Until(deadline).Seconds())
 	if remaining < 0 {
 		remaining = 0
 	}

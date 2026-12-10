@@ -36,7 +36,7 @@ func fakeAgentBinary(version string) []byte {
 	header := make([]byte, 64)
 	copy(header, []byte{0x7f, 'E', 'L', 'F'})
 	binary.LittleEndian.PutUint16(header[18:20], 0x3e)
-	return append(header, []byte(" nacos-nginx-agent-version:"+version)...)
+	return append(header, []byte(" nacos-agent-version:"+version)...)
 }
 
 func TestUploadAgentBinaryReplacesSlot(t *testing.T) {
@@ -53,7 +53,7 @@ func TestUploadAgentBinaryReplacesSlot(t *testing.T) {
 	upload := func(version string) {
 		body := &bytes.Buffer{}
 		writer := multipart.NewWriter(body)
-		part, err := writer.CreateFormFile("file", "nacos-nginx-agent")
+		part, err := writer.CreateFormFile("file", "nacos-agent")
 		if err != nil {
 			t.Fatalf("create form file: %v", err)
 		}
@@ -81,11 +81,11 @@ func TestUploadAgentBinaryReplacesSlot(t *testing.T) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list = %#v, err = %v, want one slot", list, err)
 	}
-	if list[0].Version != "1.0.3" || list[0].FilePath != filepath.Join(dataDir, "agents", "linux-amd64", "nacos-nginx-agent") {
+	if list[0].Version != "1.0.3" || list[0].FilePath != filepath.Join(dataDir, "agents", "linux-amd64", "nacos-agent") {
 		t.Fatalf("slot = %#v, want replaced binary", list[0])
 	}
 	entries, err := os.ReadDir(filepath.Join(dataDir, "agents", "linux-amd64"))
-	if err != nil || len(entries) != 1 || entries[0].Name() != "nacos-nginx-agent" {
+	if err != nil || len(entries) != 1 || entries[0].Name() != "nacos-agent" {
 		t.Fatalf("directory entries = %#v, err = %v, want only slot file", entries, err)
 	}
 }
@@ -120,8 +120,8 @@ func TestPushAgentUpdatesByPlatform(t *testing.T) {
 		}
 	}
 	if _, err := store.SaveAgentBinary(domain.AgentBinary{
-		Platform: "linux", Arch: "amd64", Version: "1.0.3", FileName: "nacos-nginx-agent",
-		FilePath: filepath.Join(dataDir, "agents", "linux-amd64", "nacos-nginx-agent"),
+		Platform: "linux", Arch: "amd64", Version: "1.0.3", FileName: "nacos-agent",
+		FilePath: filepath.Join(dataDir, "agents", "linux-amd64", "nacos-agent"),
 		SHA256:   "sha", Size: 1,
 	}); err != nil {
 		t.Fatalf("save binary: %v", err)
@@ -168,7 +168,7 @@ func TestPushAgentUpdatesByPlatform(t *testing.T) {
 }
 
 func TestNacosAgentVersionPattern(t *testing.T) {
-	data := []byte("binary-text nacos-nginx-agent-version:1.2.3 more")
+	data := []byte("binary-text nacos-agent-version:1.2.3 more")
 	match := nacosAgentVersionPattern.FindSubmatch(data)
 	if len(match) < 2 || string(match[1]) != "1.2.3" {
 		t.Fatalf("version match = %#v", match)

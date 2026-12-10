@@ -79,10 +79,11 @@ func (s *Store) AddOperationItem(item domain.OperationItem) (int64, error) {
 		}
 		nginxResults = string(raw)
 	}
-	result, err := s.db.Exec(`INSERT INTO operation_item(operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,nginx_results,message,verify_result,verify_message,duration_ms)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	result, err := s.db.Exec(`INSERT INTO operation_item(operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,nginx_results,message,verify_result,verify_message,verify_round,verify_path,duration_ms)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		item.OperationID, item.ServiceName, item.IP, item.Port, item.Cluster, BoolInt(item.PrevEnabled),
-		item.Result, item.NginxResult, nginxResults, item.Message, item.VerifyResult, item.VerifyMessage, item.DurationMS)
+		item.Result, item.NginxResult, nginxResults, item.Message, item.VerifyResult, item.VerifyMessage,
+		item.VerifyRound, item.VerifyPath, item.DurationMS)
 	if err != nil {
 		return 0, err
 	}
@@ -96,30 +97,40 @@ func (s *Store) FinishOperation(id int64, success, skipped, failed int, status, 
 	return err
 }
 
-// MarkOperationVerifying 记录批次进入复核等待。
-func (s *Store) MarkOperationVerifying(id int64, startedAt string) error {
-	_, err := s.db.Exec(`UPDATE operation SET verify_status='pending',verify_message='',verify_started_at=?,verify_finished_at='' WHERE id=?`,
-		startedAt, id)
+// MarkOperationVerifying 记录批次进入日志检查阶段。
+func (s *Store) MarkOperationVerifying(id int64, startedAt string, bufferSec, intervalSec, maxAttempts int, phase, deadlineAt string) error {
+	_, err := s.db.Exec(`UPDATE operation SET verify_status='pending',verify_message='',verify_phase=?,
+		verify_round=0,verify_buffer_sec=?,verify_interval_sec=?,verify_max_attempts=?,verify_started_at=?,
+		verify_finished_at='',verify_deadline_at=? WHERE id=?`,
+		phase, bufferSec, intervalSec, maxAttempts, startedAt, deadlineAt, id)
 	return err
 }
 
-// FinishOperationVerify 保存复核汇总。
+// UpdateOperationVerifyStage 更新当前检查阶段、轮次与截止时间。
+func (s *Store) UpdateOperationVerifyStage(id int64, phase string, round int, deadlineAt string) error {
+	_, err := s.db.Exec(`UPDATE operation SET verify_phase=?,verify_round=?,verify_deadline_at=? WHERE id=?`,
+		phase, round, deadlineAt, id)
+	return err
+}
+
+// FinishOperationVerify 保存检查汇总。
 func (s *Store) FinishOperationVerify(id int64, status, message string) error {
-	_, err := s.db.Exec(`UPDATE operation SET verify_status=?,verify_message=?,verify_finished_at=? WHERE id=?`,
+	_, err := s.db.Exec(`UPDATE operation SET verify_status=?,verify_message=?,verify_finished_at=?,verify_deadline_at='' WHERE id=?`,
 		status, message, Now(), id)
 	return err
 }
 
-// SkipOperationVerify 标记批次无需复核。
+// SkipOperationVerify 标记批次无需检查。
 func (s *Store) SkipOperationVerify(id int64, message string) error {
-	_, err := s.db.Exec(`UPDATE operation SET verify_status='skipped',verify_message=?,verify_finished_at=? WHERE id=?`,
+	_, err := s.db.Exec(`UPDATE operation SET verify_status='skipped',verify_message=?,verify_finished_at=?,verify_phase='',verify_deadline_at='' WHERE id=?`,
 		message, Now(), id)
 	return err
 }
 
-// UpdateOperationItemVerify 保存单实例复核结果。
-func (s *Store) UpdateOperationItemVerify(id int64, result, message string) error {
-	_, err := s.db.Exec(`UPDATE operation_item SET verify_result=?,verify_message=? WHERE id=?`, result, message, id)
+// UpdateOperationItemVerify 保存单实例检查结果。
+func (s *Store) UpdateOperationItemVerify(id int64, result, message string, round int, path string) error {
+	_, err := s.db.Exec(`UPDATE operation_item SET verify_result=?,verify_message=?,verify_round=?,verify_path=? WHERE id=?`,
+		result, message, round, path, id)
 	return err
 }
 
@@ -127,7 +138,8 @@ func (s *Store) UpdateOperationItemVerify(id int64, result, message string) erro
 func (s *Store) GetOperation(id int64) (domain.Operation, error) {
 	row := s.db.QueryRow(`SELECT o.id,o.env_id,COALESCE(e.name,''),o.action,o.nginx_target_id,COALESCE(t.name,''),
 		o.source_ip,o.note,o.total,o.success,o.skipped,o.failed,o.status,o.message,
-		o.verify_status,o.verify_message,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
+		o.verify_status,o.verify_message,o.verify_phase,o.verify_round,o.verify_buffer_sec,o.verify_interval_sec,
+		o.verify_max_attempts,o.verify_deadline_at,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
 		FROM operation o LEFT JOIN nacos_env e ON e.id=o.env_id LEFT JOIN nginx_target t ON t.id=o.nginx_target_id
 		WHERE o.id=?`, id)
 	op, err := scanOperation(row)
@@ -167,7 +179,8 @@ func (s *Store) ListOperations(envID int64, status, query string, limit, offset 
 	args = append(args, limit, offset)
 	rows, err := s.db.Query(`SELECT o.id,o.env_id,COALESCE(e.name,''),o.action,o.nginx_target_id,COALESCE(t.name,''),
 		o.source_ip,o.note,o.total,o.success,o.skipped,o.failed,o.status,o.message,
-		o.verify_status,o.verify_message,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
+		o.verify_status,o.verify_message,o.verify_phase,o.verify_round,o.verify_buffer_sec,o.verify_interval_sec,
+		o.verify_max_attempts,o.verify_deadline_at,o.verify_started_at,o.verify_finished_at,o.started_at,o.finished_at
 		FROM operation o LEFT JOIN nacos_env e ON e.id=o.env_id LEFT JOIN nginx_target t ON t.id=o.nginx_target_id`+
 		where+` ORDER BY o.id DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
@@ -229,7 +242,7 @@ func (s *Store) attachOperationNginxTargets(op *domain.Operation) error {
 
 // ListOperationItems 返回批次的实例明细。
 func (s *Store) ListOperationItems(operationID int64) ([]domain.OperationItem, error) {
-	rows, err := s.db.Query(`SELECT id,operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,nginx_results,message,verify_result,verify_message,duration_ms
+	rows, err := s.db.Query(`SELECT id,operation_id,service_name,ip,port,cluster_name,prev_enabled,result,nginx_result,nginx_results,message,verify_result,verify_message,verify_round,verify_path,duration_ms
 		FROM operation_item WHERE operation_id=? ORDER BY id`, operationID)
 	if err != nil {
 		return nil, err
@@ -242,7 +255,7 @@ func (s *Store) ListOperationItems(operationID int64) ([]domain.OperationItem, e
 		var nginxResults string
 		if err := rows.Scan(&item.ID, &item.OperationID, &item.ServiceName, &item.IP, &item.Port, &item.Cluster,
 			&prev, &item.Result, &item.NginxResult, &nginxResults, &item.Message, &item.VerifyResult, &item.VerifyMessage,
-			&item.DurationMS); err != nil {
+			&item.VerifyRound, &item.VerifyPath, &item.DurationMS); err != nil {
 			return nil, err
 		}
 		item.PrevEnabled = IntBool(prev)
@@ -405,8 +418,9 @@ func scanOperation(row rowScanner) (domain.Operation, error) {
 	var op domain.Operation
 	err := row.Scan(&op.ID, &op.EnvID, &op.EnvName, &op.Action, &op.NginxTargetID, &op.NginxTarget,
 		&op.SourceIP, &op.Note, &op.Total, &op.Success, &op.Skipped, &op.Failed, &op.Status, &op.Message,
-		&op.VerifyStatus, &op.VerifyMessage, &op.VerifyStartedAt, &op.VerifyFinishedAt,
-		&op.StartedAt, &op.FinishedAt)
+		&op.VerifyStatus, &op.VerifyMessage, &op.VerifyPhase, &op.VerifyRound, &op.VerifyBufferSec,
+		&op.VerifyIntervalSec, &op.VerifyMaxAttempts, &op.VerifyDeadlineAt,
+		&op.VerifyStartedAt, &op.VerifyFinishedAt, &op.StartedAt, &op.FinishedAt)
 	if err != nil {
 		return domain.Operation{}, err
 	}

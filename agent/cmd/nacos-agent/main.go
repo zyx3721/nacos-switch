@@ -1,4 +1,4 @@
-// nacos-nginx-agent 是部署在 nginx 服务器的 nginx 配置操作 Agent。
+// nacos-agent 是部署在 nginx 或实例服务器上的通用 Agent，支持 nginx 配置操作与实例日志检查。
 package main
 
 import (
@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"nacos-switch-agent/internal/api"
 	"nacos-switch-agent/internal/config"
 	"nacos-switch-agent/internal/identity"
+	"nacos-switch-agent/internal/logcheck"
 	"nacos-switch-agent/internal/logging"
 	"nacos-switch-agent/internal/nginx"
 	"nacos-switch-agent/internal/service"
@@ -42,14 +44,17 @@ func run() int {
 	serviceFlag := flag.Bool("service", false, "以服务方式运行，日志不写 stdout（由服务管理器传入，默认 false）")
 	installFlag := flag.Bool("install", false, "安装并启动 systemd 服务（默认 false）")
 	uninstallFlag := flag.Bool("uninstall", false, "停止并卸载 systemd 服务（默认 false）")
-	nameFlag := flag.String("name", "", "服务名，默认 nacos-nginx-agent，等价环境变量 NS_SERVICE_NAME（默认空）")
+	nameFlag := flag.String("name", "", "服务名，默认 nacos-agent，等价环境变量 NS_SERVICE_NAME（默认空）")
 	displayNameFlag := flag.String("displayname", "", "服务显示名，留空按服务名生成，等价环境变量 NS_DISPLAY_NAME（默认空）")
+	roleFlag := flag.String("role", "", "Agent 角色：nginx 或 service，留空用 nginx，等价环境变量 NS_ROLE（默认空）")
+	logPaths := multiStringFlag{}
+	flag.Var(&logPaths, "log-path", "日志路径模板，可重复传入，支持逗号或换行分隔，等价环境变量 NS_LOG_PATH")
 	versionFlag := flag.Bool("version", false, "显示版本信息并退出（默认 false）")
 	versionShortFlag := flag.Bool("v", false, "显示版本信息并退出（-version 的缩写）")
 	flag.Parse()
 
 	if *versionFlag || *versionShortFlag {
-		fmt.Printf("nacos-nginx-agent %s %s/%s\n", config.Version, runtime.GOOS, runtime.GOARCH)
+		fmt.Printf("nacos-agent %s %s/%s\n", config.Version, runtime.GOOS, runtime.GOARCH)
 		return 0
 	}
 
@@ -58,7 +63,7 @@ func run() int {
 		fmt.Fprintf(os.Stderr, "加载配置失败: %v\n", err)
 		return 1
 	}
-	if err := applyOverrides(&cfg, serverFlag, tokenFlag, hostnameFlag, logFlag, logMaxMBFlag, logBackupsFlag); err != nil {
+	if err := applyOverrides(&cfg, serverFlag, tokenFlag, hostnameFlag, logFlag, logMaxMBFlag, logBackupsFlag, roleFlag, logPaths); err != nil {
 		fmt.Fprintf(os.Stderr, "加载配置失败: %v\n", err)
 		return 1
 	}
@@ -80,7 +85,7 @@ func run() int {
 	if logErr != nil {
 		logger.Printf("日志文件不可用，改为输出到标准输出: %v", logErr)
 	}
-	logger.Printf("nacos-nginx-agent-version:%s", config.Version)
+	logger.Printf("nacos-agent-version:%s", config.Version)
 	if strings.TrimSpace(cfg.Path()) != "" {
 		logger.Printf("配置文件 %s", cfg.Path())
 	} else {
@@ -135,6 +140,7 @@ func run() int {
 	defer stop()
 
 	engine := nginx.NewEngine()
+	checker := logcheck.New(cfg.LogPath)
 	go heartbeatLoop(ctx, client, cfg, uuid, logger)
 
 	ws := wshb.New(wshb.Options{
@@ -144,7 +150,7 @@ func run() int {
 		Token:     cfg.Token,
 		Logger:    logger,
 		Handler: func(taskType string, payload json.RawMessage) (any, error) {
-			return handleTask(ctx, engine, client, cfg, taskType, payload)
+			return handleTask(ctx, engine, checker, client, cfg, taskType, payload)
 		},
 		OnTaskDone: func(taskType string, taskErr error) {
 			if taskType == "update" && taskErr == nil {
@@ -163,10 +169,20 @@ func run() int {
 	return 0
 }
 
-func applyOverrides(cfg *config.Config, server, token, hostname, logFile *string, logMaxMB, logBackups *int) error {
+func applyOverrides(cfg *config.Config, server, token, hostname, logFile *string, logMaxMB, logBackups *int, role *string, logPaths multiStringFlag) error {
 	explicit := map[string]bool{}
 	flag.Visit(func(item *flag.Flag) { explicit[item.Name] = true })
 
+	if explicit["role"] {
+		cfg.Role = strings.TrimSpace(*role)
+	} else if value := envString("NS_ROLE"); value != "" {
+		cfg.Role = value
+	}
+	if len(logPaths) > 0 {
+		cfg.LogPath = append(config.LogPaths{}, logPaths...)
+	} else if value := envString("NS_LOG_PATH"); value != "" {
+		cfg.LogPath = config.SplitLogPathText(value)
+	}
 	if explicit["server"] {
 		cfg.ServerURL = strings.TrimSpace(*server)
 	} else if value := envString("NS_SERVER_URL"); value != "" {
@@ -224,6 +240,19 @@ func envString(key string) string {
 	return strings.TrimSpace(os.Getenv(key))
 }
 
+type multiStringFlag []string
+
+// String 返回逗号分隔的参数值。
+func (f *multiStringFlag) String() string {
+	return strings.Join(*f, ",")
+}
+
+// Set 追加一个可重复传入的参数值。
+func (f *multiStringFlag) Set(value string) error {
+	*f = append(*f, config.SplitLogPathText(value)...)
+	return nil
+}
+
 func envInt(key string) (int, bool, error) {
 	value := strings.TrimSpace(os.Getenv(key))
 	if value == "" {
@@ -278,7 +307,27 @@ type nginxTaskPayload struct {
 	BackupKeep int    `json:"backupKeep"`
 }
 
-func handleTask(ctx context.Context, engine *nginx.Engine, client *api.Client, cfg config.Config, taskType string, payload json.RawMessage) (any, error) {
+type logCheckPayload struct {
+	KnownServices []string        `json:"knownServices"`
+	Items         []logcheck.Item `json:"items"`
+}
+
+func handleTask(ctx context.Context, engine *nginx.Engine, checker *logcheck.Checker, client *api.Client, cfg config.Config, taskType string, payload json.RawMessage) (any, error) {
+	if taskType == "log_check" {
+		if cfg.Role != "service" {
+			return nil, fmt.Errorf("当前 Agent 角色不支持日志检查")
+		}
+		var request logCheckPayload
+		if len(payload) > 0 {
+			if err := json.Unmarshal(payload, &request); err != nil {
+				return nil, fmt.Errorf("日志检查参数解析失败: %w", err)
+			}
+		}
+		return map[string]any{"items": checker.CheckWithKnown(request.Items, request.KnownServices)}, nil
+	}
+	if taskType != "update" && cfg.Role != "nginx" {
+		return nil, fmt.Errorf("当前 Agent 角色不支持 nginx 任务")
+	}
 	var request nginxTaskPayload
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &request); err != nil {
@@ -345,6 +394,9 @@ func heartbeatLoop(ctx context.Context, client *api.Client, cfg config.Config, u
 			"hostname": cfg.Hostname,
 			"platform": runtime.GOOS,
 			"arch":     runtime.GOARCH,
+			"role":     cfg.Role,
+			"logPaths": []string(cfg.LogPath),
+			"ips":      localIPs(),
 		})
 		if err != nil {
 			logger.Printf("心跳失败: %v", err)
@@ -361,6 +413,46 @@ func heartbeatLoop(ctx context.Context, client *api.Client, cfg config.Config, u
 			send()
 		}
 	}
+}
+
+func localIPs() []string {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	result := make([]string, 0)
+	seen := make(map[string]bool)
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addresses, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, address := range addresses {
+			var ip net.IP
+			switch value := address.(type) {
+			case *net.IPNet:
+				ip = value.IP
+			case *net.IPAddr:
+				ip = value.IP
+			}
+			if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+				continue
+			}
+			text := ip.String()
+			if seen[text] {
+				continue
+			}
+			seen[text] = true
+			result = append(result, text)
+			if len(result) >= 16 {
+				return result
+			}
+		}
+	}
+	return result
 }
 
 func setupLogger(cfg config.Config, serviceMode bool) (*log.Logger, func(), error) {

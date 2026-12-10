@@ -9,7 +9,7 @@ package swagger
 // @Router /api/health [get]
 func swaggerHealth() {}
 
-// swaggerPublicDownload documents GET /download/nacos-nginx-agent.
+// swaggerPublicDownload documents GET /download/nacos-agent.
 // @Summary 公开下载 Agent 二进制
 // @Tags 下载
 // @Produce application/octet-stream
@@ -19,7 +19,7 @@ func swaggerHealth() {}
 // @Success 200 {file} file
 // @Failure 404 {object} swaggerErrorResponse
 // @Description 首次部署时公开下载 Agent 二进制，无需令牌
-// @Router /download/nacos-nginx-agent [get]
+// @Router /download/nacos-agent [get]
 func swaggerPublicDownload() {}
 
 // swaggerDashboard documents GET /api/dashboard.

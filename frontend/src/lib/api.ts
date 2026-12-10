@@ -10,6 +10,9 @@ export type Environment = {
   hasPassword: boolean;
   hasToken: boolean;
   parallel: number;
+  verifyBufferSec: number;
+  verifyIntervalSec: number;
+  verifyMaxAttempts: number;
   nginxTargetId: number | null;
   nginxTargetIds: number[];
   enabled: boolean;
@@ -39,6 +42,9 @@ export type Agent = {
   arch: string;
   version: string;
   ip: string;
+  role: string;
+  logPaths: string[];
+  ips: string[];
   status: string;
   autoUpdate: boolean;
   lastSeenAt: string;
@@ -169,6 +175,12 @@ export type Operation = {
   message: string;
   verifyStatus: string;
   verifyMessage: string;
+  verifyPhase: string;
+  verifyRound: number;
+  verifyBufferSec: number;
+  verifyIntervalSec: number;
+  verifyMaxAttempts: number;
+  verifyDeadlineAt: string;
   remainingSec: number;
   startedAt: string;
   finishedAt: string;
@@ -188,6 +200,8 @@ export type OperationItem = {
   message: string;
   verifyResult: string;
   verifyMessage: string;
+  verifyRound: number;
+  verifyPath: string;
   durationMs: number;
 };
 
@@ -319,6 +333,7 @@ export function subscribeOperation(
     'operation_started',
     'item_finished',
     'operation_verifying',
+    'operation_verify_round',
     'operation_verified',
     'operation_finished',
   ];

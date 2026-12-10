@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,13 +41,20 @@ func NewAgentService(store *repository.Store, hub *AgentHub, autoUpdate bool, ta
 
 // HeartbeatRequest 是 Agent 心跳上报。
 type HeartbeatRequest struct {
-	UUID     string `json:"uuid"`
-	Hostname string `json:"hostname"`
-	Platform string `json:"platform"`
-	Arch     string `json:"arch"`
-	Version  string `json:"version"`
-	IP       string `json:"ip"`
+	UUID     string   `json:"uuid"`
+	Hostname string   `json:"hostname"`
+	Platform string   `json:"platform"`
+	Arch     string   `json:"arch"`
+	Version  string   `json:"version"`
+	IP       string   `json:"ip"`
+	Role     string   `json:"role"`
+	LogPath  string   `json:"logPath"`
+	LogPaths []string `json:"logPaths"`
+	IPs      []string `json:"ips"`
 }
+
+// ErrServiceAgentNotFound 表示没有找到实例 IP 对应的 service Agent。
+var ErrServiceAgentNotFound = errors.New("未找到实例服务 Agent")
 
 // EnsureAgentTokens 初始化注册令牌，环境变量令牌优先。
 func EnsureAgentTokens(store *repository.Store, configured string) error {
@@ -106,6 +114,20 @@ func (s *AgentService) Heartbeat(request HeartbeatRequest) (int64, error) {
 	if strings.TrimSpace(request.UUID) == "" {
 		return 0, errors.New("缺少 Agent 机器标识")
 	}
+	role := strings.ToLower(strings.TrimSpace(request.Role))
+	if role == "" {
+		role = "nginx"
+	}
+	if role != "nginx" && role != "service" {
+		return 0, errors.New("Agent 角色必须是 nginx 或 service")
+	}
+	logPaths, err := normalizeLogPaths(request.LogPaths, request.LogPath)
+	if err != nil {
+		return 0, err
+	}
+	if role == "service" && len(logPaths) == 0 {
+		return 0, errors.New("实例服务 Agent 必须上报至少一个日志路径")
+	}
 	agentID, err := s.store.UpsertAgentHeartbeat(domain.Agent{
 		UUID:       strings.TrimSpace(request.UUID),
 		Hostname:   strings.TrimSpace(request.Hostname),
@@ -113,6 +135,9 @@ func (s *AgentService) Heartbeat(request HeartbeatRequest) (int64, error) {
 		Arch:       strings.ToLower(strings.TrimSpace(request.Arch)),
 		Version:    strings.TrimSpace(request.Version),
 		IP:         strings.TrimSpace(request.IP),
+		Role:       role,
+		LogPaths:   logPaths,
+		IPs:        normalizeAgentIPs(request.IPs),
 		AutoUpdate: true,
 	})
 	if err != nil {
@@ -152,6 +177,18 @@ func (s *AgentService) Heartbeat(request HeartbeatRequest) (int64, error) {
 
 // CallTask 记录任务并通过 WebSocket 下发，等待回执。
 func (s *AgentService) CallTask(ctx context.Context, agentID int64, taskType string, payload any, operatorIP string) (json.RawMessage, error) {
+	return s.callTask(ctx, agentID, taskType, payload, operatorIP, s.taskTimeoutValue())
+}
+
+// CallTaskWithTimeout 按指定超时下发任务。
+func (s *AgentService) CallTaskWithTimeout(ctx context.Context, agentID int64, taskType string, payload any, operatorIP string, timeout time.Duration) (json.RawMessage, error) {
+	if timeout <= 0 {
+		timeout = s.taskTimeoutValue()
+	}
+	return s.callTask(ctx, agentID, taskType, payload, operatorIP, timeout)
+}
+
+func (s *AgentService) callTask(ctx context.Context, agentID int64, taskType string, payload any, operatorIP string, timeout time.Duration) (json.RawMessage, error) {
 	payloadRaw, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
@@ -167,13 +204,105 @@ func (s *AgentService) CallTask(ctx context.Context, agentID int64, taskType str
 		return nil, err
 	}
 	_ = s.store.MarkAgentTaskRunning(task.TaskKey)
-	result, err := s.hub.Call(ctx, agentID, task.TaskKey, taskType, payload, s.taskTimeoutValue())
+	result, err := s.hub.Call(ctx, agentID, task.TaskKey, taskType, payload, timeout)
 	if err != nil {
 		_ = s.store.FinishAgentTask(task.TaskKey, "failed", "", err.Error())
 		return nil, err
 	}
 	_ = s.store.FinishAgentTask(task.TaskKey, "success", string(result), "")
 	return result, nil
+}
+
+// FindServiceAgentByIP 按实例 IP 查找在线的实例服务 Agent。
+func (s *AgentService) FindServiceAgentByIP(ip string) (domain.Agent, error) {
+	ip = strings.TrimSpace(ip)
+	if ip == "" {
+		return domain.Agent{}, ErrServiceAgentNotFound
+	}
+	agents, err := s.store.ListAgents()
+	if err != nil {
+		return domain.Agent{}, err
+	}
+	var best *domain.Agent
+	for index := range agents {
+		agent := agents[index]
+		if agent.Role != "service" || agent.Status != "online" {
+			continue
+		}
+		matched := agent.IP == ip
+		if !matched {
+			for _, value := range agent.IPs {
+				if value == ip {
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched {
+			continue
+		}
+		if best == nil || agent.LastSeenAt > best.LastSeenAt {
+			best = &agent
+		}
+	}
+	if best == nil {
+		return domain.Agent{}, ErrServiceAgentNotFound
+	}
+	return *best, nil
+}
+
+func normalizeLogPaths(paths []string, single string) ([]string, error) {
+	result := make([]string, 0, len(paths))
+	seen := make(map[string]bool)
+	appendPath := func(value string) error {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[value] {
+			return nil
+		}
+		if !strings.HasPrefix(value, "/") {
+			return fmt.Errorf("日志路径必须是绝对路径: %s", value)
+		}
+		if strings.Contains(value, "..") {
+			return fmt.Errorf("日志路径不能包含 ..: %s", value)
+		}
+		if len(value) > 1024 {
+			return fmt.Errorf("日志路径过长")
+		}
+		seen[value] = true
+		result = append(result, value)
+		return nil
+	}
+	for _, value := range paths {
+		if err := appendPath(value); err != nil {
+			return nil, err
+		}
+	}
+	if len(result) == 0 && strings.TrimSpace(single) != "" {
+		normalized := strings.NewReplacer("\r\n", "\n", "\r", "\n", ",", "\n").Replace(single)
+		for _, value := range strings.Split(normalized, "\n") {
+			if err := appendPath(value); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return result, nil
+}
+
+func normalizeAgentIPs(values []string) []string {
+	result := make([]string, 0, len(values))
+	seen := make(map[string]bool)
+	for _, value := range values {
+		ip := net.ParseIP(strings.TrimSpace(value))
+		if ip == nil || seen[ip.String()] {
+			continue
+		}
+		seen[ip.String()] = true
+		result = append(result, ip.String())
+		if len(result) >= 16 {
+			break
+		}
+	}
+	return result
 }
 
 // PushUpdate 向指定 Agent 推送最新二进制。

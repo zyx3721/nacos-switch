@@ -1784,7 +1784,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/download/nacos-nginx-agent": {
+        "/download/nacos-agent": {
             "get": {
                 "description": "首次部署时公开下载 Agent 二进制，无需令牌",
                 "produces": [
@@ -1945,10 +1945,25 @@ const docTemplate = `{
                 "ip": {
                     "type": "string"
                 },
+                "ips": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "lastSeenAt": {
                     "type": "string"
                 },
+                "logPaths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "platform": {
+                    "type": "string"
+                },
+                "role": {
                     "type": "string"
                 },
                 "status": {
@@ -2159,6 +2174,15 @@ const docTemplate = `{
                 "username": {
                     "type": "string"
                 },
+                "verifyBufferSec": {
+                    "type": "integer"
+                },
+                "verifyIntervalSec": {
+                    "type": "integer"
+                },
+                "verifyMaxAttempts": {
+                    "type": "integer"
+                },
                 "version": {
                     "type": "string"
                 }
@@ -2176,7 +2200,25 @@ const docTemplate = `{
                 "ip": {
                     "type": "string"
                 },
+                "ips": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "logPath": {
+                    "type": "string"
+                },
+                "logPaths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "platform": {
+                    "type": "string"
+                },
+                "role": {
                     "type": "string"
                 },
                 "uuid": {
@@ -2416,11 +2458,29 @@ const docTemplate = `{
                 "total": {
                     "type": "integer"
                 },
+                "verifyBufferSec": {
+                    "type": "integer"
+                },
+                "verifyDeadlineAt": {
+                    "type": "string"
+                },
                 "verifyFinishedAt": {
                     "type": "string"
                 },
+                "verifyIntervalSec": {
+                    "type": "integer"
+                },
+                "verifyMaxAttempts": {
+                    "type": "integer"
+                },
                 "verifyMessage": {
                     "type": "string"
+                },
+                "verifyPhase": {
+                    "type": "string"
+                },
+                "verifyRound": {
+                    "type": "integer"
                 },
                 "verifyStartedAt": {
                     "type": "string"
@@ -2475,8 +2535,14 @@ const docTemplate = `{
                 "verifyMessage": {
                     "type": "string"
                 },
+                "verifyPath": {
+                    "type": "string"
+                },
                 "verifyResult": {
                     "type": "string"
+                },
+                "verifyRound": {
+                    "type": "integer"
                 }
             }
         },
@@ -3132,6 +3198,18 @@ const docTemplate = `{
                 "username": {
                     "type": "string",
                     "example": "nacos"
+                },
+                "verifyBufferSec": {
+                    "type": "integer",
+                    "example": 10
+                },
+                "verifyIntervalSec": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "verifyMaxAttempts": {
+                    "type": "integer",
+                    "example": 4
                 },
                 "version": {
                     "type": "string",

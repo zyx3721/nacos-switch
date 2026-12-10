@@ -18,6 +18,9 @@ export type EnvironmentForm = {
   password: string;
   accessToken: string;
   parallel: number;
+  verifyBufferSec: number;
+  verifyIntervalSec: number;
+  verifyMaxAttempts: number;
   nginxTargetIds: number[];
   enabled: boolean;
   remark: string;
@@ -34,6 +37,9 @@ export const emptyEnvironmentForm: EnvironmentForm = {
   password: '',
   accessToken: '',
   parallel: 8,
+  verifyBufferSec: 10,
+  verifyIntervalSec: 5,
+  verifyMaxAttempts: 4,
   nginxTargetIds: [],
   enabled: true,
   remark: '',
@@ -121,6 +127,47 @@ export function EnvironmentDialog({
               onBlur={() => {
                 const value = Number.isFinite(form.parallel) ? Math.trunc(form.parallel) : 1;
                 update('parallel', Math.min(64, Math.max(1, value)));
+              }}
+            />
+          </FormRow>
+          <FormRow label="下线缓冲秒数" hint="下线动作完成后等待该时长再开始日志检查，范围为：0-600">
+            <Input
+              type="number"
+              min={0}
+              max={600}
+              value={form.verifyBufferSec}
+              onChange={event => update('verifyBufferSec', Number(event.target.value))}
+              onBlur={() => {
+                const value = Number.isFinite(form.verifyBufferSec) ? Math.trunc(form.verifyBufferSec) : 0;
+                update('verifyBufferSec', Math.min(600, Math.max(0, value)));
+              }}
+            />
+          </FormRow>
+          <FormRow label="每轮等待秒数" hint="每轮日志检查前等待的秒数，范围为：1-60">
+            <Input
+              type="number"
+              min={1}
+              max={60}
+              value={form.verifyIntervalSec}
+              onChange={event => update('verifyIntervalSec', Number(event.target.value))}
+              onBlur={() => {
+                const value = Number.isFinite(form.verifyIntervalSec) ? Math.trunc(form.verifyIntervalSec) : 5;
+                update('verifyIntervalSec', Math.min(60, Math.max(1, value)));
+              }}
+            />
+          </FormRow>
+          <FormRow label="最大检查轮数" hint="最多检查的轮数，范围为：1-20">
+            <Input
+              type="number"
+              min={1}
+              max={20}
+              value={form.verifyMaxAttempts}
+              onChange={event => update('verifyMaxAttempts', Number(event.target.value))}
+              onBlur={() => {
+                const value = Number.isFinite(form.verifyMaxAttempts)
+                  ? Math.trunc(form.verifyMaxAttempts)
+                  : 4;
+                update('verifyMaxAttempts', Math.min(20, Math.max(1, value)));
               }}
             />
           </FormRow>

@@ -44,7 +44,7 @@ func New(cfg config.Config, store *repository.Store, cipher *security.Cipher) (*
 		events:     events,
 		instances:  service.NewInstanceService(),
 		agents:     agents,
-		operations: service.NewOperationService(store, agents, events, cfg.NginxBackupKeep, cfg.OfflineVerifyDelay, cfg.OnlineVerifyDelay),
+		operations: service.NewOperationService(store, agents, events, cfg.NginxBackupKeep),
 	}
 	return app, nil
 }
@@ -62,6 +62,7 @@ func (a *App) Routes() http.Handler {
 	r.Get("/api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeOK(w, map[string]string{"status": "ok"})
 	})
+	r.Get("/download/nacos-agent", a.downloadAgentBinaryPublic)
 	r.Get("/download/nacos-nginx-agent", a.downloadAgentBinaryPublic)
 
 	r.Route("/api", func(r chi.Router) {

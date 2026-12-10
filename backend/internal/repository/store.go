@@ -66,6 +66,15 @@ func (s *Store) ensureSchema() error {
 	if err := s.ensureVerifyColumns(); err != nil {
 		return err
 	}
+	if err := s.ensureEnvironmentVerifyColumns(); err != nil {
+		return err
+	}
+	if err := s.ensureLogCheckColumns(); err != nil {
+		return err
+	}
+	if err := s.ensureAgentRoleColumns(); err != nil {
+		return err
+	}
 	if err := s.ensureNginxColumns(); err != nil {
 		return err
 	}

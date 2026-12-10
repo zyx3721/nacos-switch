@@ -330,8 +330,12 @@ func (a *App) nginxTargetFromRequest(request nginxTargetRequest, existing *domai
 	if request.AgentID <= 0 {
 		return domain.NginxTarget{}, errors.New("请选择 Agent")
 	}
-	if _, err := a.store.GetAgent(request.AgentID); err != nil {
+	agent, err := a.store.GetAgent(request.AgentID)
+	if err != nil {
 		return domain.NginxTarget{}, errors.New("所选 Agent 不存在")
+	}
+	if agent.Role != "" && agent.Role != "nginx" {
+		return domain.NginxTarget{}, errors.New("所选 Agent 不是 nginx 角色，不能用于 nginx 目标")
 	}
 	confPath := strings.TrimSpace(request.ConfPath)
 	if confPath == "" {

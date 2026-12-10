@@ -28,14 +28,14 @@ import (
 )
 
 // agentBinaryFileName 是托管槽位内固定的二进制文件名。
-const agentBinaryFileName = "nacos-nginx-agent"
+const agentBinaryFileName = "nacos-agent"
 
 // agentBinaryUploadMu 串行化二进制上传，避免同一槽位的文件与记录竞争。
 var agentBinaryUploadMu sync.Mutex
 
 var (
 	agentVersionPattern      = regexp.MustCompile(`(?i)v?(\d+\.\d+\.\d+)`)
-	nacosAgentVersionPattern = regexp.MustCompile(`nacos-nginx-agent-version:(\d+\.\d+\.\d+)`)
+	nacosAgentVersionPattern = regexp.MustCompile(`(?:nacos-agent|nacos-nginx-agent)-version:(\d+\.\d+\.\d+)`)
 )
 
 type agentView struct {
@@ -374,7 +374,7 @@ func (a *App) uploadAgentBinary(w http.ResponseWriter, r *http.Request) {
 
 	fileName := strings.TrimSpace(filepath.Base(header.Filename))
 	if fileName == "" || fileName == "." || fileName == ".." {
-		fileName = "nacos-nginx-agent"
+		fileName = "nacos-agent"
 	}
 	if match := nacosAgentVersionPattern.FindSubmatch(data); len(match) > 1 {
 		version = string(match[1])

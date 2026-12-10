@@ -22,6 +22,17 @@ import {
 import { NginxResultBadge, ResultBadge, VerifyResultBadge } from '@/components/status';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 
+const emptyVerify = {
+  status: '',
+  message: '',
+  remaining: 0,
+  phase: '',
+  round: 0,
+  maxAttempts: 0,
+  intervalSec: 0,
+  bufferSec: 0,
+};
+
 export function OperationProgressDialog({
   operationId,
   onRetry,
@@ -37,7 +48,7 @@ export function OperationProgressDialog({
   const [items, setItems] = useState<OperationItem[]>([]);
   const [counts, setCounts] = useState({ success: 0, skipped: 0, failed: 0, total: 0 });
   const [finished, setFinished] = useState(false);
-  const [verify, setVerify] = useState({ status: '', message: '', remaining: 0 });
+  const [verify, setVerify] = useState(emptyVerify);
   const onVerifiedRef = useRef(onVerified);
 
   useEffect(() => {
@@ -50,14 +61,14 @@ export function OperationProgressDialog({
       setItems([]);
       setCounts({ success: 0, skipped: 0, failed: 0, total: 0 });
       setFinished(false);
-      setVerify({ status: '', message: '', remaining: 0 });
+      setVerify(emptyVerify);
       return;
     }
     setOperation(null);
     setItems([]);
     setCounts({ success: 0, skipped: 0, failed: 0, total: 0 });
     setFinished(false);
-    setVerify({ status: '', message: '', remaining: 0 });
+    setVerify(emptyVerify);
     const unsubscribe = subscribeOperation(operationId, event => {
       if (event.type === 'snapshot') {
         const data = event.data as {
@@ -76,6 +87,11 @@ export function OperationProgressDialog({
           status: data.operation.verifyStatus ?? '',
           message: data.operation.verifyMessage ?? '',
           remaining: data.operation.remainingSec ?? 0,
+          phase: data.operation.verifyPhase ?? '',
+          round: data.operation.verifyRound ?? 0,
+          maxAttempts: data.operation.verifyMaxAttempts ?? 0,
+          intervalSec: data.operation.verifyIntervalSec ?? 0,
+          bufferSec: data.operation.verifyBufferSec ?? 0,
         });
         setFinished(data.operation.status !== 'running');
         return;
@@ -100,12 +116,61 @@ export function OperationProgressDialog({
         return;
       }
       if (event.type === 'operation_verifying') {
-        const data = event.data as { delaySec?: number; remainingSec?: number };
+        const data = event.data as {
+          phase?: string;
+          round?: number;
+          maxAttempts?: number;
+          intervalSec?: number;
+          bufferSec?: number;
+          delaySec?: number;
+          remainingSec?: number;
+        };
         setVerify(previous => ({
           ...previous,
           status: 'pending',
           message: '',
           remaining: data.remainingSec ?? data.delaySec ?? 0,
+          phase: data.phase ?? 'check',
+          round: data.round ?? previous.round,
+          maxAttempts: data.maxAttempts ?? previous.maxAttempts,
+          intervalSec: data.intervalSec ?? previous.intervalSec,
+          bufferSec: data.bufferSec ?? previous.bufferSec,
+        }));
+        return;
+      }
+      if (event.type === 'operation_verify_round') {
+        const data = event.data as {
+          round?: number;
+          maxAttempts?: number;
+          items?: Array<{
+            itemId: number;
+            result: string;
+            message: string;
+            round?: number;
+            path?: string;
+          }>;
+        };
+        if (data.items) {
+          const updates = new Map(data.items.map(item => [item.itemId, item]));
+          setItems(previous =>
+            previous.map(item => {
+              const update = updates.get(item.id);
+              return update
+                ? {
+                    ...item,
+                    verifyResult: update.result,
+                    verifyMessage: update.message,
+                    verifyRound: update.round ?? 0,
+                    verifyPath: update.path ?? '',
+                  }
+                : item;
+            })
+          );
+        }
+        setVerify(previous => ({
+          ...previous,
+          round: data.round ?? previous.round,
+          maxAttempts: data.maxAttempts ?? previous.maxAttempts,
         }));
         return;
       }
@@ -113,12 +178,18 @@ export function OperationProgressDialog({
         const data = event.data as {
           status?: string;
           message?: string;
-          items?: Array<{ itemId: number; result: string; message: string }>;
+          items?: Array<{
+            itemId: number;
+            result: string;
+            message: string;
+            round?: number;
+            path?: string;
+          }>;
         };
         setVerify({
+          ...emptyVerify,
           status: data.status ?? '',
           message: data.message ?? '',
-          remaining: 0,
         });
         if (data.items) {
           const updates = new Map(data.items.map(item => [item.itemId, item]));
@@ -126,7 +197,13 @@ export function OperationProgressDialog({
             previous.map(item => {
               const update = updates.get(item.id);
               return update
-                ? { ...item, verifyResult: update.result, verifyMessage: update.message }
+                ? {
+                    ...item,
+                    verifyResult: update.result,
+                    verifyMessage: update.message,
+                    verifyRound: update.round ?? 0,
+                    verifyPath: update.path ?? '',
+                  }
                 : item;
             })
           );
@@ -164,6 +241,7 @@ export function OperationProgressDialog({
           total: data.total,
         });
         setVerify(previous => ({
+          ...previous,
           status: data.verifyStatus ?? previous.status,
           message: data.verifyMessage ?? previous.message,
           remaining: 0,
@@ -232,16 +310,14 @@ export function OperationProgressDialog({
   const columnWidths = showVerify
     ? ['w-[15%]', 'w-[19%]', 'w-[10%]', 'w-[18%]', 'w-[10%]', 'w-[28%]']
     : ['w-[18%]', 'w-[20%]', 'w-[11%]', 'w-[18%]', 'w-[33%]'];
-  const hasNginxTargets =
-    Boolean(operation?.nginxTargetIds?.length) || Boolean(operation?.nginxTargetId);
+  const roundLabel =
+    verify.maxAttempts > 0 ? `第 ${Math.max(verify.round, 1)}/${verify.maxAttempts} 轮` : '日志检查';
   const verifyHint =
-    operation?.action === 'online'
-      ? verify.remaining > 0
-        ? `实例已上线，等待 ${verify.remaining} 秒后复核注册中心状态${hasNginxTargets ? '并恢复 nginx' : ''}`
-        : `正在复核注册中心状态${hasNginxTargets ? '，通过后恢复 nginx' : ''}`
+    verify.phase === 'buffer'
+      ? `实例已下线，等待 ${verify.remaining} 秒后开始检查日志`
       : verify.remaining > 0
-        ? `实例已下线，等待 ${verify.remaining} 秒后复核注册中心状态`
-        : '正在复核注册中心状态';
+        ? `${operation?.action === 'online' ? '实例已上线，' : ''}${roundLabel}，等待 ${verify.remaining} 秒后检查日志`
+        : `正在检查日志（${roundLabel}）`;
 
   return (
     <Dialog open={operationId !== null} onOpenChange={open => !open && onClose()}>
@@ -318,7 +394,7 @@ export function OperationProgressDialog({
                     <th className="px-4 py-2 font-medium">地址</th>
                     <th className="px-4 py-2 font-medium">结果</th>
                     <th className="px-4 py-2 font-medium">nginx</th>
-                    {showVerify ? <th className="px-4 py-2 font-medium">复核</th> : null}
+                    {showVerify ? <th className="px-4 py-2 font-medium">日志检查</th> : null}
                     <th className="px-4 py-2 font-medium">说明</th>
                   </tr>
                 </thead>
@@ -378,7 +454,27 @@ export function OperationProgressDialog({
                       {showVerify ? (
                         <td className="px-4 py-2">
                           {item.verifyResult || item.result === 'success' ? (
-                            <VerifyResultBadge result={item.verifyResult ?? ''} shape="rect" />
+                            <AppTooltip
+                              label={
+                                [
+                                  item.verifyMessage,
+                                  item.verifyPath,
+                                  item.verifyRound ? `第 ${item.verifyRound} 轮` : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ') || '-'
+                              }
+                              wrap
+                              wrapAlign="center"
+                              alignText="center"
+                              maxWidth={360}
+                              maxHeight={200}
+                              className="block"
+                            >
+                              <span className="inline-flex justify-center">
+                                <VerifyResultBadge result={item.verifyResult ?? ''} shape="rect" />
+                              </span>
+                            </AppTooltip>
                           ) : (
                             <span className="text-sm text-slate-500">-</span>
                           )}
@@ -433,7 +529,7 @@ export function OperationProgressDialog({
             {finished
               ? '完成'
               : verify.status === 'pending'
-                ? '关闭窗口（后台继续复核）'
+                ? '关闭窗口（后台继续检查日志）'
                 : '关闭窗口（后台继续执行）'}
           </Button>
         </DialogFooter>

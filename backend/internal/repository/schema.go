@@ -21,6 +21,9 @@ var schemaStatements = []string{
 		password_cipher TEXT NOT NULL DEFAULT '',
 		access_token_cipher TEXT NOT NULL DEFAULT '',
 		parallel INTEGER NOT NULL DEFAULT 8,
+		verify_buffer_sec INTEGER NOT NULL DEFAULT 10,
+		verify_interval_sec INTEGER NOT NULL DEFAULT 5,
+		verify_max_attempts INTEGER NOT NULL DEFAULT 4,
 		nginx_target_id INTEGER,
 		enabled INTEGER NOT NULL DEFAULT 1,
 		remark TEXT NOT NULL DEFAULT '',
@@ -46,6 +49,9 @@ var schemaStatements = []string{
 		arch TEXT NOT NULL DEFAULT '',
 		version TEXT NOT NULL DEFAULT '',
 		ip TEXT NOT NULL DEFAULT '',
+		role TEXT NOT NULL DEFAULT 'nginx',
+		log_path TEXT NOT NULL DEFAULT '',
+		ips TEXT NOT NULL DEFAULT '',
 		status TEXT NOT NULL DEFAULT 'offline',
 		auto_update INTEGER NOT NULL DEFAULT 1,
 		last_seen_at TEXT NOT NULL DEFAULT '',
@@ -103,6 +109,12 @@ var schemaStatements = []string{
 		message TEXT NOT NULL DEFAULT '',
 		verify_status TEXT NOT NULL DEFAULT '',
 		verify_message TEXT NOT NULL DEFAULT '',
+		verify_phase TEXT NOT NULL DEFAULT '',
+		verify_round INTEGER NOT NULL DEFAULT 0,
+		verify_buffer_sec INTEGER NOT NULL DEFAULT 0,
+		verify_interval_sec INTEGER NOT NULL DEFAULT 0,
+		verify_max_attempts INTEGER NOT NULL DEFAULT 0,
+		verify_deadline_at TEXT NOT NULL DEFAULT '',
 		verify_started_at TEXT NOT NULL DEFAULT '',
 		verify_finished_at TEXT NOT NULL DEFAULT '',
 		started_at TEXT NOT NULL DEFAULT '',
@@ -122,6 +134,8 @@ var schemaStatements = []string{
 		message TEXT NOT NULL DEFAULT '',
 		verify_result TEXT NOT NULL DEFAULT '',
 		verify_message TEXT NOT NULL DEFAULT '',
+		verify_round INTEGER NOT NULL DEFAULT 0,
+		verify_path TEXT NOT NULL DEFAULT '',
 		duration_ms INTEGER NOT NULL DEFAULT 0
 	)`,
 	`CREATE TABLE IF NOT EXISTS environment_nginx_target (
@@ -232,6 +246,61 @@ func (s *Store) ensureVerifyColumns() error {
 		}
 	}
 	return nil
+}
+
+type columnSpec struct {
+	table  string
+	column string
+	ddl    string
+}
+
+// ensureColumns 按列定义幂等补列。
+func (s *Store) ensureColumns(columns []columnSpec) error {
+	for _, item := range columns {
+		exists, err := s.hasColumn(item.table, item.column)
+		if err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
+		if _, err := s.db.Exec("ALTER TABLE " + item.table + " ADD COLUMN " + item.column + " " + item.ddl); err != nil {
+			return fmt.Errorf("add column %s.%s: %w", item.table, item.column, err)
+		}
+	}
+	return nil
+}
+
+// ensureEnvironmentVerifyColumns 为旧库补充环境级日志检查参数。
+func (s *Store) ensureEnvironmentVerifyColumns() error {
+	return s.ensureColumns([]columnSpec{
+		{"nacos_env", "verify_buffer_sec", "INTEGER NOT NULL DEFAULT 10"},
+		{"nacos_env", "verify_interval_sec", "INTEGER NOT NULL DEFAULT 5"},
+		{"nacos_env", "verify_max_attempts", "INTEGER NOT NULL DEFAULT 4"},
+	})
+}
+
+// ensureLogCheckColumns 为旧库补充日志检查阶段字段。
+func (s *Store) ensureLogCheckColumns() error {
+	return s.ensureColumns([]columnSpec{
+		{"operation", "verify_phase", "TEXT NOT NULL DEFAULT ''"},
+		{"operation", "verify_round", "INTEGER NOT NULL DEFAULT 0"},
+		{"operation", "verify_buffer_sec", "INTEGER NOT NULL DEFAULT 0"},
+		{"operation", "verify_interval_sec", "INTEGER NOT NULL DEFAULT 0"},
+		{"operation", "verify_max_attempts", "INTEGER NOT NULL DEFAULT 0"},
+		{"operation", "verify_deadline_at", "TEXT NOT NULL DEFAULT ''"},
+		{"operation_item", "verify_round", "INTEGER NOT NULL DEFAULT 0"},
+		{"operation_item", "verify_path", "TEXT NOT NULL DEFAULT ''"},
+	})
+}
+
+// ensureAgentRoleColumns 为旧库补充 Agent 角色与日志路径字段。
+func (s *Store) ensureAgentRoleColumns() error {
+	return s.ensureColumns([]columnSpec{
+		{"agent", "role", "TEXT NOT NULL DEFAULT 'nginx'"},
+		{"agent", "log_path", "TEXT NOT NULL DEFAULT ''"},
+		{"agent", "ips", "TEXT NOT NULL DEFAULT ''"},
+	})
 }
 
 // hasColumn 判断表是否已包含指定列。

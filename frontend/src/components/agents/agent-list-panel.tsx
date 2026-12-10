@@ -147,11 +147,12 @@ export function AgentListPanel() {
         ) : (
           <>
             <div className="ns-table-scroll">
-              <table className="ns-data-table w-full min-w-[1080px] text-center text-sm">
+              <table className="ns-data-table w-full min-w-[1180px] text-center text-sm">
                 <thead className="sticky top-0 z-10 bg-[var(--ns-table-head-bg)] text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
                   <tr>
                     <th className="w-14 px-4 py-3 font-semibold">序号</th>
                     <th className="px-4 py-3 font-semibold">主机</th>
+                    <th className="px-4 py-3 font-semibold">角色</th>
                     <th className="px-4 py-3 font-semibold">IP</th>
                     <th className="px-4 py-3 font-semibold">平台</th>
                     <th className="px-4 py-3 font-semibold">版本</th>
@@ -171,6 +172,24 @@ export function AgentListPanel() {
                         <div className="font-medium text-[var(--ns-text)]">
                           {agent.hostname || `#${agent.id}`}
                         </div>
+                      </td>
+                      <td className="px-4 py-3 text-[var(--ns-text)]">
+                        <div>{agent.role === 'service' ? '实例服务' : 'nginx'}</div>
+                        {agent.role === 'service' && agent.logPaths?.length ? (
+                          <AppTooltip
+                            label={agent.logPaths.join('、')}
+                            wrap
+                            wrapAlign="center"
+                            alignText="center"
+                            maxWidth={360}
+                            maxHeight={200}
+                            className="block"
+                          >
+                            <div className="mx-auto max-w-[220px] truncate text-xs text-[var(--ns-text-muted)]">
+                              {agent.logPaths.join('、')}
+                            </div>
+                          </AppTooltip>
+                        ) : null}
                       </td>
                       <td className="mono px-4 py-3 text-[var(--ns-text)]">{agent.ip || '-'}</td>
                       <td className="px-4 py-3 text-[var(--ns-text-muted)]">

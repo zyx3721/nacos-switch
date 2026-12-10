@@ -19,8 +19,6 @@ type Config struct {
 	DataDir               string
 	TaskTimeout           time.Duration
 	NginxBackupKeep       int
-	OfflineVerifyDelay    time.Duration
-	OnlineVerifyDelay     time.Duration
 	AuditLogRetentionDays int
 	AccessAllowlist       []netip.Prefix
 	AutoUpdate            bool
@@ -72,14 +70,6 @@ func Load(envPath string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	offlineVerifyDelaySec, err := intEnv("OFFLINE_VERIFY_DELAY_SEC", 30, 0, 600)
-	if err != nil {
-		return Config{}, err
-	}
-	onlineVerifyDelaySec, err := intEnv("ONLINE_VERIFY_DELAY_SEC", 30, 0, 600)
-	if err != nil {
-		return Config{}, err
-	}
 	auditLogRetentionDays, err := intEnv("AUDIT_LOG_DAYS", 180, 1, 3650)
 	if err != nil {
 		return Config{}, err
@@ -100,8 +90,6 @@ func Load(envPath string) (Config, error) {
 		DataDir:               dataDir,
 		TaskTimeout:           time.Duration(taskTimeoutSec) * time.Second,
 		NginxBackupKeep:       nginxBackupKeep,
-		OfflineVerifyDelay:    time.Duration(offlineVerifyDelaySec) * time.Second,
-		OnlineVerifyDelay:     time.Duration(onlineVerifyDelaySec) * time.Second,
 		AuditLogRetentionDays: auditLogRetentionDays,
 		AccessAllowlist:       accessAllowlist,
 		AutoUpdate:            autoUpdate,

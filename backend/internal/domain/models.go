@@ -20,6 +20,9 @@ type Environment struct {
 	Parallel          int     `json:"parallel"`
 	NginxTargetID     *int64  `json:"nginxTargetId"`
 	NginxTargetIDs    []int64 `json:"nginxTargetIds"`
+	VerifyBufferSec   int     `json:"verifyBufferSec"`
+	VerifyIntervalSec int     `json:"verifyIntervalSec"`
+	VerifyMaxAttempts int     `json:"verifyMaxAttempts"`
 	Enabled           bool    `json:"enabled"`
 	Remark            string  `json:"remark"`
 	CreatedAt         string  `json:"createdAt"`
@@ -42,18 +45,21 @@ type NginxTarget struct {
 
 // Agent 是注册到服务端的 nginx Agent。
 type Agent struct {
-	ID         int64  `json:"id"`
-	UUID       string `json:"uuid"`
-	Hostname   string `json:"hostname"`
-	Platform   string `json:"platform"`
-	Arch       string `json:"arch"`
-	Version    string `json:"version"`
-	IP         string `json:"ip"`
-	Status     string `json:"status"`
-	AutoUpdate bool   `json:"autoUpdate"`
-	LastSeenAt string `json:"lastSeenAt"`
-	CreatedAt  string `json:"createdAt"`
-	UpdatedAt  string `json:"updatedAt"`
+	ID         int64    `json:"id"`
+	UUID       string   `json:"uuid"`
+	Hostname   string   `json:"hostname"`
+	Platform   string   `json:"platform"`
+	Arch       string   `json:"arch"`
+	Version    string   `json:"version"`
+	IP         string   `json:"ip"`
+	Role       string   `json:"role"`
+	LogPaths   []string `json:"logPaths"`
+	IPs        []string `json:"ips"`
+	Status     string   `json:"status"`
+	AutoUpdate bool     `json:"autoUpdate"`
+	LastSeenAt string   `json:"lastSeenAt"`
+	CreatedAt  string   `json:"createdAt"`
+	UpdatedAt  string   `json:"updatedAt"`
 }
 
 // AgentToken 是 Agent 首次注册使用的访问令牌。
@@ -150,29 +156,35 @@ func PrimaryNginxTargetID(ids []int64) *int64 {
 
 // Operation 是一次批量上下线批次。
 type Operation struct {
-	ID               int64            `json:"id"`
-	EnvID            int64            `json:"envId"`
-	EnvName          string           `json:"envName"`
-	Action           string           `json:"action"`
-	NginxTargetID    *int64           `json:"nginxTargetId"`
-	NginxTarget      string           `json:"nginxTarget"`
-	NginxTargetIDs   []int64          `json:"nginxTargetIds"`
-	NginxTargets     []NginxTargetRef `json:"nginxTargets"`
-	SourceIP         string           `json:"sourceIp"`
-	Note             string           `json:"note"`
-	Total            int              `json:"total"`
-	Success          int              `json:"success"`
-	Skipped          int              `json:"skipped"`
-	Failed           int              `json:"failed"`
-	Status           string           `json:"status"`
-	Message          string           `json:"message"`
-	VerifyStatus     string           `json:"verifyStatus"`
-	VerifyMessage    string           `json:"verifyMessage"`
-	VerifyStartedAt  string           `json:"verifyStartedAt"`
-	VerifyFinishedAt string           `json:"verifyFinishedAt"`
-	RemainingSec     int              `json:"remainingSec"`
-	StartedAt        string           `json:"startedAt"`
-	FinishedAt       string           `json:"finishedAt"`
+	ID                int64            `json:"id"`
+	EnvID             int64            `json:"envId"`
+	EnvName           string           `json:"envName"`
+	Action            string           `json:"action"`
+	NginxTargetID     *int64           `json:"nginxTargetId"`
+	NginxTarget       string           `json:"nginxTarget"`
+	NginxTargetIDs    []int64          `json:"nginxTargetIds"`
+	NginxTargets      []NginxTargetRef `json:"nginxTargets"`
+	SourceIP          string           `json:"sourceIp"`
+	Note              string           `json:"note"`
+	Total             int              `json:"total"`
+	Success           int              `json:"success"`
+	Skipped           int              `json:"skipped"`
+	Failed            int              `json:"failed"`
+	Status            string           `json:"status"`
+	Message           string           `json:"message"`
+	VerifyStatus      string           `json:"verifyStatus"`
+	VerifyMessage     string           `json:"verifyMessage"`
+	VerifyPhase       string           `json:"verifyPhase"`
+	VerifyRound       int              `json:"verifyRound"`
+	VerifyBufferSec   int              `json:"verifyBufferSec"`
+	VerifyIntervalSec int              `json:"verifyIntervalSec"`
+	VerifyMaxAttempts int              `json:"verifyMaxAttempts"`
+	VerifyStartedAt   string           `json:"verifyStartedAt"`
+	VerifyFinishedAt  string           `json:"verifyFinishedAt"`
+	VerifyDeadlineAt  string           `json:"verifyDeadlineAt"`
+	RemainingSec      int              `json:"remainingSec"`
+	StartedAt         string           `json:"startedAt"`
+	FinishedAt        string           `json:"finishedAt"`
 }
 
 // OperationTrendPoint 是某一天的批次状态统计。
@@ -199,6 +211,8 @@ type OperationItem struct {
 	Message       string              `json:"message"`
 	VerifyResult  string              `json:"verifyResult"`
 	VerifyMessage string              `json:"verifyMessage"`
+	VerifyRound   int                 `json:"verifyRound"`
+	VerifyPath    string              `json:"verifyPath"`
 	DurationMS    int64               `json:"durationMs"`
 }
 

@@ -1,0 +1,149 @@
+package service
+
+import (
+	"strings"
+	"testing"
+
+	"nacos-switch-backend/internal/domain"
+)
+
+func TestClassifyLogCheck(t *testing.T) {
+	cases := []struct {
+		name   string
+		action string
+		item   logCheckItemResult
+		want   string
+	}{
+		{
+			name:   "offline silent is confirmed",
+			action: "offline",
+			item:   logCheckItemResult{Exists: true, Readable: true, Active: false},
+			want:   "confirmed",
+		},
+		{
+			name:   "offline writing keeps checking",
+			action: "offline",
+			item:   logCheckItemResult{Exists: true, Readable: true, Active: true},
+			want:   "still_writing",
+		},
+		{
+			name:   "online active is confirmed",
+			action: "online",
+			item:   logCheckItemResult{Exists: true, Readable: true, Active: true},
+			want:   "confirmed",
+		},
+		{
+			name:   "online inactive is no write",
+			action: "online",
+			item:   logCheckItemResult{Exists: true, Readable: true, Active: false},
+			want:   "no_write",
+		},
+		{
+			name:   "missing file",
+			action: "offline",
+			item:   logCheckItemResult{},
+			want:   "missing",
+		},
+		{
+			name:   "agent error",
+			action: "offline",
+			item:   logCheckItemResult{Error: "permission denied"},
+			want:   "error",
+		},
+		{
+			name:   "unreadable file",
+			action: "offline",
+			item:   logCheckItemResult{Exists: true, Readable: false},
+			want:   "error",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, message := classifyLogCheck(tc.action, tc.item)
+			if result != tc.want {
+				t.Fatalf("result = %q, want %q", result, tc.want)
+			}
+			if strings.TrimSpace(message) == "" {
+				t.Fatalf("expected message")
+			}
+		})
+	}
+}
+
+func TestSummarizeLogCheckOffline(t *testing.T) {
+	cases := []struct {
+		name       string
+		items      []VerifyItemResult
+		wantStatus string
+		wantText   string
+	}{
+		{
+			name:       "all confirmed",
+			items:      []VerifyItemResult{{Result: "confirmed"}, {Result: "confirmed"}},
+			wantStatus: "passed",
+			wantText:   "2 个确认静默",
+		},
+		{
+			name:       "partially confirmed",
+			items:      []VerifyItemResult{{Result: "confirmed"}, {Result: "still_writing"}},
+			wantStatus: "partial",
+			wantText:   "1 个仍有写入",
+		},
+		{
+			name:       "none confirmed",
+			items:      []VerifyItemResult{{Result: "still_writing"}, {Result: "missing"}},
+			wantStatus: "failed",
+			wantText:   "0 个确认静默",
+		},
+		{
+			name:       "empty is skipped",
+			items:      nil,
+			wantStatus: "skipped",
+			wantText:   "没有需要检查日志的实例",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			summary := summarizeLogCheck("offline", tc.items)
+			if summary.Status != tc.wantStatus {
+				t.Fatalf("status = %q, want %q", summary.Status, tc.wantStatus)
+			}
+			if !strings.Contains(summary.Message, tc.wantText) {
+				t.Fatalf("message = %q, want substring %q", summary.Message, tc.wantText)
+			}
+		})
+	}
+}
+
+func TestSummarizeLogCheckOnline(t *testing.T) {
+	summary := summarizeLogCheck("online", []VerifyItemResult{{Result: "confirmed"}, {Result: "no_write"}})
+	if summary.Status != "partial" {
+		t.Fatalf("status = %q, want partial", summary.Status)
+	}
+	if !strings.Contains(summary.Message, "1 个确认恢复写入") {
+		t.Fatalf("unexpected message: %s", summary.Message)
+	}
+	if !strings.Contains(summary.Message, "1 个无新写入") {
+		t.Fatalf("unexpected message: %s", summary.Message)
+	}
+}
+
+func TestNginxConfigMatched(t *testing.T) {
+	cases := []struct {
+		name    string
+		results []domain.NginxTargetResult
+		want    bool
+	}{
+		{name: "restored", results: []domain.NginxTargetResult{{Result: "restored"}}, want: true},
+		{name: "skipped", results: []domain.NginxTargetResult{{Result: "skipped"}}, want: true},
+		{name: "not found", results: []domain.NginxTargetResult{{Result: "not_found"}}, want: false},
+		{name: "mixed", results: []domain.NginxTargetResult{{Result: "not_found"}, {Result: "restored"}}, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nginxConfigMatched(tc.results); got != tc.want {
+				t.Fatalf("nginxConfigMatched = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

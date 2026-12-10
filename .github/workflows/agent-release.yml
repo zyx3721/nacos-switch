@@ -61,8 +61,8 @@ jobs:
             echo "::error::internal/config/config.go 的 Version 不是 ${VERSION}，请先改代码再打标签"
             exit 1
           fi
-          if ! grep -q "nacos-nginx-agent-version:${VERSION}" cmd/nacos-nginx-agent/version_marker.go; then
-            echo "::error::cmd/nacos-nginx-agent/version_marker.go 的标记不是 ${VERSION}，请先改代码再打标签"
+          if ! grep -q "nacos-agent-version:${VERSION}" cmd/nacos-agent/version_marker.go; then
+            echo "::error::cmd/nacos-agent/version_marker.go 的标记不是 ${VERSION}，请先改代码再打标签"
             exit 1
           fi
           echo "版本号校验通过：${VERSION}"
@@ -76,21 +76,21 @@ jobs:
           mkdir -p dist
           for GOARCH in amd64 arm64; do
             GOOS=linux
-            PKG="nacos-nginx-agent_${GOOS}_${GOARCH}"
+            PKG="nacos-agent_${GOOS}_${GOARCH}"
             mkdir -p "dist/${PKG}"
             echo "🔨 编译 ${GOOS}/${GOARCH}..."
             CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
               go build -trimpath -ldflags "-s -w -X nacos-switch-agent/internal/config.Version=${VERSION}" \
-              -o "dist/${PKG}/nacos-nginx-agent" ./cmd/nacos-nginx-agent
+              -o "dist/${PKG}/nacos-agent" ./cmd/nacos-agent
             cp config.example.json "dist/${PKG}/"
             printf '%s\n\n%s\n%s\n%s\n%s\n' \
               "Nacos Switch Agent ${VERSION} (${GOOS}/${GOARCH})" \
-              "1. 复制 nacos-nginx-agent 到目标服务器，并赋予执行权限" \
-              "2. 参考 config.example.json 创建 /etc/nacos-nginx-agent/config.json，填写 serverUrl、token、allowedConfDirs 与 nginxBin" \
-              "3. 前台试运行：./nacos-nginx-agent -config /etc/nacos-nginx-agent/config.json" \
+              "1. 复制 nacos-agent 到目标服务器，并赋予执行权限" \
+              "2. 参考 config.example.json 创建 /etc/nacos-agent/config.json，填写 serverUrl、token；nginx 主机用 role=nginx，实例服务主机用 role=service 并配置 logPath" \
+              "3. 前台试运行：./nacos-agent -config /etc/nacos-agent/config.json" \
               "4. 完整说明：https://github.com/zyx3721/nacos-switch/blob/main/docs/manual.md" \
               > "dist/${PKG}/README.txt"
-            tar -czf "dist/nacos-nginx-agent_${VERSION}_${GOOS}_${GOARCH}.tar.gz" -C dist "${PKG}"
+            tar -czf "dist/nacos-agent_${VERSION}_${GOOS}_${GOARCH}.tar.gz" -C dist "${PKG}"
             rm -rf "dist/${PKG}"
           done
           echo "产物清单："
@@ -99,7 +99,7 @@ jobs:
       - name: 生成校验和
         working-directory: agent/dist
         run: |
-          sha256sum nacos-nginx-agent_*.tar.gz > SHA256SUMS
+          sha256sum nacos-agent_*.tar.gz > SHA256SUMS
           cat SHA256SUMS
 
       - name: 生成 Release 说明
@@ -124,8 +124,8 @@ jobs:
             echo
             echo "| 平台 | 架构 | 文件 |"
             echo "| --- | --- | --- |"
-            echo "| Linux | amd64 | \`nacos-nginx-agent_${VERSION}_linux_amd64.tar.gz\` |"
-            echo "| Linux | arm64 | \`nacos-nginx-agent_${VERSION}_linux_arm64.tar.gz\` |"
+            echo "| Linux | amd64 | \`nacos-agent_${VERSION}_linux_amd64.tar.gz\` |"
+            echo "| Linux | arm64 | \`nacos-agent_${VERSION}_linux_arm64.tar.gz\` |"
             echo
             echo "### ⬆️ 升级方式"
             echo

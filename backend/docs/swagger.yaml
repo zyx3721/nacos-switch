@@ -74,9 +74,19 @@ definitions:
         type: integer
       ip:
         type: string
+      ips:
+        items:
+          type: string
+        type: array
       lastSeenAt:
         type: string
+      logPaths:
+        items:
+          type: string
+        type: array
       platform:
+        type: string
+      role:
         type: string
       status:
         type: string
@@ -215,6 +225,12 @@ definitions:
         type: string
       username:
         type: string
+      verifyBufferSec:
+        type: integer
+      verifyIntervalSec:
+        type: integer
+      verifyMaxAttempts:
+        type: integer
       version:
         type: string
     type: object
@@ -226,7 +242,19 @@ definitions:
         type: string
       ip:
         type: string
+      ips:
+        items:
+          type: string
+        type: array
+      logPath:
+        type: string
+      logPaths:
+        items:
+          type: string
+        type: array
       platform:
+        type: string
+      role:
         type: string
       uuid:
         type: string
@@ -384,10 +412,22 @@ definitions:
         type: integer
       total:
         type: integer
+      verifyBufferSec:
+        type: integer
+      verifyDeadlineAt:
+        type: string
       verifyFinishedAt:
         type: string
+      verifyIntervalSec:
+        type: integer
+      verifyMaxAttempts:
+        type: integer
       verifyMessage:
         type: string
+      verifyPhase:
+        type: string
+      verifyRound:
+        type: integer
       verifyStartedAt:
         type: string
       verifyStatus:
@@ -423,8 +463,12 @@ definitions:
         type: string
       verifyMessage:
         type: string
+      verifyPath:
+        type: string
       verifyResult:
         type: string
+      verifyRound:
+        type: integer
     type: object
   swagger.operationTrendPoint:
     properties:
@@ -881,6 +925,15 @@ definitions:
       username:
         example: nacos
         type: string
+      verifyBufferSec:
+        example: 10
+        type: integer
+      verifyIntervalSec:
+        example: 5
+        type: integer
+      verifyMaxAttempts:
+        example: 4
+        type: integer
       version:
         example: 2.x
         type: string
@@ -2476,7 +2529,7 @@ paths:
       summary: 订阅批次进度
       tags:
       - 批次
-  /download/nacos-nginx-agent:
+  /download/nacos-agent:
     get:
       description: 首次部署时公开下载 Agent 二进制，无需令牌
       parameters:

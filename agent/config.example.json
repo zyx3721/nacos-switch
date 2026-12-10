@@ -2,6 +2,8 @@
   "serverUrl": "",
   "token": "",
   "hostname": "",
+  "role": "nginx",
+  "logPath": [],
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,

@@ -63,14 +63,18 @@ export function VerifyResultBadge({
   shape?: 'pill' | 'rect';
 }) {
   const map: Record<string, { label: string; tone: 'green' | 'red' | 'yellow' | 'slate' }> = {
-    '': { label: '待复核', tone: 'slate' },
+    '': { label: '待检查', tone: 'slate' },
     confirmed: { label: '已确认', tone: 'green' },
+    still_writing: { label: '仍有写入', tone: 'red' },
+    no_write: { label: '无新写入', tone: 'red' },
+    missing: { label: '日志未找到', tone: 'yellow' },
+    no_agent: { label: '未找到 Agent', tone: 'yellow' },
+    error: { label: '检查失败', tone: 'yellow' },
+    skipped: { label: '已跳过', tone: 'slate' },
     still_online: { label: '仍在线', tone: 'red' },
     still_offline: { label: '仍离线', tone: 'red' },
-    missing: { label: '未找到', tone: 'yellow' },
-    error: { label: '查询失败', tone: 'yellow' },
   };
-  const item = map[result] ?? { label: result || '待复核', tone: 'slate' as const };
+  const item = map[result] ?? { label: result || '待检查', tone: 'slate' as const };
   return (
     <Badge tone={item.tone} className={shape === 'rect' ? 'ns-badge-rect' : undefined}>
       {item.label}

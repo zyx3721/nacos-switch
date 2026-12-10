@@ -2,8 +2,8 @@
 package service
 
 const (
-	Name        = "nacos-nginx-agent"
-	DisplayName = "Nacos Switch Nginx Agent"
+	Name        = "nacos-agent"
+	DisplayName = "Nacos Switch Agent"
 )
 
 // DisplayNameFor 返回服务显示名：默认服务沿用固定名称，自定义服务名追加后缀。

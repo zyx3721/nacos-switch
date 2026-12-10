@@ -29,6 +29,7 @@ const taskTypeLabels: Record<string, string> = {
   test: '校验',
   reload: '重载',
   update: '更新',
+  log_check: '日志检查',
 };
 
 const statusMeta: Record<string, { label: string; tone: StatusTone }> = {
@@ -50,6 +51,7 @@ const typeOptions = [
   'test',
   'reload',
   'update',
+  'log_check',
 ];
 
 function typeLabel(value: string) {
