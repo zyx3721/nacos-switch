@@ -33,6 +33,17 @@ const emptyVerify = {
   bufferSec: 0,
 };
 
+function verifyTooltip(item: OperationItem): string {
+  const parts: string[] = [item.verifyMessage];
+  if (item.verifyPath && !item.verifyMessage?.includes(item.verifyPath)) {
+    parts.push(item.verifyPath);
+  }
+  if (item.verifyRound) {
+    parts.push(`第 ${item.verifyRound} 轮`);
+  }
+  return parts.filter(Boolean).join(' · ') || '-';
+}
+
 export function OperationProgressDialog({
   operationId,
   onRetry,
@@ -330,7 +341,7 @@ export function OperationProgressDialog({
               : '正在创建批次'}
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="space-y-4">
+        <DialogBody className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
           <div>
             <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
               <span>
@@ -380,7 +391,7 @@ export function OperationProgressDialog({
               {verify.message}
             </div>
           ) : null}
-          <div className="overflow-hidden rounded-lg border border-slate-800">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-800">
             <div className="bg-[var(--ns-table-head-bg)] pr-2.5">
               <table className="ns-progress-table w-full table-fixed text-center text-sm">
                 <colgroup>
@@ -400,7 +411,7 @@ export function OperationProgressDialog({
                 </thead>
               </table>
             </div>
-            <div className="ns-scroll-visible max-h-[46vh] overflow-y-auto [scrollbar-gutter:stable]">
+            <div className="ns-scroll-visible min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
               <table className="ns-progress-table w-full table-fixed text-center text-sm">
                 <colgroup>
                   {columnWidths.map((width, index) => (
@@ -464,15 +475,7 @@ export function OperationProgressDialog({
                         <td className="px-4 py-2">
                           {item.verifyResult || item.result === 'success' ? (
                             <AppTooltip
-                              label={
-                                [
-                                  item.verifyMessage,
-                                  item.verifyPath,
-                                  item.verifyRound ? `第 ${item.verifyRound} 轮` : '',
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ') || '-'
-                              }
+                              label={verifyTooltip(item)}
                               wrap
                               wrapAlign="center"
                               alignText="center"

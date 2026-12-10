@@ -21,6 +21,7 @@ export function AgentListPanel() {
   const [updateAgent, setUpdateAgent] = useState<Agent | null>(null);
   const [deleting, setDeleting] = useState<Agent | null>(null);
   const [query, setQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [autoUpdateFilter, setAutoUpdateFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -62,13 +63,15 @@ export function AgentListPanel() {
           `${agent.hostname} ${agent.ip} ${agent.platform}/${agent.arch} ${agent.version}`.toLowerCase();
         if (!haystack.includes(keyword)) return false;
       }
+      if (roleFilter === 'nginx' && agent.role !== 'nginx') return false;
+      if (roleFilter === 'service' && agent.role !== 'service') return false;
       if (statusFilter === 'online' && !agent.online) return false;
       if (statusFilter === 'offline' && agent.online) return false;
       if (autoUpdateFilter === 'enabled' && !agent.autoUpdate) return false;
       if (autoUpdateFilter === 'disabled' && agent.autoUpdate) return false;
       return true;
     });
-  }, [agents.data, query, statusFilter, autoUpdateFilter]);
+  }, [agents.data, query, roleFilter, statusFilter, autoUpdateFilter]);
 
   const effectivePageSize = tableEffectivePageSize(pageSize, rows.length);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / effectivePageSize)));
@@ -93,6 +96,21 @@ export function AgentListPanel() {
               }}
               placeholder="主机名、IP、平台、版本"
             />
+          </div>
+          <div className="w-32 shrink-0">
+            <Select
+              aria-label="角色"
+              placeholder="角色"
+              value={roleFilter}
+              clearable
+              onChange={event => {
+                setRoleFilter(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="nginx">nginx</option>
+              <option value="service">server</option>
+            </Select>
           </div>
           <div className="w-32 shrink-0">
             <Select
@@ -174,22 +192,27 @@ export function AgentListPanel() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-[var(--ns-text)]">
-                        <div>{agent.role === 'service' ? '实例服务' : 'nginx'}</div>
-                        {agent.role === 'service' && agent.logPaths?.length ? (
-                          <AppTooltip
-                            label={agent.logPaths.join('、')}
-                            wrap
-                            wrapAlign="center"
-                            alignText="center"
-                            maxWidth={360}
-                            maxHeight={200}
-                            className="block"
-                          >
-                            <div className="mx-auto max-w-[220px] truncate text-xs text-[var(--ns-text-muted)]">
-                              {agent.logPaths.join('、')}
-                            </div>
-                          </AppTooltip>
-                        ) : null}
+                        {agent.role === 'service' ? (
+                          agent.logPaths?.length ? (
+                            <AppTooltip
+                              label={agent.logPaths.join('\n')}
+                              wrap
+                              wrapAlign="center"
+                              alignText="center"
+                              maxWidth={480}
+                              maxHeight={240}
+                              className="block"
+                            >
+                              <span className="cursor-help border-b border-dashed border-[var(--ns-border)] pb-0.5">
+                                server
+                              </span>
+                            </AppTooltip>
+                          ) : (
+                            <span>server</span>
+                          )
+                        ) : (
+                          <span>nginx</span>
+                        )}
                       </td>
                       <td className="mono px-4 py-3 text-[var(--ns-text)]">{agent.ip || '-'}</td>
                       <td className="px-4 py-3 text-[var(--ns-text-muted)]">
