@@ -634,6 +634,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v1.0.6](verchanglog/v1.0.6.md) | 2026-12-09 | Enhancement: online batches wait and verify the instance state before nginx is restored, using a separate configurable delay |
 | [v1.1.0](verchanglog/v1.1.0.md) | 2026-12-09 | Feature: an environment can bind multiple nginx targets; one batch updates all of them with per-target results and failure compensation |
 | [v1.2.0](verchanglog/v1.2.0.md) | 2026-12-10 | Feature: online/offline now checks instance service logs with environment-level timing; the agent becomes generic nacos-agent with nginx / service roles and log checks |
+| [v1.2.1](verchanglog/v1.2.1.md) | 2026-12-10 | Fix: agent role label unified to service, matching the configuration value |
 
 ### Agent
 
