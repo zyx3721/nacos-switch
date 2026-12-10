@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>Nacos Switch Nginx Agent</h1>
+<h1>Nacos Switch Agent</h1>
 
 <p><b>独立 nginx 操作 Agent</b> — 接收服务端固定任务，注释/恢复 nginx 配置并执行 test/reload，支持自更新</p>
 
@@ -47,7 +47,7 @@ agent/
 ├── go.mod                          Go module，版本以 go.mod 为准
 ├── README.md                       中文说明
 ├── README.en.md                    English README
-├── cmd/nacos-nginx-agent/
+├── cmd/nacos-agent/
 │   ├── main.go                     命令行入口、心跳与任务分发
 │   └── version_marker.go           版本标记，服务端上传时据此识别版本
 └── internal/
@@ -87,10 +87,10 @@ go test ./...
 
 ```bash
 # Linux amd64
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/nacos-nginx-agent-linux-amd64 ./cmd/nacos-nginx-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/nacos-agent-linux-amd64 ./cmd/nacos-agent
 
 # Linux arm64
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/nacos-nginx-agent-linux-arm64 ./cmd/nacos-nginx-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/nacos-agent-linux-arm64 ./cmd/nacos-agent
 ```
 
 `-trimpath` 去掉构建机路径，`-ldflags "-s -w"` 去掉符号表与调试信息，通常能再瘦 20%~30%，代价是无法用 dlv、gdb 直接调试；需要线上排查时另编一份不裁剪的版本。
@@ -100,17 +100,17 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dis
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
   -ldflags "-s -w -X nacos-switch-agent/internal/config.Version=1.0.0" \
-  -o dist/nacos-nginx-agent-linux-amd64 ./cmd/nacos-nginx-agent
+  -o dist/nacos-agent-linux-amd64 ./cmd/nacos-agent
 ```
 
-**必须使用包目录 `./cmd/nacos-nginx-agent`**：该目录下的 `version_marker.go` 会把 `nacos-nginx-agent-version:X.Y.Z` 标记写进产物，服务端上传时据此自动识别版本。只编译 `main.go` 时程序仍能运行，但产物没有该标记，上传时只能手工填写版本号。
+**必须使用包目录 `./cmd/nacos-agent`**：该目录下的 `version_marker.go` 会把 `nacos-agent-version:X.Y.Z` 标记写进产物，服务端上传时据此自动识别版本。只编译 `main.go` 时程序仍能运行，但产物没有该标记，上传时只能手工填写版本号。
 
 发布新版本时同步更新三处版本：
 
 | 位置 | 变量 |
 |:--|:--|
 | `internal/config/config.go` | `Version`（运行期 `-version` 与心跳上报） |
-| `cmd/nacos-nginx-agent/version_marker.go` | `embeddedVersion`（服务端上传识别） |
+| `cmd/nacos-agent/version_marker.go` | `embeddedVersion`（服务端上传识别） |
 | 构建命令 | `-ldflags -X nacos-switch-agent/internal/config.Version=...` |
 
 ## 配置
@@ -122,7 +122,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 1. `-config` 指定的路径（必须存在）
 2. 环境变量 `NS_CONFIG_FILE` 指定的路径（必须存在）
 3. 可执行文件同目录 `config.json`
-4. `/etc/nacos-nginx-agent/config.json`
+4. `/etc/nacos-agent/config.json`
 
 配置文件按严格 JSON 解析：出现未知字段或多余内容会启动失败。
 
@@ -133,12 +133,14 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 | `serverUrl` | `NS_SERVER_URL` | 服务端地址，必须是 http/https 绝对地址 |
 | `token` | `NS_AGENT_TOKEN` | Agent 注册令牌，对应请求头 `X-Agent-Token` |
 | `hostname` | `NS_HOSTNAME` | 上报主机名，留空使用系统主机名 |
+| `role` | `NS_ROLE` | Agent 角色：`nginx`（默认）或 `service` |
+| `logPath` | `NS_LOG_PATH` | 日志路径模板，字符串或字符串数组；仅 `service` 角色生效 |
 | `heartbeatSec` | 无 | 心跳间隔（秒）；0 使用默认值 30，负数启动失败 |
 | `logFile` | `NS_LOG_FILE` | 日志文件路径，留空写入二进制同目录 `agent.log` |
 | `logMaxMb` | `NS_LOG_MAX_MB` | 单个日志文件上限（MB）；0 使用默认值 10，负数启动失败 |
 | `logBackups` | `NS_LOG_BACKUPS` | 保留的历史日志文件个数；0 表示不保留历史，负数启动失败 |
 
-服务名相关：`-name` / `NS_SERVICE_NAME`（默认 `nacos-nginx-agent`）、`-displayname` / `NS_DISPLAY_NAME`（默认 `Nacos Switch Nginx Agent`）。
+服务名相关：`-name` / `NS_SERVICE_NAME`（默认 `nacos-agent`）、`-displayname` / `NS_DISPLAY_NAME`（默认 `Nacos Switch Agent`）。
 
 ### 示例配置
 
@@ -147,12 +149,28 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
   "serverUrl": "http://10.0.0.10:8080",
   "token": "<AGENT_TOKEN>",
   "hostname": "",
+  "role": "nginx",
+  "logPath": [],
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,
   "logBackups": 2
 }
 ```
+
+实例服务主机示例：
+
+```json
+{
+  "serverUrl": "http://10.0.0.10:8080",
+  "token": "<AGENT_TOKEN>",
+  "hostname": "app-01-service",
+  "role": "service",
+  "logPath": ["/data/erp-service/*/logs/default.log"]
+}
+```
+
+`logPath` 支持单个字符串或字符串数组，`*` 可跨级匹配，`**` 保留显式多级；Agent 按实例服务名筛选路径中包含服务名的日志文件，避免 `sunerp-wecom` 误配 `sunerp-wecom-gateway`。
 
 必须填写 `serverUrl` 与 `token`（在「Agent 管理 → Agent 令牌」中创建）。机器标识自动读取 `/etc/machine-id`；缺失时在二进制同目录生成 `.agent-id`。
 
@@ -164,6 +182,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 | `-server` | `NS_SERVER_URL` | 服务端地址 |
 | `-token` | `NS_AGENT_TOKEN` | 注册令牌 |
 | `-hostname` | `NS_HOSTNAME` | 上报主机名 |
+| `-role` | `NS_ROLE` | Agent 角色：`nginx` 或 `service` |
+| `-log-path` | `NS_LOG_PATH` | 日志路径模板，可重复传入，支持逗号或换行分隔 |
 | `-log` | `NS_LOG_FILE` | 日志文件路径 |
 | `-log-max-mb` | `NS_LOG_MAX_MB` | 单个日志文件上限（MB） |
 | `-log-backups` | `NS_LOG_BACKUPS` | 历史日志保留个数 |
@@ -178,10 +198,10 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 
 ```bash
 # 本地开发：显式指定当前目录的配置文件
-./nacos-nginx-agent -config ./config.json
+./nacos-agent -config ./config.json
 
 # 查看版本
-./nacos-nginx-agent -version
+./nacos-agent -version
 ```
 
 `go run` 编译出的临时可执行文件在系统临时目录下，因此「可执行文件同目录 `config.json`」这条默认查找在 `go run` 下不生效；本地开发请用 `-config` 或 `NS_CONFIG_FILE` 指定配置。
@@ -191,26 +211,26 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 ## 安装为服务
 
 ```bash
-sudo mkdir -p /etc/nacos-nginx-agent
-sudo cp config.example.json /etc/nacos-nginx-agent/config.json
-sudo vi /etc/nacos-nginx-agent/config.json
+sudo mkdir -p /etc/nacos-agent
+sudo cp config.example.json /etc/nacos-agent/config.json
+sudo vi /etc/nacos-agent/config.json
 
-sudo ./nacos-nginx-agent -install -config /etc/nacos-nginx-agent/config.json
-sudo systemctl status nacos-nginx-agent
+sudo ./nacos-agent -install -config /etc/nacos-agent/config.json
+sudo systemctl status nacos-agent
 ```
 
-`-install` 会写入 `/etc/systemd/system/nacos-nginx-agent.service`：
+`-install` 会写入 `/etc/systemd/system/nacos-agent.service`：
 
 - `ExecStart` 为安装时二进制的绝对路径，并带上 `-config` 参数
 - `StandardOutput` 与 `StandardError` 均为 `null`，日志由 Agent 自己写入 `agent.log`
-- `SyslogIdentifier=nacos-nginx-agent`
+- `SyslogIdentifier=nacos-agent`
 - `Restart=always`、`RestartSec=10`
 
 二进制路径需保持稳定；安装后移动或改名二进制，请先 `-uninstall` 再重新安装。自定义服务名使用 `-name`，卸载时需带同一个 `-name`：
 
 ```bash
-sudo ./nacos-nginx-agent -install -name nacos-nginx-agent-test
-sudo ./nacos-nginx-agent -uninstall -name nacos-nginx-agent-test
+sudo ./nacos-agent -install -name nacos-agent-test
+sudo ./nacos-agent -uninstall -name nacos-agent-test
 ```
 
 `-uninstall` 只停止服务并删除单元文件，配置与日志保留。
@@ -304,10 +324,10 @@ Agent 回执：
 新版本无法启动或功能异常时：
 
 ```bash
-sudo systemctl stop nacos-nginx-agent
-sudo mv /path/to/nacos-nginx-agent.bak /path/to/nacos-nginx-agent
-sudo systemctl start nacos-nginx-agent
-sudo systemctl status nacos-nginx-agent
+sudo systemctl stop nacos-agent
+sudo mv /path/to/nacos-agent.bak /path/to/nacos-agent
+sudo systemctl start nacos-agent
+sudo systemctl status nacos-agent
 ```
 
 回滚后 Agent 在下一次心跳中上报旧版本号。
@@ -319,7 +339,7 @@ sudo systemctl status nacos-nginx-agent
 | 启动提示未配置服务端地址 | 检查 `serverUrl`、`NS_SERVER_URL` 或 `-server` |
 | 启动提示未配置注册令牌 | 检查 `token`、`NS_AGENT_TOKEN` 或 `-token`；令牌需在「Agent 令牌」中启用 |
 | 心跳/WebSocket 401 | 令牌被停用或删除；主机名绑定不匹配 |
-| Agent 一直离线 | 检查服务端地址、网络、防火墙与 `systemctl status nacos-nginx-agent` |
+| Agent 一直离线 | 检查服务端地址、网络、防火墙与 `systemctl status nacos-agent` |
 | 未找到 nginx 可执行文件 | 将 nginx 加入 PATH，或安装到 `/usr/sbin/nginx`、`/usr/local/nginx/sbin/nginx` 等常见路径 |
 | 配置文件不可读写 | 检查目标文件权限与运行用户 |
 | 未匹配到任何配置文件 | 检查 `confPath` 是否为绝对路径、通配符是否能匹配实际文件 |

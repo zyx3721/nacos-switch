@@ -32,7 +32,7 @@ nacos-switch 把原来只能在 nginx 服务器终端执行的 Nacos 实例批�
 
 | 能力 | 说明 |
 | --- | --- |
-| 多环境 | Nacos 1.x / 2.x / 3.x，地址、命名空间、分组、集群、凭据、并发数保存到 SQLite |
+| 多环境 | Nacos 1.x / 2.x / 3.x，地址、命名空间、分组、集群、凭据、并发数与日志检查参数保存到 SQLite |
 | 实例加载 | 并发拉取服务与实例，空服务跳过，自动分页，展示健康、上下线、临时实例、权重与元数据 |
 | 批量上下线 | 多选、全选本页、按版本保护原属性、已达标跳过、失败项重试 |
 | nginx 联动 | location / upstream server 注释与恢复，`nginx -t`、reload、失败回滚、幂等 |
@@ -100,14 +100,15 @@ nacos-switch/
 │   ├── router/                    app.go、response.go 与各域处理器
 │   │   └── swagger/               OpenAPI 注解、文档模型与 Swagger UI
 │   └── .env.example               环境变量模板
-├── agent/                         部署在 nginx 服务器的 Agent
+├── agent/                         部署在 nginx 或实例服务器的通用 Agent
 │   ├── README.md                  Agent 中文说明
 │   ├── README.en.md               Agent English README
-│   ├── cmd/nacos-nginx-agent/     Agent 入口：参数解析、运行模式与版本标记
+│   ├── cmd/nacos-agent/           Agent 入口：参数解析、运行模式与版本标记
 │   └── internal/
 │       ├── api/                   服务端 HTTP 客户端
 │       ├── config/                本地配置与版本
 │       ├── identity/              机器标识与本地 UUID 回退
+│       ├── logcheck/              实例服务日志路径解析与活跃检查
 │       ├── logging/               日志轮转
 │       ├── service/               systemd 服务安装与卸载
 │       ├── nginx/                 解析、注释、恢复、test/reload
@@ -180,12 +181,8 @@ TASK_TIMEOUT_SEC=60
 # 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会立即清理
 NGINX_BACKUP_KEEP=20
 
-# 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核
-OFFLINE_VERIFY_DELAY_SEC=30
-
-# 上线批次 Nacos 上线后的复核等待秒数，范围 0-600；0 表示不等待立即复核
-# 联动 nginx 时先完成复核，确认实例在线后再恢复 nginx 配置
-ONLINE_VERIFY_DELAY_SEC=30
+# 上下线日志检查参数在控制台「环境配置」中按环境设置：
+# 下线缓冲秒数、每轮等待秒数、最大检查轮数
 
 # 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
 AUDIT_LOG_DAYS=180
@@ -251,6 +248,8 @@ vim config.json
   "serverUrl": "",
   "token": "",
   "hostname": "",
+  "role": "nginx",
+  "logPath": [],
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,
@@ -265,12 +264,14 @@ vim config.json
 | `serverUrl` | 服务端地址，必须是 http/https 绝对地址 | 空 | `NS_SERVER_URL` |
 | `token` | Agent 注册令牌，对应请求头 `X-Agent-Token` | 空 | `NS_AGENT_TOKEN` |
 | `hostname` | 上报主机名，同时作为 Agent 机器标识；留空使用系统主机名。同一台主机部署多个 Agent 时必须为每个实例配置不同值 | 系统主机名 | `NS_HOSTNAME` |
+| `role` | Agent 角色：`nginx` 或 `service`；`service` 用于实例服务日志检查 | `nginx` | `NS_ROLE` |
+| `logPath` | 日志路径模板，字符串或字符串数组；仅 `service` 角色生效，支持 `*` 跨级与 `**` 多级 | 空 | `NS_LOG_PATH` |
 | `heartbeatSec` | 心跳间隔（秒）；0 使用默认值 30，负数启动失败 | `30` | 无 |
 | `logFile` | 日志文件路径，留空写入二进制同目录 `agent.log` | 同目录 `agent.log` | `NS_LOG_FILE` |
 | `logMaxMb` | 单个日志文件上限（MB）；0 使用默认值 10，负数启动失败 | `10` | `NS_LOG_MAX_MB` |
 | `logBackups` | 保留的历史日志文件个数；0 表示不保留历史，负数启动失败 | `2`（共 3 个文件） | `NS_LOG_BACKUPS` |
 
-配置加载优先级为**命令行参数 > 环境变量 > JSON 配置文件 > 默认值**。配置文件查找顺序：`-config` 指定路径 → 环境变量 `NS_CONFIG_FILE` → 可执行文件同目录 `config.json` → `/etc/nacos-nginx-agent/config.json`。
+配置加载优先级为**命令行参数 > 环境变量 > JSON 配置文件 > 默认值**。配置文件查找顺序：`-config` 指定路径 → 环境变量 `NS_CONFIG_FILE` → 可执行文件同目录 `config.json` → `/etc/nacos-agent/config.json` → 旧路径 `/etc/nacos-nginx-agent/config.json`。
 
 Agent 以 `hostname` 作为服务端识别的主机标识。同一台主机部署多个 Agent 实例时，必须为每个实例配置不同的 `hostname`，否则服务端会视为同一 Agent 并互相踢掉长连接。
 
@@ -278,16 +279,16 @@ Agent 以 `hostname` 作为服务端识别的主机标识。同一台主机部�
 
 ```bash
 # 本地开发：显式指定当前目录的配置文件
-go run ./cmd/nacos-nginx-agent --config config.json
+go run ./cmd/nacos-agent --config config.json
 
 # 编译出二进制后再运行
-go build -o nacos-nginx-agent ./cmd/nacos-nginx-agent
-./nacos-nginx-agent --config config.json
+go build -o nacos-agent ./cmd/nacos-agent
+./nacos-agent --config config.json
 ```
 
 > **说明**：`go run` 编译出的临时可执行文件在系统临时目录下，因此「可执行文件同目录 `config.json`」这条默认查找**在 `go run` 下不生效**，本地开发必须用 `--config` 或环境变量 `NS_CONFIG_FILE` 指定配置；编译成二进制并放在配置文件同目录后，才可以省掉 `--config`。
 >
-> **注意**：`go run ./cmd/nacos-nginx-agent` 指向**包目录**，会编译该目录下全部源文件（含 `version_marker.go` 的版本标记）；`go run ./cmd/nacos-nginx-agent/main.go` 只编译单个文件，虽能启动，但产物不含版本标记，上传到管理端时无法自动识别版本。对外发布的二进制请始终使用包目录构建，详见 [4.3](#43-agent-构建与配置)。
+> **注意**：`go run ./cmd/nacos-agent` 指向**包目录**，会编译该目录下全部源文件（含 `version_marker.go` 的版本标记）；`go run ./cmd/nacos-agent/main.go` 只编译单个文件，虽能启动，但产物不含版本标记，上传到管理端时无法自动识别版本。对外发布的二进制请始终使用包目录构建，详见 [4.3](#43-agent-构建与配置)。
 >
 > 日志默认写入二进制同目录的 `agent.log`，轮转上限与保留个数可调：`-log-max-mb`（默认 10 MB）、`-log-backups`（默认 2，即共 3 个文件），对应环境变量 `NS_LOG_MAX_MB`、`NS_LOG_BACKUPS`；日志路径可用 `-log` 或 `logFile` 覆盖。需要安装为系统服务时用 `-install`，见 [4.3](#43-agent-构建与配置)。
 
@@ -383,12 +384,8 @@ TASK_TIMEOUT_SEC=60
 # 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会立即清理
 NGINX_BACKUP_KEEP=20
 
-# 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核
-OFFLINE_VERIFY_DELAY_SEC=30
-
-# 上线批次 Nacos 上线后的复核等待秒数，范围 0-600；0 表示不等待立即复核
-# 联动 nginx 时先完成复核，确认实例在线后再恢复 nginx 配置
-ONLINE_VERIFY_DELAY_SEC=30
+# 上下线日志检查参数在控制台「环境配置」中按环境设置：
+# 下线缓冲秒数、每轮等待秒数、最大检查轮数
 
 # 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
 AUDIT_LOG_DAYS=180
@@ -603,12 +600,8 @@ TASK_TIMEOUT_SEC=60
 # 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会立即清理
 NGINX_BACKUP_KEEP=20
 
-# 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核
-OFFLINE_VERIFY_DELAY_SEC=30
-
-# 上线批次 Nacos 上线后的复核等待秒数，范围 0-600；0 表示不等待立即复核
-# 联动 nginx 时先完成复核，确认实例在线后再恢复 nginx 配置
-ONLINE_VERIFY_DELAY_SEC=30
+# 上下线日志检查参数在控制台「环境配置」中按环境设置：
+# 下线缓冲秒数、每轮等待秒数、最大检查轮数
 
 # 审计日志保留天数，范围 1-3650；同时清理过期操作记录与 Agent 任务
 AUDIT_LOG_DAYS=180
@@ -694,6 +687,8 @@ vim config.json
   "serverUrl": "",
   "token": "",
   "hostname": "",
+  "role": "nginx",
+  "logPath": [],
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,
@@ -707,10 +702,10 @@ vim config.json
 
 ```bash
 # Linux amd64
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/nacos-nginx-agent ./cmd/nacos-nginx-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/nacos-agent ./cmd/nacos-agent
 
 # Linux arm64
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/nacos-nginx-agent-arm64 ./cmd/nacos-nginx-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/nacos-agent-arm64 ./cmd/nacos-agent
 ```
 
 > **参数解释**：
@@ -724,20 +719,26 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dis
 >   - `-w`：去掉 DWARF 调试信息
 >   - 两项合用通常能再缩小 20%~30% 体积，代价是产物无法用 dlv、gdb 直接调试；需要线上排查时请另编一份不带裁剪的版本
 >
-> **说明**：**必须使用包目录 `./cmd/nacos-nginx-agent`**：该目录下的 `version_marker.go` 会写入 `nacos-nginx-agent-version:X.Y.Z` 标记，管理端上传二进制时据此自动识别版本。若只编译 `cmd/nacos-nginx-agent/main.go`，程序仍能运行，但产物不含该标记，上传时只能手工填写版本号。
+> **说明**：**必须使用包目录 `./cmd/nacos-agent`**：该目录下的 `version_marker.go` 会写入 `nacos-agent-version:X.Y.Z` 标记，管理端上传二进制时据此自动识别版本。若只编译 `cmd/nacos-agent/main.go`，程序仍能运行，但产物不含该标记，上传时只能手工填写版本号。
 >
-> 发布新版本时同步修改两处版本号：`internal/config/config.go` 的 `Version`（运行期上报）与 `cmd/nacos-nginx-agent/version_marker.go` 的 `embeddedVersion`（服务端识别）。
+> 发布新版本时同步修改两处版本号：`internal/config/config.go` 的 `Version`（运行期上报）与 `cmd/nacos-agent/version_marker.go` 的 `embeddedVersion`（服务端识别）。
 
 4. 运行 Agent 服务：
 
 ```bash
-./nacos-nginx-agent -install
-systemctl status nacos-nginx-agent
+# nginx 主机（默认角色）
+./nacos-agent -install
+systemctl status nacos-agent
+
+# 实例服务主机：日志检查角色
+./nacos-agent -install -role service -log-path '/data/erp-service/*/logs/default.log'
 ```
 
-`-install` 会自动写入 `/etc/systemd/system/nacos-nginx-agent.service`（`ExecStart` 为安装时二进制的绝对路径并带 `-config`，`StandardOutput` 与 `StandardError` 为 `null`，`SyslogIdentifier=nacos-nginx-agent`），日志由 Agent 自己写入二进制同目录的 `agent.log`。
+`-install` 会自动写入 `/etc/systemd/system/nacos-agent.service`（`ExecStart` 为安装时二进制的绝对路径并带 `-config`，`StandardOutput` 与 `StandardError` 为 `null`，`SyslogIdentifier=nacos-agent`），日志由 Agent 自己写入二进制同目录的 `agent.log`。安装时若检测到旧 `nacos-nginx-agent` 服务，会停止并移除旧单元后安装新服务。
 
-二进制放在哪个目录都可以（当前目录、`/opt/nacos-nginx-agent/`、`/usr/local/bin/` 均可），只要满足：
+`-role` 支持 `nginx`（默认）与 `service`；`service` 角色必须配置至少一个 `-log-path`，也可在配置文件中写 `"logPath": ["/data/erp-service/*/logs/default.log"]`。`logPath` 支持单个字符串或字符串数组，`*` 可跨级匹配，`**` 保留显式多级；Agent 按实例服务名筛选路径中包含服务名的日志文件。同一台主机同时需要 nginx 与日志检查时，部署两个 Agent 实例并配置不同 `hostname`。
+
+二进制放在哪个目录都可以（当前目录、`/opt/nacos-agent/`、`/usr/local/bin/` 均可），只要满足：
 
 - **路径稳定**：不要放在 `/tmp`、解压即弃的目录或会被清理的位置
 - **就位后再安装**：安装后再移动或改名二进制，需 `-uninstall` 重新安装
@@ -746,19 +747,19 @@ systemctl status nacos-nginx-agent
 
 ```bash
 # 配置 systemd
-cat > /etc/systemd/system/nacos-nginx-agent.service <<EOF
+cat > /etc/systemd/system/nacos-agent.service <<EOF
 [Unit]
-Description=Nacos Switch Nginx Agent
+Description=Nacos Switch Agent
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
 # 改成二进制的实际绝对路径
-ExecStart=/data/nacos-switch/agent/nacos-nginx-agent -config /data/nacos-switch/agent/config.json
+ExecStart=/data/nacos-switch/agent/nacos-agent -config /data/nacos-switch/agent/config.json
 StandardOutput=null
 StandardError=null
-SyslogIdentifier=nacos-nginx-agent
+SyslogIdentifier=nacos-agent
 Restart=always
 RestartSec=10
 
@@ -767,16 +768,16 @@ WantedBy=multi-user.target
 EOF
 # 重载服务配置并启动
 systemctl daemon-reload
-systemctl start nacos-nginx-agent
+systemctl start nacos-agent
 # 设置开机自启
-systemctl enable --now nacos-nginx-agent
+systemctl enable --now nacos-agent
 ```
 
 5. 升级与回滚：
 
 升级通过管理端「Agent 管理 → Agent 更新」完成（Agent 仅以 Linux 服务方式部署）：先上传新版本二进制，服务端按文件架构自动归档到 `linux/amd64` 或 `linux/arm64` 槽位，再在 Agent 列表点击「更新」推送单机，或在「Agent 更新」中按全部主机 / 指定 IP / CIDR / IP 范围批量推送。开启全局 `AUTO_UPDATE` 或单台 Agent 的自动更新后，Agent 心跳发现服务端存在更高版本时会自动下发更新；服务端按 Agent 上报的架构选择对应最新二进制，版本不高于当前版本时跳过，未上传对应架构二进制的主机也会跳过并给出提示。
 
-Agent 收到 `update` 任务后下载到 `<二进制>.new`，校验 SHA-256，把当前二进制备份为 `<二进制>.bak` 并替换，随后启动新进程并退出旧进程；新版本启动后会重新心跳并上报版本。升级失败或新版本无法启动时，把 `<二进制>.bak` 改回原文件名并执行 `systemctl restart nacos-nginx-agent`（安装时自定义的服务名以其为准）即可回滚；回滚后服务端会在下一次心跳中恢复为旧版本号。
+Agent 收到 `update` 任务后下载到 `<二进制>.new`，校验 SHA-256，把当前二进制备份为 `<二进制>.bak` 并替换，随后启动新进程并退出旧进程；新版本启动后会重新心跳并上报版本。升级失败或新版本无法启动时，把 `<二进制>.bak` 改回原文件名并执行 `systemctl restart nacos-agent`（安装时自定义的服务名以其为准）即可回滚；回滚后服务端会在下一次心跳中恢复为旧版本号。
 
 ## 4.4 前端构建与配置
 
@@ -1056,6 +1057,9 @@ server {
 | 用户名 / 密码 | 开启鉴权时填写；密码加密存储 |
 | AccessToken | 可手工指定；为空自动登录获取 |
 | 并发数 | 1-64 |
+| 下线缓冲秒数 | 0-600，默认 10；下线动作完成后等待该时长再开始日志检查 |
+| 每轮等待秒数 | 1-60，默认 5；每轮日志检查前的等待窗口 |
+| 最大检查轮数 | 1-20，默认 4；最多轮询次数 |
 | 默认 nginx 目标 | 可多选，执行时可覆盖；一个环境可绑定多台 nginx |
 | 启用 | 停用后不出现在执行页 |
 
@@ -1067,17 +1071,17 @@ server {
 2. 使用搜索与状态筛选；多选或「全选本页」。
 3. 点击「上线」或「下线」，确认弹窗展示数量与本次联动的 nginx 目标（可多选）。
 4. 执行中通过 SSE 查看进度；结束后可「重试失败项」，重试会强制同步 nginx，避免 Nacos 已达标时跳过未恢复的目标。
-5. 下线批次执行完成后进入复核等待，默认 30 秒；进度弹窗显示倒计时，随后重新拉取 Nacos 实例列表确认目标实例 `enabled=false`，并展示逐实例复核结果。
-6. 上线批次在 Nacos 上线后同样进入复核等待，确认实例 `enabled=true` 后再恢复 nginx 配置；复核未通过的实例不会恢复 nginx。
+5. 下线批次执行完成后进入下线缓冲，默认 10 秒；进度弹窗显示倒计时，随后按环境配置的每轮间隔与最大轮数检查实例服务器日志，本轮窗口内无新写入即确认静默，并展示逐实例检查结果。
+6. 上线批次在 Nacos 上线后立即恢复 nginx；恢复成功的实例直接完成并跳过日志检查，只有未识别到 nginx 配置的实例进入日志轮询，本轮有新写入即确认恢复。
 
 执行语义：
 
 | 动作 | 顺序 | 失败处理 |
 | --- | --- | --- |
-| 下线 | 注释全部 nginx 目标 → 各目标 `nginx -t` → reload → Nacos 下线 → 等待复核 → 确认实例离线 | 任一 nginx 目标失败：回滚已注释目标，不下线 Nacos；Nacos 失败：尝试恢复本次已注释目标，成功提示已恢复，失败提示立即人工检查；复核未通过：批次状态不变，单独标记复核结果 |
-| 上线 | Nacos 上线 → 等待复核 → 确认实例在线 → 恢复全部 nginx 目标 → test → reload | Nacos 失败：不处理 nginx；复核未通过：不恢复 nginx；某个目标失败：实例失败，其他目标保持已恢复 |
+| 下线 | 注释全部 nginx 目标 → 各目标 `nginx -t` → reload → Nacos 下线 → 下线缓冲 → 轮询日志静默 | 任一 nginx 目标失败：回滚已注释目标，不下线 Nacos；Nacos 失败：尝试恢复本次已注释目标，成功提示已恢复，失败提示立即人工检查；日志检查未通过：批次状态不变，单独标记日志检查结果 |
+| 上线 | Nacos 上线 → 立即恢复全部 nginx 目标 → test → reload → 仅无 nginx 配置的实例轮询日志写入 | Nacos 失败：不处理 nginx；nginx 恢复失败：实例失败；日志检查未通过：实例失败 |
 
-复核等待时长分别由 `OFFLINE_VERIFY_DELAY_SEC` 与 `ONLINE_VERIFY_DELAY_SEC` 控制，默认均为 30 秒，范围 0-600；`0` 表示不等待、立即复核。没有成功操作的实例时跳过复核。复核只覆盖本次成功操作的实例，不会改动批次原有的成功/失败统计。
+下线缓冲、每轮等待与最大轮数在控制台「环境配置」中添加或编辑环境时设置，默认缓冲 10 秒、每轮 5 秒、最多 4 轮。日志检查只覆盖本次成功操作的实例；下线检查未通过不改变批次成功/失败统计，上线检查未通过会将实例标记失败。
 
 ## 5.3 Nginx 配置
 
@@ -1111,8 +1115,6 @@ server {
 | --- | --- | --- |
 | `TASK_TIMEOUT_SEC` | 60 | Agent 任务超时秒数，范围 5-600 |
 | `NGINX_BACKUP_KEEP` | 20 | 失败或回滚时保留的 nginx 备份上限，范围 1-200；成功 reload 的备份会被立即清理 |
-| `OFFLINE_VERIFY_DELAY_SEC` | 30 | 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示不等待立即复核 |
-| `ONLINE_VERIFY_DELAY_SEC` | 30 | 上线批次 Nacos 上线后的复核等待秒数，范围 0-600；0 表示不等待立即复核 |
 | `AUDIT_LOG_DAYS` | 180 | 审计日志保留天数，范围 1-3650；同时清理过期批次记录与 Agent 任务 |
 | `ACCESS_ALLOWLIST` | 空 | 逗号分隔的 CIDR 或 IP；留空不限制 |
 | `AUTO_UPDATE` | false | 全局 Agent 自动更新开关 |
@@ -1168,6 +1170,8 @@ server {
 | GET | `/api/environments/{id}/instances` | 加载环境实例 |
 
 环境新增/更新请求支持 `nginxTargetIds` 数组；旧的 `nginxTargetId` 单值继续兼容，列表为空时按单值处理。
+
+环境新增/更新请求支持 `verifyBufferSec`、`verifyIntervalSec`、`verifyMaxAttempts` 三个字段，默认 10 / 5 / 4，范围分别为 0-600、1-60、1-20；`verifyBufferSec` 为 0 表示下线后不缓冲。
 
 ### 6.2.4 nginx 目标
 
@@ -1233,22 +1237,22 @@ server {
 | GET | `/api/agent/ws` | WebSocket |
 | GET | `/api/agent/download` | 下载二进制 |
 | POST | `/api/agent/tasks/{key}/result` | HTTP 兜底回执 |
-| GET | `/download/nacos-nginx-agent` | 公开首次下载 |
+| GET | `/download/nacos-agent` | 公开首次下载 |
 
 # 七、数据库说明
 
 | 表 | 主要字段 |
 | --- | --- |
-| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、默认 nginx 目标（可多个） |
+| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、默认 nginx 目标（可多个） |
 | `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | 名称、Agent、配置文件、启用、备注 |
-| `agent` | UUID、主机、平台/架构、版本、IP、状态、自动更新、心跳 |
+| `agent` | UUID、主机、平台/架构、版本、IP、角色、日志路径、本机 IP、状态、自动更新、心跳 |
 | `agent_token` | 注册令牌、名称、绑定主机、启用状态、最后使用时间 |
 | `agent_binary` | 平台、架构、版本、Go 版本、文件名、路径、SHA-256、大小；平台与架构唯一 |
 | `agent_task` | 任务键、Agent、类型、参数、状态、结果、错误、来源 IP |
-| `operation` | 环境、动作、nginx 目标、来源 IP、计数、状态、复核状态与时间、时间 |
+| `operation` | 环境、动作、nginx 目标、来源 IP、计数、状态、日志检查状态/阶段/轮次与时间 |
 | `operation_nginx_target` | 批次创建时的 nginx 目标快照（ID、名称、顺序） |
-| `operation_item` | 批次、服务、IP、端口、集群、原状态、结果、nginx 结果、每个目标的 nginx 结果、复核结果、耗时 |
+| `operation_item` | 批次、服务、IP、端口、集群、原状态、结果、nginx 结果、每个目标的 nginx 结果、日志检查结果/轮次/路径、耗时 |
 | `nginx_change` | 目标、批次、地址、类型、行号、备份文件、状态 |
 | `audit_log` | 时间、模块、来源 IP、操作、目标、详情、结果、关联批次 ID |
 | `app_secret` | 凭据加密密钥（首次启动生成并持久化） |
@@ -1274,9 +1278,16 @@ server {
   "hostname": "nginx-01",
   "platform": "linux",
   "arch": "amd64",
-  "version": "0.1.0"
+  "version": "2.0.0",
+  "role": "service",
+  "logPaths": ["/data/erp-service/*/logs/default.log"],
+  "ips": ["172.18.0.168", "10.0.0.168"]
 }
 ```
+
+- `role`：`nginx`（默认）或 `service`。
+- `logPaths`：日志路径模板数组，仅 `service` 角色有效；兼容旧字段 `logPath` 字符串。
+- `ips`：Agent 本机非回环 IP 列表，服务端按实例 IP 匹配 `service` Agent。
 
 心跳响应：
 
@@ -1319,6 +1330,9 @@ Agent 回执：
 | `list_changes` | `confPath` | 标记列表 |
 | `restore_backup` | `confPath`、`backupFile` | changed、message（成功后安全备份已清理） |
 | `update` | `version`、`sha256`、`downloadUrl` | version、sha256 |
+| `log_check` | `knownServices`、`items[]{serviceName,windowSec}` | items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error} |
+
+`log_check` 只由 `service` 角色执行，返回 `active = now - mtime <= windowSec`；服务端按 `knownServices` 做最长服务名归属，避免同前缀服务误匹配。
 
 ## 8.5 更新流程
 
@@ -1333,6 +1347,8 @@ Agent 回执：
 
 - 只接受固定任务类型，不执行任意 Shell。
 - `confPath` 支持多行绝对路径与 `*` 通配符；由控制台目标配置下发，Agent 只展开并处理匹配到的普通文件。
+- `logPath` 只来自 Agent 本地配置，服务端任务不能指定任意路径；Agent 只对匹配文件执行 `stat`，不读取日志内容。
+- 日志路径必须是绝对路径并拒绝 `..`；`*` 跨级匹配，`**` 显式多级，最大遍历目录 20000、最大匹配文件 200。
 - 备份文件必须符合 `<conf>.nacos-switch.bak.*` 命名，默认与配置文件同目录。
 - 同一配置文件串行修改（进程内互斥 + 锁文件）。
 - 修改前备份，`nginx -t` 或 reload 失败自动回滚；回滚后执行 `nginx -t` 校验，不自动 reload。

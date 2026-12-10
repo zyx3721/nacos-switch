@@ -67,8 +67,8 @@
 | --- | --- |
 | 环境管理 | Nacos 1.x / 2.x / 3.x 环境的添加、编辑、复制、删除、启停与连通性测试 |
 | 实例加载 | 并发拉取服务与实例，空服务跳过，自动分页；展示健康、上下线、临时实例、权重与元数据 |
-| 批量上下线 | 跨服务多选/全选，按版本回传原属性；已达标实例跳过；上线下线批次结束后分别等待可配置时长并复核注册中心状态；支持失败项重试 |
-| nginx 联动 | 下线先注释本次批次绑定的全部 nginx 目标，再下线 Nacos；任一台失败回滚且不下线，Nacos 下线失败自动恢复已注释目标；上线先上线 Nacos，复核确认实例在线后再恢复全部目标配置 |
+| 批量上下线 | 跨服务多选/全选，按版本回传原属性；已达标实例跳过；上下线后按环境配置执行日志检查：下线先缓冲再轮询日志静默，上线仅对无 nginx 配置的实例轮询日志写入；支持失败项重试 |
+| nginx 联动 | 下线先注释本次批次绑定的全部 nginx 目标，再下线 Nacos；任一台失败回滚且不下线，Nacos 下线失败自动恢复已注释目标；上线先上线 Nacos，再立即恢复全部目标配置，恢复成功的实例跳过日志检查 |
 | 配置保护 | 修改前备份、临时文件原子替换、`nginx -t` 通过后 reload、失败自动回滚并校验；成功 reload 后删除本次备份，失败保留备份用于排查 |
 | Agent 管理 | 注册令牌、心跳、在线状态、版本、任务记录、Linux 二进制托管与推送更新 |
 | 批量执行 | 批次、实例明细、nginx 变更、来源 IP、耗时、错误与 CSV 导出 |
@@ -102,7 +102,7 @@ flowchart LR
   end
 
   subgraph NginxHost["业务 nginx 服务器"]
-    AGENT["nacos-nginx-agent"]
+    AGENT["nacos-agent"]
     CONF["nginx 配置"]
   end
 
@@ -124,8 +124,8 @@ flowchart LR
 
 1. 服务端按环境并发加载服务与实例，返回浏览器多选。
 2. 批量下线时，服务端先让 Agent 注释本次批次绑定的全部 nginx 目标并 reload，全部成功后才调用 Nacos 下线；任一目标失败则回滚已注释目标并停止下线。
-3. 下线批次执行完成后进入复核等待，默认 30 秒，随后重新拉取 Nacos 实例列表确认目标实例已离线，结果写入批次并推送前端。
-4. 批量上线时，服务端先调用 Nacos 上线，随后进入复核等待并确认实例在线；联动 nginx 时，只有复核通过的实例才会让 Agent 恢复全部绑定目标并 reload。
+3. 下线批次执行完成后进入下线缓冲，默认 10 秒，随后按环境配置的每轮间隔与最大轮数检查实例服务器日志；本轮窗口内无新写入即确认静默，结果写入批次并推送前端。
+4. 批量上线时，服务端先调用 Nacos 上线，随后立即恢复 nginx；恢复成功的实例直接完成并跳过日志检查，只有未识别到 nginx 配置的实例才进入日志轮询，本轮有新写入即确认恢复。
 5. 每个实例结果写入批次记录；SSE 实时推送进度，结束后可重试失败项。
 6. Agent 通过心跳与 WebSocket 保持在线，服务端可推送二进制更新。
 
@@ -136,7 +136,7 @@ flowchart LR
 | `POST` | `/api/agent/heartbeat` | 使用注册令牌直连，上报机器标识、心跳与版本 |
 | `GET` | `/api/agent/ws` | WebSocket 长连接，接收任务与更新 |
 | `GET` | `/api/agent/download` | 下载 Agent 二进制 |
-| `GET` | `/download/nacos-nginx-agent` | 首次部署公开下载 |
+| `GET` | `/download/nacos-agent` | 首次部署公开下载 |
 
 认证头：`X-Agent-Token`；Agent 标识通过心跳请求体与 WebSocket 查询参数中的 `uuid` 传递。完整字段见 [docs/agent-protocol.md](docs/agent-protocol.md)。
 
@@ -160,7 +160,7 @@ cp .env.example .env
 go run ./cmd/server
 ```
 
-默认监听 `127.0.0.1:8080`，数据库 `./data/nacos_switch.db`。后端可用 `-env` 指定配置文件，未指定时依次查找当前目录 `.env`、`backend/.env` 与可执行文件同目录 `.env`；已存在的环境变量优先。任务超时、nginx 备份保留、上下线复核等待、审计日志保留、CIDR 白名单与 Agent 自动更新支持环境变量、`.env` 与命令行参数，详见 [docs/manual.md](docs/manual.md) 的 2.3 节。
+默认监听 `127.0.0.1:8080`，数据库 `./data/nacos_switch.db`。后端可用 `-env` 指定配置文件，未指定时依次查找当前目录 `.env`、`backend/.env` 与可执行文件同目录 `.env`；已存在的环境变量优先。任务超时、nginx 备份保留、审计日志保留、CIDR 白名单与 Agent 自动更新支持环境变量、`.env` 与命令行参数；上下线日志检查的下线缓冲、每轮等待与最大轮数改为环境级配置，在控制台「环境配置」中添加或编辑环境时设置，详见 [docs/manual.md](docs/manual.md) 的 2.3 节。
 
 ### 2. 启动控制台
 
@@ -177,31 +177,50 @@ npm run dev
 服务端已上传托管二进制时，可在目标主机直接拉取，无需令牌：
 
 ```bash
-curl -fLo nacos-nginx-agent "http://<服务端地址>/download/nacos-nginx-agent?platform=linux&arch=amd64"
-chmod +x nacos-nginx-agent
+curl -fLo nacos-agent "http://<服务端地址>/download/nacos-agent?platform=linux&arch=amd64"
+chmod +x nacos-agent
 ```
 
 也可从源码编译：
 
 ```bash
 cd agent
-go build -trimpath -ldflags "-s -w" -o nacos-nginx-agent ./cmd/nacos-nginx-agent
+go build -trimpath -ldflags "-s -w" -o nacos-agent ./cmd/nacos-agent
 ```
 
 Linux：
 
 ```bash
-sudo mkdir -p /etc/nacos-nginx-agent
-sudo tee /etc/nacos-nginx-agent/config.json >/dev/null <<'EOF'
+sudo mkdir -p /etc/nacos-agent
+sudo tee /etc/nacos-agent/config.json >/dev/null <<'EOF'
 {
   "serverUrl": "http://10.0.0.10:8080",
   "token": "<AGENT_TOKEN>",
-  "hostname": ""
+  "hostname": "",
+  "role": "nginx"
 }
 EOF
-sudo ./nacos-nginx-agent -install
-sudo systemctl status nacos-nginx-agent
+sudo ./nacos-agent -install
+sudo systemctl status nacos-agent
 ```
+
+实例服务主机使用 `service` 角色并配置日志路径模板：
+
+```json
+{
+  "serverUrl": "http://10.0.0.10:8080",
+  "token": "<AGENT_TOKEN>",
+  "hostname": "app-01-service",
+  "role": "service",
+  "logPath": ["/data/erp-service/*/logs/default.log", "/opt/apps/*/logs/default.log"]
+}
+```
+
+```bash
+sudo ./nacos-agent -install -role service -log-path '/data/erp-service/*/logs/default.log'
+```
+
+`logPath` 支持单个字符串或字符串数组，`*` 可跨级匹配，`**` 保留显式多级；Agent 会按实例服务名筛选路径中包含服务名的日志文件。同一台主机同时需要 nginx 与日志检查时，部署两个 Agent 实例并配置不同 `hostname`。
 
 必须填写 `serverUrl` 与 `token`（「Agent 管理 → Agent 令牌」中创建）。nginx 可执行文件由 Agent 自动从 PATH 与常见路径探测，配置文件在控制台「Nginx 配置」目标中按行填写；Agent 以 `hostname` 作为机器标识（留空使用系统主机名），同一台主机部署多个 Agent 时需为每个实例配置不同 `hostname`。
 
@@ -249,8 +268,6 @@ data/
 | `AGENT_TOKEN` | 空 | Agent 注册令牌初始值；留空自动生成并保存到 SQLite |
 | `TASK_TIMEOUT_SEC` | `60` | Agent 任务超时秒数，范围 5-600 |
 | `NGINX_BACKUP_KEEP` | `20` | 失败或回滚时保留的 nginx 备份上限，范围 1-200 |
-| `OFFLINE_VERIFY_DELAY_SEC` | `30` | 下线批次执行完成后的复核等待秒数，范围 0-600；0 表示立即复核 |
-| `ONLINE_VERIFY_DELAY_SEC` | `30` | 上线批次 Nacos 上线后的复核等待秒数，范围 0-600；联动 nginx 时复核通过后再恢复配置 |
 | `AUDIT_LOG_DAYS` | `180` | 审计日志保留天数，范围 1-3650 |
 | `ACCESS_ALLOWLIST` | 空 | 访问白名单，逗号分隔的 CIDR 或 IP；留空不限制 |
 | `AUTO_UPDATE` | `false` | Agent 自动更新开关，取值 `true` / `false` |
@@ -310,7 +327,7 @@ docker pull registry.cn-shenzhen.aliyuncs.com/zyx3721/nacos-switch:latest
 | Windows x86_64 | `nacos-switch_<版本>_windows_amd64.zip` |
 | Windows ARM64 | `nacos-switch_<版本>_windows_arm64.zip` |
 | 前端界面（以上任意平台都需要） | `nacos-switch-frontend_<版本>.tar.gz` |
-| Agent（仅 Linux，按 Nginx 服务器架构选，在 Agent Release 中下载） | `nacos-nginx-agent_<版本>_linux_amd64.tar.gz`、`nacos-nginx-agent_<版本>_linux_arm64.tar.gz` |
+| Agent（仅 Linux，按 Nginx 服务器架构选，在 Agent Release 中下载） | `nacos-agent_<版本>_linux_amd64.tar.gz`、`nacos-agent_<版本>_linux_arm64.tar.gz` |
 | 校验和 | `SHA256SUMS` |
 
 后端包内是 `nacos-switch` 可执行文件、`.env.example` 与 `README.txt`；前端包内是 Nitro SSR 的 `.output` 产物。后端二进制无外部运行时依赖，下载后可直接运行；前端 SSR 需要目标机器上安装 Node.js。
@@ -545,14 +562,15 @@ nacos-switch/
 │   ├── router/                    app.go、response.go 与各域处理器
 │   │   └── swagger/               OpenAPI 注解、文档模型与 Swagger UI
 │   └── .env.example               环境变量模板
-├── agent/                         部署在 nginx 服务器的 Agent
+├── agent/                         部署在 nginx 或实例服务器的通用 Agent
 │   ├── README.md                  Agent 中文说明
 │   ├── README.en.md               Agent English README
-│   ├── cmd/nacos-nginx-agent/     Agent 入口：参数解析、运行模式与版本标记
+│   ├── cmd/nacos-agent/           Agent 入口：参数解析、运行模式与版本标记
 │   └── internal/
 │       ├── api/                   服务端 HTTP 客户端
 │       ├── config/                本地配置与版本
 │       ├── identity/              机器标识与本地 UUID 回退
+│       ├── logcheck/              实例服务日志路径解析与活跃检查
 │       ├── logging/               日志轮转
 │       ├── service/               systemd 服务安装与卸载
 │       ├── nginx/                 解析、注释、恢复、test/reload

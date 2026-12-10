@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>Nacos Switch Nginx Agent</h1>
+<h1>Nacos Switch Agent</h1>
 
 <p><b>Standalone nginx operations agent</b> — executes fixed server tasks, comments/restores nginx configuration, runs test/reload and supports self-update</p>
 
@@ -47,7 +47,7 @@ agent/
 ├── go.mod                          Go module; version follows go.mod
 ├── README.md                       Chinese README
 ├── README.en.md                    English README
-├── cmd/nacos-nginx-agent/
+├── cmd/nacos-agent/
 │   ├── main.go                     CLI entry, heartbeat and task dispatch
 │   └── version_marker.go           Version marker scanned by the server on upload
 └── internal/
@@ -87,10 +87,10 @@ Cross-compilation:
 
 ```bash
 # Linux amd64
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/nacos-nginx-agent-linux-amd64 ./cmd/nacos-nginx-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/nacos-agent-linux-amd64 ./cmd/nacos-agent
 
 # Linux arm64
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/nacos-nginx-agent-linux-arm64 ./cmd/nacos-nginx-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/nacos-agent-linux-arm64 ./cmd/nacos-agent
 ```
 
 `-trimpath` removes build-host paths; `-ldflags "-s -w"` removes symbols and debug information, usually shrinking the binary by another 20-30%. The trade-off is that dlv and gdb cannot debug it directly; build an unstripped copy when production debugging is needed.
@@ -100,17 +100,17 @@ Injecting the version:
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
   -ldflags "-s -w -X nacos-switch-agent/internal/config.Version=1.0.0" \
-  -o dist/nacos-nginx-agent-linux-amd64 ./cmd/nacos-nginx-agent
+  -o dist/nacos-agent-linux-amd64 ./cmd/nacos-agent
 ```
 
-**Always build the package `./cmd/nacos-nginx-agent`**: `version_marker.go` in that directory embeds `nacos-nginx-agent-version:X.Y.Z`, which the server scans to identify uploaded versions. Building only `main.go` still runs, but the artifact has no marker, so the version must be entered manually on upload.
+**Always build the package `./cmd/nacos-agent`**: `version_marker.go` in that directory embeds `nacos-agent-version:X.Y.Z`, which the server scans to identify uploaded versions. Building only `main.go` still runs, but the artifact has no marker, so the version must be entered manually on upload.
 
 Keep three version locations in sync for a release:
 
 | Location | Variable |
 |:--|:--|
 | `internal/config/config.go` | `Version` (runtime `-version` and heartbeat) |
-| `cmd/nacos-nginx-agent/version_marker.go` | `embeddedVersion` (server upload detection) |
+| `cmd/nacos-agent/version_marker.go` | `embeddedVersion` (server upload detection) |
 | Build command | `-ldflags -X nacos-switch-agent/internal/config.Version=...` |
 
 ## Configuration
@@ -122,7 +122,7 @@ Config file lookup order:
 1. The path given by `-config` (must exist)
 2. The path in `NS_CONFIG_FILE` (must exist)
 3. `config.json` next to the executable
-4. `/etc/nacos-nginx-agent/config.json`
+4. `/etc/nacos-agent/config.json`
 
 The JSON file is parsed strictly: unknown fields or trailing content make startup fail.
 
@@ -133,12 +133,14 @@ The JSON file is parsed strictly: unknown fields or trailing content make startu
 | `serverUrl` | `NS_SERVER_URL` | Server URL; must be an absolute http/https URL |
 | `token` | `NS_AGENT_TOKEN` | Agent registration token, sent as `X-Agent-Token` |
 | `hostname` | `NS_HOSTNAME` | Reported hostname; empty uses the system hostname |
+| `role` | `NS_ROLE` | Agent role: `nginx` (default) or `service` |
+| `logPath` | `NS_LOG_PATH` | Log path templates, string or string array; only used by `service` |
 | `heartbeatSec` | none | Heartbeat interval in seconds; 0 uses 30, negative values fail startup |
 | `logFile` | `NS_LOG_FILE` | Log path; empty writes `agent.log` next to the executable |
 | `logMaxMb` | `NS_LOG_MAX_MB` | Max log file size in MB; 0 uses 10, negative values fail startup |
 | `logBackups` | `NS_LOG_BACKUPS` | Retained history files; 0 keeps no history, negative values fail startup |
 
-Service name: `-name` / `NS_SERVICE_NAME` (default `nacos-nginx-agent`), `-displayname` / `NS_DISPLAY_NAME` (default `Nacos Switch Nginx Agent`).
+Service name: `-name` / `NS_SERVICE_NAME` (default `nacos-agent`), `-displayname` / `NS_DISPLAY_NAME` (default `Nacos Switch Agent`).
 
 ### Example configuration
 
@@ -147,12 +149,28 @@ Service name: `-name` / `NS_SERVICE_NAME` (default `nacos-nginx-agent`), `-displ
   "serverUrl": "http://10.0.0.10:8080",
   "token": "<AGENT_TOKEN>",
   "hostname": "",
+  "role": "nginx",
+  "logPath": [],
   "heartbeatSec": 30,
   "logFile": "",
   "logMaxMb": 10,
   "logBackups": 2
 }
 ```
+
+Instance service host example:
+
+```json
+{
+  "serverUrl": "http://10.0.0.10:8080",
+  "token": "<AGENT_TOKEN>",
+  "hostname": "app-01-service",
+  "role": "service",
+  "logPath": ["/data/erp-service/*/logs/default.log"]
+}
+```
+
+`logPath` accepts a single string or a string array; `*` matches across directory levels and `**` keeps explicit multi-level matching. The agent filters log files by instance service name so `sunerp-wecom` does not pick up `sunerp-wecom-gateway` logs.
 
 `serverUrl` and `token` are required (`token` is created under **Agents → Agent tokens**). The machine identity is read from `/etc/machine-id`; when missing, a `.agent-id` file is generated next to the executable.
 
@@ -164,6 +182,8 @@ Service name: `-name` / `NS_SERVICE_NAME` (default `nacos-nginx-agent`), `-displ
 | `-server` | `NS_SERVER_URL` | Server URL |
 | `-token` | `NS_AGENT_TOKEN` | Registration token |
 | `-hostname` | `NS_HOSTNAME` | Reported hostname |
+| `-role` | `NS_ROLE` | Agent role: `nginx` or `service` |
+| `-log-path` | `NS_LOG_PATH` | Log path templates; repeatable, comma or newline separated |
 | `-log` | `NS_LOG_FILE` | Log file path |
 | `-log-max-mb` | `NS_LOG_MAX_MB` | Max log file size (MB) |
 | `-log-backups` | `NS_LOG_BACKUPS` | Retained history files |
@@ -178,10 +198,10 @@ Service name: `-name` / `NS_SERVICE_NAME` (default `nacos-nginx-agent`), `-displ
 
 ```bash
 # Local development: point at the config file in the current directory
-./nacos-nginx-agent -config ./config.json
+./nacos-agent -config ./config.json
 
 # Print the version
-./nacos-nginx-agent -version
+./nacos-agent -version
 ```
 
 `go run` places the temporary executable in the system temp directory, so the default “config.json next to the executable” lookup does not apply; use `-config` or `NS_CONFIG_FILE` during development.
@@ -191,26 +211,26 @@ For long-running deployments, install it as a systemd service.
 ## Install as a service
 
 ```bash
-sudo mkdir -p /etc/nacos-nginx-agent
-sudo cp config.example.json /etc/nacos-nginx-agent/config.json
-sudo vi /etc/nacos-nginx-agent/config.json
+sudo mkdir -p /etc/nacos-agent
+sudo cp config.example.json /etc/nacos-agent/config.json
+sudo vi /etc/nacos-agent/config.json
 
-sudo ./nacos-nginx-agent -install -config /etc/nacos-nginx-agent/config.json
-sudo systemctl status nacos-nginx-agent
+sudo ./nacos-agent -install -config /etc/nacos-agent/config.json
+sudo systemctl status nacos-agent
 ```
 
-`-install` writes `/etc/systemd/system/nacos-nginx-agent.service`:
+`-install` writes `/etc/systemd/system/nacos-agent.service`:
 
 - `ExecStart` contains the absolute path of the installed binary plus `-config`
 - `StandardOutput` and `StandardError` are `null`; the agent writes `agent.log` itself
-- `SyslogIdentifier=nacos-nginx-agent`
+- `SyslogIdentifier=nacos-agent`
 - `Restart=always`, `RestartSec=10`
 
 Keep the binary path stable. If you move or rename it after installation, run `-uninstall` and install again. For a custom service name use `-name`, and pass the same `-name` when uninstalling:
 
 ```bash
-sudo ./nacos-nginx-agent -install -name nacos-nginx-agent-test
-sudo ./nacos-nginx-agent -uninstall -name nacos-nginx-agent-test
+sudo ./nacos-agent -install -name nacos-agent-test
+sudo ./nacos-agent -uninstall -name nacos-agent-test
 ```
 
 `-uninstall` only stops the service and removes the unit; configuration and logs are kept.
@@ -304,10 +324,10 @@ If any step fails, the old binary is retained; a SHA-256 mismatch removes `.new`
 If the new version fails to start or behaves incorrectly:
 
 ```bash
-sudo systemctl stop nacos-nginx-agent
-sudo mv /path/to/nacos-nginx-agent.bak /path/to/nacos-nginx-agent
-sudo systemctl start nacos-nginx-agent
-sudo systemctl status nacos-nginx-agent
+sudo systemctl stop nacos-agent
+sudo mv /path/to/nacos-agent.bak /path/to/nacos-agent
+sudo systemctl start nacos-agent
+sudo systemctl status nacos-agent
 ```
 
 The agent reports the old version again on its next heartbeat.
@@ -319,7 +339,7 @@ The agent reports the old version again on its next heartbeat.
 | Startup says the server URL is missing | Check `serverUrl`, `NS_SERVER_URL` or `-server` |
 | Startup says the registration token is missing | Check `token`, `NS_AGENT_TOKEN` or `-token`; the token must be enabled under **Agent tokens** |
 | Heartbeat/WebSocket 401 | Token disabled or deleted; hostname binding mismatch |
-| Agent stays offline | Check server URL, network, firewall and `systemctl status nacos-nginx-agent` |
+| Agent stays offline | Check server URL, network, firewall and `systemctl status nacos-agent` |
 | nginx executable not found | Add nginx to PATH or install it in a common location such as `/usr/sbin/nginx` or `/usr/local/nginx/sbin/nginx` |
 | Configuration file is not readable/writable | Check file permissions and the runtime user |
 | No configuration files matched | Ensure `confPath` uses absolute paths and the wildcard matches real files |

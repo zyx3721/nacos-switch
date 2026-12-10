@@ -17,7 +17,7 @@ Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（�
 | GET | `/api/agent/ws` | WebSocket 长连接（`uuid`、`hostname`、`token`） |
 | GET | `/api/agent/download` | 下载指定平台/架构/版本二进制 |
 | POST | `/api/agent/tasks/{key}/result` | HTTP 兜底回执 |
-| GET | `/download/nacos-nginx-agent` | 首次部署公开下载（仅二进制） |
+| GET | `/download/nacos-agent` | 首次部署公开下载（仅二进制） |
 
 心跳请求：
 
@@ -27,9 +27,16 @@ Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（�
   "hostname": "nginx-01",
   "platform": "linux",
   "arch": "amd64",
-  "version": "0.1.0"
+  "version": "2.0.0",
+  "role": "service",
+  "logPaths": ["/data/erp-service/*/logs/default.log"],
+  "ips": ["172.18.0.168", "10.0.0.168"]
 }
 ```
+
+- `role`：`nginx`（默认）或 `service`；`service` 角色用于实例服务日志检查。
+- `logPaths`：日志路径模板数组，仅在 `service` 角色下有效；兼容旧字段 `logPath`（字符串，按换行或逗号拆分）。
+- `ips`：Agent 本机非回环 IP 列表，服务端按实例 IP 匹配 `service` Agent。
 
 心跳响应：
 
@@ -80,6 +87,32 @@ Agent 回执：
 | `list_changes` | `confPath` | 标记列表 |
 | `restore_backup` | `confPath`、`backupFile` | `changed`、`message`（成功后安全备份已清理） |
 | `update` | `version`、`sha256`、`downloadUrl` | `version`、`sha256`、`message` |
+| `log_check` | `knownServices`、`items[]{serviceName,windowSec}` | `items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error}` |
+
+`log_check` 仅由 `service` 角色执行；`nginx` 角色收到该任务返回「当前 Agent 角色不支持日志检查」。`service` 角色收到 nginx 任务返回「当前 Agent 角色不支持 nginx 任务」。`update` 两种角色都支持。
+
+`log_check` 返回示例：
+
+```json
+{
+  "items": [
+    {
+      "serviceName": "ad-server",
+      "path": "/data/erp-service/boot/ad-server-1.0-SNAPSHOT/logs/default.log",
+      "exists": true,
+      "readable": true,
+      "size": 12345,
+      "mtimeUnix": 1765000000,
+      "nowUnix": 1765000003,
+      "active": true,
+      "matched": ["/data/erp-service/boot/ad-server-1.0-SNAPSHOT/logs/default.log"],
+      "error": ""
+    }
+  ]
+}
+```
+
+`active = now - mtime <= windowSec`，由 Agent 用本机时钟计算。服务端按 `knownServices` 做最长服务名归属，避免 `sunerp-wecom` 误匹配 `sunerp-wecom-gateway` 的日志。
 
 `disable` / `enable` 结果：
 
@@ -109,6 +142,8 @@ Agent 回执：
 ## 6. 安全约束
 
 - Agent 只接受固定任务类型，不执行任意 Shell。
+- `service` 角色的 `logPath` 由 Agent 本地配置，服务端任务不能指定任意路径；Agent 只对配置模板展开后的文件执行 `stat`，不读取日志内容。
+- 日志路径必须是绝对路径，拒绝 `..`；`*` 支持跨级匹配，`**` 保留显式多级，最大遍历目录 20000、最大匹配文件 200。
 - `confPath` 为多行绝对路径列表，支持 `*` 等通配符；Agent 展开后只处理普通文件。
 - `backupFile` 必须符合 `<conf>.nacos-switch.bak.*` 命名，默认与配置文件同目录。
 - nginx 可执行文件由 Agent 自动从 PATH 与常见路径探测，不再由服务端下发。
