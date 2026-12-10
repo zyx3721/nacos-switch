@@ -635,6 +635,7 @@ cd agent && go build ./... && go vet ./... && go test ./...
 | [v1.1.0](verchanglog/v1.1.0.md) | 2026-12-09 | 功能新增：环境可绑定多个 nginx 目标，一次批次同步摘除/恢复多台 nginx，支持按目标结果与失败补偿 |
 | [v1.2.0](verchanglog/v1.2.0.md) | 2026-12-10 | 功能新增：上下线改为实例日志检查，等待策略下沉到环境配置；Agent 改造为通用 nacos-agent，支持 nginx / service 角色与日志检查 |
 | [v1.2.1](verchanglog/v1.2.1.md) | 2026-12-10 | 缺陷修复：Agent 角色展示统一为 service，与配置参数保持一致 |
+| [v1.2.2](verchanglog/v1.2.2.md) | 2026-12-10 | 功能增强：下线改为滚动连续静默窗口，上下线日志检查配置独立 |
 
 ### Agent
 
