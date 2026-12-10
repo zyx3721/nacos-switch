@@ -124,7 +124,7 @@ flowchart LR
 
 1. The server loads services and instances concurrently for the selected environment and returns them for multi-select.
 2. For offline, the server first asks the agents to comment every nginx target bound to the batch and reload; only after all targets succeed does it call Nacos. If any target fails, the already-commented targets are rolled back and the Nacos change is skipped.
-3. After an offline batch completes, it enters the offline buffer (10 seconds by default), then checks instance server logs using the environment's interval and maximum attempts. Offline requires every round up to the maximum to have no new writes; any write resets the consecutive count, and the result is stored and streamed.
+3. After an offline batch completes, it enters the offline buffer (10 seconds by default), then checks instance server logs using the environment's interval and maximum attempts. Offline requires every round up to the maximum to have no new writes; any write resets the consecutive count and polling continues until N consecutive silent rounds appear or the total check rounds (twice the maximum) are exhausted. The result is stored and streamed.
 4. For online, the server calls Nacos and then immediately restores nginx; restored instances complete and skip log checks, and only instances without detected nginx configuration enter log polling. New writes in the current window confirm recovery.
 5. Every instance result is stored in the batch record; SSE streams progress and failed items can be retried.
 6. The agent stays online through heartbeat and WebSocket; the server can push binary updates.
@@ -160,7 +160,7 @@ cp .env.example .env
 go run ./cmd/server
 ```
 
-Defaults: `127.0.0.1:8080`, database `./data/nacos_switch.db`. The server accepts `-env` to select a config file; otherwise it loads `.env` from the current directory, `backend/.env`, or the executable directory, with existing environment variables taking precedence. Task timeout, nginx backup retention, audit log retention, CIDR allowlist and agent auto-update accept environment variables, `.env` entries and command-line flags. Offline buffer, log-check interval and maximum attempts are environment-level settings configured when adding or editing an environment under **Environments**; the maximum attempts also define how many consecutive silent rounds offline requires. See section 2.3 of [docs/manual.md](docs/manual.md).
+Defaults: `127.0.0.1:8080`, database `./data/nacos_switch.db`. The server accepts `-env` to select a config file; otherwise it loads `.env` from the current directory, `backend/.env`, or the executable directory, with existing environment variables taking precedence. Task timeout, nginx backup retention, audit log retention, CIDR allowlist and agent auto-update accept environment variables, `.env` entries and command-line flags. Offline buffer, log-check interval and maximum attempts are environment-level settings configured when adding or editing an environment under **Environments**; the maximum attempts also define how many consecutive silent rounds offline requires, and the total offline check rounds are at most twice that value. See section 2.3 of [docs/manual.md](docs/manual.md).
 
 ### 2. Start the console
 

@@ -122,17 +122,22 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 		time.Sleep(time.Duration(bufferSec) * time.Second)
 	}
 
+	totalAttempts := maxAttempts
+	if action == "offline" {
+		totalAttempts = totalAttemptsFor(maxAttempts)
+	}
 	pending := append([]VerifyTarget{}, targets...)
 	resultByKey := make(map[string]VerifyItemResult, len(targets))
 	consecutiveSilent := make(map[string]int, len(targets))
-	for round := 1; round <= maxAttempts && len(pending) > 0; round++ {
+	for round := 1; round <= totalAttempts && len(pending) > 0; round++ {
 		roundDeadline := time.Now().Add(time.Duration(intervalSec) * time.Second)
 		if err := s.store.UpdateOperationVerifyStage(operationID, "check", round, roundDeadline.UTC().Format(time.RFC3339)); err != nil {
 			log.Printf("update operation verify stage failed: %v", err)
 		}
 		s.publish(operationID, "operation_verifying", map[string]any{
 			"action": action, "phase": "check", "round": round, "maxAttempts": maxAttempts,
-			"intervalSec": intervalSec, "bufferSec": bufferSec, "remainingSec": intervalSec, "total": len(pending),
+			"totalAttempts": totalAttempts, "intervalSec": intervalSec, "bufferSec": bufferSec,
+			"remainingSec": intervalSec, "total": len(pending),
 		})
 		time.Sleep(time.Duration(intervalSec) * time.Second)
 		roundResults := s.checkLogTargets(action, pending, intervalSec, round)
@@ -160,7 +165,8 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 		pending = next
 		s.publish(operationID, "operation_verify_round", map[string]any{
 			"action": action, "round": round, "maxAttempts": maxAttempts,
-			"passed": len(targets) - len(pending), "total": len(targets), "items": roundResults,
+			"totalAttempts": totalAttempts, "passed": len(targets) - len(pending),
+			"total": len(targets), "items": roundResults,
 		})
 	}
 
@@ -289,6 +295,18 @@ func logCheckErrorResults(targets []VerifyTarget, round int, message string) []V
 		})
 	}
 	return results
+}
+
+// totalAttemptsFor 返回下线滚动静默检查的总轮数上限。
+func totalAttemptsFor(maxAttempts int) int {
+	if maxAttempts <= 0 {
+		return 1
+	}
+	total := maxAttempts * 2
+	if total <= maxAttempts {
+		return maxAttempts + 1
+	}
+	return total
 }
 
 // advanceSilence 推进下线连续静默计数并返回本轮结果。

@@ -76,6 +76,23 @@ func TestClassifyLogCheck(t *testing.T) {
 	}
 }
 
+func TestTotalAttemptsFor(t *testing.T) {
+	cases := []struct {
+		maxAttempts int
+		want        int
+	}{
+		{maxAttempts: 0, want: 1},
+		{maxAttempts: 1, want: 2},
+		{maxAttempts: 4, want: 8},
+		{maxAttempts: 5, want: 10},
+	}
+	for _, tc := range cases {
+		if got := totalAttemptsFor(tc.maxAttempts); got != tc.want {
+			t.Fatalf("totalAttemptsFor(%d) = %d, want %d", tc.maxAttempts, got, tc.want)
+		}
+	}
+}
+
 func TestAdvanceSilence(t *testing.T) {
 	cases := []struct {
 		name        string

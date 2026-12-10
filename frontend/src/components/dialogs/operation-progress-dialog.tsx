@@ -30,6 +30,7 @@ const emptyVerify = {
   phase: '',
   round: 0,
   maxAttempts: 0,
+  totalAttempts: 0,
   intervalSec: 0,
   bufferSec: 0,
 };
@@ -91,6 +92,12 @@ export function OperationProgressDialog({
           phase: data.operation.verifyPhase ?? '',
           round: data.operation.verifyRound ?? 0,
           maxAttempts: data.operation.verifyMaxAttempts ?? 0,
+          totalAttempts:
+            (data.operation.verifyMaxAttempts ?? 0) > 0
+              ? data.operation.action === 'offline'
+                ? (data.operation.verifyMaxAttempts ?? 0) * 2
+                : (data.operation.verifyMaxAttempts ?? 0)
+              : 0,
           intervalSec: data.operation.verifyIntervalSec ?? 0,
           bufferSec: data.operation.verifyBufferSec ?? 0,
         });
@@ -121,6 +128,7 @@ export function OperationProgressDialog({
           phase?: string;
           round?: number;
           maxAttempts?: number;
+          totalAttempts?: number;
           intervalSec?: number;
           bufferSec?: number;
           delaySec?: number;
@@ -134,6 +142,7 @@ export function OperationProgressDialog({
           phase: data.phase ?? 'check',
           round: data.round ?? previous.round,
           maxAttempts: data.maxAttempts ?? previous.maxAttempts,
+          totalAttempts: data.totalAttempts ?? previous.totalAttempts,
           intervalSec: data.intervalSec ?? previous.intervalSec,
           bufferSec: data.bufferSec ?? previous.bufferSec,
         }));
@@ -143,6 +152,7 @@ export function OperationProgressDialog({
         const data = event.data as {
           round?: number;
           maxAttempts?: number;
+          totalAttempts?: number;
           items?: Array<{
             itemId: number;
             result: string;
@@ -172,6 +182,7 @@ export function OperationProgressDialog({
           ...previous,
           round: data.round ?? previous.round,
           maxAttempts: data.maxAttempts ?? previous.maxAttempts,
+          totalAttempts: data.totalAttempts ?? previous.totalAttempts,
         }));
         return;
       }
@@ -311,14 +322,20 @@ export function OperationProgressDialog({
   const columnWidths = showVerify
     ? ['w-[17%]', 'w-[18%]', 'w-[10%]', 'w-[15%]', 'w-[14%]', 'w-[26%]']
     : ['w-[18%]', 'w-[20%]', 'w-[11%]', 'w-[18%]', 'w-[33%]'];
+  const totalRounds =
+    verify.totalAttempts > 0 ? verify.totalAttempts : verify.maxAttempts;
   const roundLabel =
-    verify.maxAttempts > 0 ? `第 ${Math.max(verify.round, 1)}/${verify.maxAttempts} 轮` : '日志检查';
+    totalRounds > 0 ? `第 ${Math.max(verify.round, 1)}/${totalRounds} 轮` : '日志检查';
+  const silenceHint =
+    operation?.action === 'offline' && verify.maxAttempts > 0
+      ? `，需连续 ${verify.maxAttempts} 轮静默`
+      : '';
   const verifyHint =
     verify.phase === 'buffer'
       ? `实例已下线，等待 ${verify.remaining} 秒后开始检查日志`
       : verify.remaining > 0
-        ? `${operation?.action === 'online' ? '实例已上线，' : ''}${roundLabel}，等待 ${verify.remaining} 秒后检查日志`
-        : `正在检查日志（${roundLabel}）`;
+        ? `${operation?.action === 'online' ? '实例已上线，' : ''}${roundLabel}，等待 ${verify.remaining} 秒后检查日志${silenceHint}`
+        : `正在检查日志（${roundLabel}${silenceHint}）`;
 
   return (
     <Dialog open={operationId !== null} onOpenChange={open => !open && onClose()}>
