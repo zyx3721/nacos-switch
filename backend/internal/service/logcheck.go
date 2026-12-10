@@ -160,7 +160,7 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 				roundResults[index] = item
 			}
 			resultByKey[item.key()] = item
-			if item.Result != "confirmed" {
+			if !isTerminalVerifyResult(item.Result) {
 				next = append(next, VerifyTarget{
 					ItemID: item.ItemID, ServiceName: item.ServiceName, IP: item.IP, Port: item.Port, Cluster: item.Cluster,
 				})
@@ -301,6 +301,16 @@ func logCheckErrorResults(targets []VerifyTarget, round int, message string) []V
 	return results
 }
 
+// isTerminalVerifyResult 判断日志检查结果是否结束该实例的后续轮次。
+func isTerminalVerifyResult(result string) bool {
+	switch result {
+	case "confirmed", "missing", "no_agent":
+		return true
+	default:
+		return false
+	}
+}
+
 // totalAttemptsFor 返回下线滚动静默检查的总轮数上限，倍数为连续静默轮数的倍数。
 func totalAttemptsFor(maxAttempts, multiplier int) int {
 	if maxAttempts <= 0 {
@@ -360,7 +370,7 @@ func summarizeLogCheck(action string, items []VerifyItemResult) VerifySummary {
 	if len(items) == 0 {
 		return VerifySummary{Status: "skipped", Message: "没有需要检查日志的实例", Items: items}
 	}
-	confirmed, wrong, insufficient, missing, failed := 0, 0, 0, 0, 0
+	confirmed, wrong, insufficient, missing, noAgent, failed := 0, 0, 0, 0, 0, 0
 	for _, item := range items {
 		switch item.Result {
 		case "confirmed":
@@ -371,6 +381,8 @@ func summarizeLogCheck(action string, items []VerifyItemResult) VerifySummary {
 			insufficient++
 		case "missing":
 			missing++
+		case "no_agent":
+			noAgent++
 		default:
 			failed++
 		}
@@ -396,6 +408,9 @@ func summarizeLogCheck(action string, items []VerifyItemResult) VerifySummary {
 	}
 	if missing > 0 {
 		message += fmt.Sprintf("，%d 个未找到日志", missing)
+	}
+	if noAgent > 0 {
+		message += fmt.Sprintf("，%d 个未找到 Agent", noAgent)
 	}
 	if failed > 0 {
 		message += fmt.Sprintf("，%d 个检查失败", failed)

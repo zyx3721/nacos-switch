@@ -76,6 +76,24 @@ func TestClassifyLogCheck(t *testing.T) {
 	}
 }
 
+func TestIsTerminalVerifyResult(t *testing.T) {
+	cases := map[string]bool{
+		"confirmed":            true,
+		"missing":              true,
+		"no_agent":             true,
+		"still_writing":        false,
+		"silent_pending":       false,
+		"no_write":             false,
+		"error":                false,
+		"insufficient_silence": false,
+	}
+	for result, want := range cases {
+		if got := isTerminalVerifyResult(result); got != want {
+			t.Fatalf("isTerminalVerifyResult(%q) = %v, want %v", result, got, want)
+		}
+	}
+}
+
 func TestTotalAttemptsFor(t *testing.T) {
 	cases := []struct {
 		maxAttempts int
@@ -145,6 +163,12 @@ func TestSummarizeLogCheckOffline(t *testing.T) {
 			items:      []VerifyItemResult{{Result: "confirmed"}, {Result: "insufficient_silence"}},
 			wantStatus: "partial",
 			wantText:   "1 个静默轮数不足",
+		},
+		{
+			name:       "missing and no agent are counted separately",
+			items:      []VerifyItemResult{{Result: "confirmed"}, {Result: "missing"}, {Result: "no_agent"}},
+			wantStatus: "partial",
+			wantText:   "1 个未找到 Agent",
 		},
 		{
 			name:       "none confirmed",
