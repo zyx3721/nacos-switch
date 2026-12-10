@@ -2156,6 +2156,21 @@ const docTemplate = `{
                         "type": "integer"
                     }
                 },
+                "offlineVerifyBufferSec": {
+                    "type": "integer"
+                },
+                "offlineVerifyIntervalSec": {
+                    "type": "integer"
+                },
+                "offlineVerifyMaxAttempts": {
+                    "type": "integer"
+                },
+                "onlineVerifyIntervalSec": {
+                    "type": "integer"
+                },
+                "onlineVerifyMaxAttempts": {
+                    "type": "integer"
+                },
                 "parallel": {
                     "type": "integer"
                 },
@@ -3178,6 +3193,26 @@ const docTemplate = `{
                         1,
                         2
                     ]
+                },
+                "offlineVerifyBufferSec": {
+                    "type": "integer",
+                    "example": 10
+                },
+                "offlineVerifyIntervalSec": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "offlineVerifyMaxAttempts": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "onlineVerifyIntervalSec": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "onlineVerifyMaxAttempts": {
+                    "type": "integer",
+                    "example": 4
                 },
                 "parallel": {
                     "type": "integer",

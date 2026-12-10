@@ -24,6 +24,8 @@ var schemaStatements = []string{
 		verify_buffer_sec INTEGER NOT NULL DEFAULT 10,
 		verify_interval_sec INTEGER NOT NULL DEFAULT 5,
 		verify_max_attempts INTEGER NOT NULL DEFAULT 4,
+		online_verify_interval_sec INTEGER NOT NULL DEFAULT 5,
+		online_verify_max_attempts INTEGER NOT NULL DEFAULT 4,
 		nginx_target_id INTEGER,
 		enabled INTEGER NOT NULL DEFAULT 1,
 		remark TEXT NOT NULL DEFAULT '',
@@ -277,6 +279,8 @@ func (s *Store) ensureEnvironmentVerifyColumns() error {
 		{"nacos_env", "verify_buffer_sec", "INTEGER NOT NULL DEFAULT 10"},
 		{"nacos_env", "verify_interval_sec", "INTEGER NOT NULL DEFAULT 5"},
 		{"nacos_env", "verify_max_attempts", "INTEGER NOT NULL DEFAULT 4"},
+		{"nacos_env", "online_verify_interval_sec", "INTEGER NOT NULL DEFAULT 5"},
+		{"nacos_env", "online_verify_max_attempts", "INTEGER NOT NULL DEFAULT 4"},
 	})
 }
 

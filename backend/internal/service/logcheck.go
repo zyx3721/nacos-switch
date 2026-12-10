@@ -91,20 +91,22 @@ func (s *OperationService) waitAndCheckLogs(operationID int64, action string, en
 		}
 		return VerifySummary{Status: "skipped", Message: message}
 	}
-	intervalSec := env.VerifyIntervalSec
-	if intervalSec <= 0 {
-		intervalSec = 5
-	}
-	maxAttempts := env.VerifyMaxAttempts
-	if maxAttempts <= 0 {
-		maxAttempts = 4
-	}
+	intervalSec := env.OnlineVerifyIntervalSec
+	maxAttempts := env.OnlineVerifyMaxAttempts
 	bufferSec := 0
 	if action == "offline" {
-		bufferSec = env.VerifyBufferSec
+		intervalSec = env.OfflineVerifyIntervalSec
+		maxAttempts = env.OfflineVerifyMaxAttempts
+		bufferSec = env.OfflineVerifyBufferSec
 		if bufferSec < 0 {
 			bufferSec = 0
 		}
+	}
+	if intervalSec <= 0 {
+		intervalSec = 5
+	}
+	if maxAttempts <= 0 {
+		maxAttempts = 4
 	}
 	phase := "check"
 	if action == "offline" && bufferSec > 0 {

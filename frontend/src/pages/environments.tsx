@@ -46,9 +46,14 @@ function environmentToForm(environment: Environment): EnvironmentForm {
     password: '',
     accessToken: '',
     parallel: environment.parallel,
-    verifyBufferSec: environment.verifyBufferSec ?? 10,
-    verifyIntervalSec: environment.verifyIntervalSec ?? 5,
-    verifyMaxAttempts: environment.verifyMaxAttempts ?? 4,
+    offlineVerifyBufferSec:
+      environment.offlineVerifyBufferSec ?? environment.verifyBufferSec ?? 10,
+    offlineVerifyIntervalSec:
+      environment.offlineVerifyIntervalSec ?? environment.verifyIntervalSec ?? 5,
+    offlineVerifyMaxAttempts:
+      environment.offlineVerifyMaxAttempts ?? environment.verifyMaxAttempts ?? 4,
+    onlineVerifyIntervalSec: environment.onlineVerifyIntervalSec ?? 5,
+    onlineVerifyMaxAttempts: environment.onlineVerifyMaxAttempts ?? 4,
     nginxTargetIds: environmentTargetIDs(environment),
     enabled: environment.enabled,
     remark: environment.remark,
@@ -100,9 +105,14 @@ function enabledPayload(environment: Environment, enabled: boolean) {
     cluster: environment.cluster,
     username: environment.username,
     parallel: environment.parallel,
-    verifyBufferSec: environment.verifyBufferSec ?? 10,
-    verifyIntervalSec: environment.verifyIntervalSec ?? 5,
-    verifyMaxAttempts: environment.verifyMaxAttempts ?? 4,
+    offlineVerifyBufferSec:
+      environment.offlineVerifyBufferSec ?? environment.verifyBufferSec ?? 10,
+    offlineVerifyIntervalSec:
+      environment.offlineVerifyIntervalSec ?? environment.verifyIntervalSec ?? 5,
+    offlineVerifyMaxAttempts:
+      environment.offlineVerifyMaxAttempts ?? environment.verifyMaxAttempts ?? 4,
+    onlineVerifyIntervalSec: environment.onlineVerifyIntervalSec ?? 5,
+    onlineVerifyMaxAttempts: environment.onlineVerifyMaxAttempts ?? 4,
     nginxTargetId: environment.nginxTargetId,
     nginxTargetIds: environmentTargetIDs(environment),
     enabled,

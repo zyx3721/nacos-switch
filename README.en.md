@@ -160,7 +160,7 @@ cp .env.example .env
 go run ./cmd/server
 ```
 
-Defaults: `127.0.0.1:8080`, database `./data/nacos_switch.db`. The server accepts `-env` to select a config file; otherwise it loads `.env` from the current directory, `backend/.env`, or the executable directory, with existing environment variables taking precedence. Task timeout, nginx backup retention, audit log retention, CIDR allowlist and agent auto-update accept environment variables, `.env` entries and command-line flags. Offline buffer, log-check interval and maximum attempts are environment-level settings configured when adding or editing an environment under **Environments**; the maximum attempts also define how many consecutive silent rounds offline requires, and the total offline check rounds are at most twice that value. See section 2.3 of [docs/manual.md](docs/manual.md).
+Defaults: `127.0.0.1:8080`, database `./data/nacos_switch.db`. The server accepts `-env` to select a config file; otherwise it loads `.env` from the current directory, `backend/.env`, or the executable directory, with existing environment variables taking precedence. Task timeout, nginx backup retention, audit log retention, CIDR allowlist and agent auto-update accept environment variables, `.env` entries and command-line flags. Offline and online log checks use separate environment-level settings: offline has buffer, interval and maximum attempts, while online has interval and maximum attempts. The offline maximum also defines how many consecutive silent rounds are required, and the total offline check rounds are at most twice that value. Configure them when adding or editing an environment under **Environments**; see section 2.3 of [docs/manual.md](docs/manual.md).
 
 ### 2. Start the console
 

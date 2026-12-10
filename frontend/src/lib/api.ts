@@ -10,9 +10,14 @@ export type Environment = {
   hasPassword: boolean;
   hasToken: boolean;
   parallel: number;
-  verifyBufferSec: number;
-  verifyIntervalSec: number;
-  verifyMaxAttempts: number;
+  offlineVerifyBufferSec?: number;
+  offlineVerifyIntervalSec?: number;
+  offlineVerifyMaxAttempts?: number;
+  onlineVerifyIntervalSec?: number;
+  onlineVerifyMaxAttempts?: number;
+  verifyBufferSec?: number;
+  verifyIntervalSec?: number;
+  verifyMaxAttempts?: number;
   nginxTargetId: number | null;
   nginxTargetIds: number[];
   enabled: boolean;

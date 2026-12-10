@@ -18,23 +18,28 @@ import (
 )
 
 type environmentRequest struct {
-	Name              string  `json:"name"`
-	Version           string  `json:"version"`
-	ServerURL         string  `json:"serverUrl"`
-	Namespace         string  `json:"namespace"`
-	Group             string  `json:"group"`
-	Cluster           string  `json:"cluster"`
-	Username          string  `json:"username"`
-	Password          string  `json:"password"`
-	AccessToken       string  `json:"accessToken"`
-	Parallel          int     `json:"parallel"`
-	VerifyBufferSec   *int    `json:"verifyBufferSec"`
-	VerifyIntervalSec *int    `json:"verifyIntervalSec"`
-	VerifyMaxAttempts *int    `json:"verifyMaxAttempts"`
-	NginxTargetID     *int64  `json:"nginxTargetId"`
-	NginxTargetIDs    []int64 `json:"nginxTargetIds"`
-	Enabled           *bool   `json:"enabled"`
-	Remark            string  `json:"remark"`
+	Name                     string  `json:"name"`
+	Version                  string  `json:"version"`
+	ServerURL                string  `json:"serverUrl"`
+	Namespace                string  `json:"namespace"`
+	Group                    string  `json:"group"`
+	Cluster                  string  `json:"cluster"`
+	Username                 string  `json:"username"`
+	Password                 string  `json:"password"`
+	AccessToken              string  `json:"accessToken"`
+	Parallel                 int     `json:"parallel"`
+	VerifyBufferSec          *int    `json:"verifyBufferSec"`
+	VerifyIntervalSec        *int    `json:"verifyIntervalSec"`
+	VerifyMaxAttempts        *int    `json:"verifyMaxAttempts"`
+	OfflineVerifyBufferSec   *int    `json:"offlineVerifyBufferSec"`
+	OfflineVerifyIntervalSec *int    `json:"offlineVerifyIntervalSec"`
+	OfflineVerifyMaxAttempts *int    `json:"offlineVerifyMaxAttempts"`
+	OnlineVerifyIntervalSec  *int    `json:"onlineVerifyIntervalSec"`
+	OnlineVerifyMaxAttempts  *int    `json:"onlineVerifyMaxAttempts"`
+	NginxTargetID            *int64  `json:"nginxTargetId"`
+	NginxTargetIDs           []int64 `json:"nginxTargetIds"`
+	Enabled                  *bool   `json:"enabled"`
+	Remark                   string  `json:"remark"`
 }
 
 func (a *App) listEnvironments(w http.ResponseWriter, _ *http.Request) {
@@ -308,26 +313,46 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 	if parallel < 1 || parallel > 64 {
 		return domain.Environment{}, errors.New("并发数必须在 1-64 之间")
 	}
-	verifyBufferSec := 10
-	if request.VerifyBufferSec != nil {
-		verifyBufferSec = *request.VerifyBufferSec
+	offlineVerifyBufferSec := 10
+	if request.OfflineVerifyBufferSec != nil {
+		offlineVerifyBufferSec = *request.OfflineVerifyBufferSec
+	} else if request.VerifyBufferSec != nil {
+		offlineVerifyBufferSec = *request.VerifyBufferSec
 	}
-	if verifyBufferSec < 0 || verifyBufferSec > 600 {
+	if offlineVerifyBufferSec < 0 || offlineVerifyBufferSec > 600 {
 		return domain.Environment{}, errors.New("下线缓冲秒数必须在 0-600 之间")
 	}
-	verifyIntervalSec := 5
-	if request.VerifyIntervalSec != nil {
-		verifyIntervalSec = *request.VerifyIntervalSec
+	offlineVerifyIntervalSec := 5
+	if request.OfflineVerifyIntervalSec != nil {
+		offlineVerifyIntervalSec = *request.OfflineVerifyIntervalSec
+	} else if request.VerifyIntervalSec != nil {
+		offlineVerifyIntervalSec = *request.VerifyIntervalSec
 	}
-	if verifyIntervalSec < 1 || verifyIntervalSec > 60 {
-		return domain.Environment{}, errors.New("每轮等待秒数必须在 1-60 之间")
+	if offlineVerifyIntervalSec < 1 || offlineVerifyIntervalSec > 60 {
+		return domain.Environment{}, errors.New("下线每轮等待秒数必须在 1-60 之间")
 	}
-	verifyMaxAttempts := 4
-	if request.VerifyMaxAttempts != nil {
-		verifyMaxAttempts = *request.VerifyMaxAttempts
+	offlineVerifyMaxAttempts := 4
+	if request.OfflineVerifyMaxAttempts != nil {
+		offlineVerifyMaxAttempts = *request.OfflineVerifyMaxAttempts
+	} else if request.VerifyMaxAttempts != nil {
+		offlineVerifyMaxAttempts = *request.VerifyMaxAttempts
 	}
-	if verifyMaxAttempts < 1 || verifyMaxAttempts > 20 {
-		return domain.Environment{}, errors.New("最大检查轮数必须在 1-20 之间")
+	if offlineVerifyMaxAttempts < 1 || offlineVerifyMaxAttempts > 20 {
+		return domain.Environment{}, errors.New("下线最大检查轮数必须在 1-20 之间")
+	}
+	onlineVerifyIntervalSec := 5
+	if request.OnlineVerifyIntervalSec != nil {
+		onlineVerifyIntervalSec = *request.OnlineVerifyIntervalSec
+	}
+	if onlineVerifyIntervalSec < 1 || onlineVerifyIntervalSec > 60 {
+		return domain.Environment{}, errors.New("上线每轮等待秒数必须在 1-60 之间")
+	}
+	onlineVerifyMaxAttempts := 4
+	if request.OnlineVerifyMaxAttempts != nil {
+		onlineVerifyMaxAttempts = *request.OnlineVerifyMaxAttempts
+	}
+	if onlineVerifyMaxAttempts < 1 || onlineVerifyMaxAttempts > 20 {
+		return domain.Environment{}, errors.New("上线最大检查轮数必须在 1-20 之间")
 	}
 	enabled := true
 	if request.Enabled != nil {
@@ -366,23 +391,28 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 	}
 
 	return domain.Environment{
-		Name:              name,
-		Version:           version,
-		ServerURL:         serverURL,
-		Namespace:         namespace,
-		Group:             group,
-		Cluster:           cluster,
-		Username:          strings.TrimSpace(request.Username),
-		PasswordCipher:    passwordCipher,
-		AccessTokenCipher: tokenCipher,
-		Parallel:          parallel,
-		VerifyBufferSec:   verifyBufferSec,
-		VerifyIntervalSec: verifyIntervalSec,
-		VerifyMaxAttempts: verifyMaxAttempts,
-		NginxTargetID:     domain.PrimaryNginxTargetID(nginxTargetIDs),
-		NginxTargetIDs:    nginxTargetIDs,
-		Enabled:           enabled,
-		Remark:            strings.TrimSpace(request.Remark),
+		Name:                     name,
+		Version:                  version,
+		ServerURL:                serverURL,
+		Namespace:                namespace,
+		Group:                    group,
+		Cluster:                  cluster,
+		Username:                 strings.TrimSpace(request.Username),
+		PasswordCipher:           passwordCipher,
+		AccessTokenCipher:        tokenCipher,
+		Parallel:                 parallel,
+		VerifyBufferSec:          offlineVerifyBufferSec,
+		VerifyIntervalSec:        offlineVerifyIntervalSec,
+		VerifyMaxAttempts:        offlineVerifyMaxAttempts,
+		OfflineVerifyBufferSec:   offlineVerifyBufferSec,
+		OfflineVerifyIntervalSec: offlineVerifyIntervalSec,
+		OfflineVerifyMaxAttempts: offlineVerifyMaxAttempts,
+		OnlineVerifyIntervalSec:  onlineVerifyIntervalSec,
+		OnlineVerifyMaxAttempts:  onlineVerifyMaxAttempts,
+		NginxTargetID:            domain.PrimaryNginxTargetID(nginxTargetIDs),
+		NginxTargetIDs:           nginxTargetIDs,
+		Enabled:                  enabled,
+		Remark:                   strings.TrimSpace(request.Remark),
 	}, nil
 }
 
@@ -446,14 +476,20 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	if before.Parallel != after.Parallel {
 		changes = append(changes, "并发数")
 	}
-	if before.VerifyBufferSec != after.VerifyBufferSec {
+	if before.OfflineVerifyBufferSec != after.OfflineVerifyBufferSec {
 		changes = append(changes, "下线缓冲秒数")
 	}
-	if before.VerifyIntervalSec != after.VerifyIntervalSec {
-		changes = append(changes, "每轮等待秒数")
+	if before.OfflineVerifyIntervalSec != after.OfflineVerifyIntervalSec {
+		changes = append(changes, "下线每轮等待秒数")
 	}
-	if before.VerifyMaxAttempts != after.VerifyMaxAttempts {
-		changes = append(changes, "最大检查轮数")
+	if before.OfflineVerifyMaxAttempts != after.OfflineVerifyMaxAttempts {
+		changes = append(changes, "下线最大检查轮数")
+	}
+	if before.OnlineVerifyIntervalSec != after.OnlineVerifyIntervalSec {
+		changes = append(changes, "上线每轮等待秒数")
+	}
+	if before.OnlineVerifyMaxAttempts != after.OnlineVerifyMaxAttempts {
+		changes = append(changes, "上线最大检查轮数")
 	}
 	if !sameInt64Slice(before.NginxTargetIDs, after.NginxTargetIDs) {
 		changes = append(changes, "nginx 目标")

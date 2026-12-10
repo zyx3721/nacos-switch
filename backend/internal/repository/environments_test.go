@@ -18,7 +18,8 @@ func TestEnvironmentCRUD(t *testing.T) {
 	id, err := store.CreateEnvironment(domain.Environment{
 		Name: "demo", Version: "2.x", ServerURL: "http://nacos:8848",
 		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
-		Parallel: 8, VerifyBufferSec: 15, VerifyIntervalSec: 7, VerifyMaxAttempts: 5,
+		Parallel: 8, OfflineVerifyBufferSec: 15, OfflineVerifyIntervalSec: 7, OfflineVerifyMaxAttempts: 5,
+		OnlineVerifyIntervalSec: 6, OnlineVerifyMaxAttempts: 3,
 		Enabled: true, Remark: "test",
 	})
 	if err != nil {
@@ -31,15 +32,23 @@ func TestEnvironmentCRUD(t *testing.T) {
 	if env.Name != "demo" || env.ServerURL != "http://nacos:8848" || !env.Enabled || env.Remark != "test" {
 		t.Fatalf("unexpected environment: %+v", env)
 	}
+	if env.OfflineVerifyBufferSec != 15 || env.OfflineVerifyIntervalSec != 7 || env.OfflineVerifyMaxAttempts != 5 {
+		t.Fatalf("unexpected offline verify settings: %+v", env)
+	}
+	if env.OnlineVerifyIntervalSec != 6 || env.OnlineVerifyMaxAttempts != 3 {
+		t.Fatalf("unexpected online verify settings: %+v", env)
+	}
 	if env.VerifyBufferSec != 15 || env.VerifyIntervalSec != 7 || env.VerifyMaxAttempts != 5 {
-		t.Fatalf("unexpected verify settings: %+v", env)
+		t.Fatalf("unexpected legacy verify aliases: %+v", env)
 	}
 
 	env.Enabled = false
 	env.Remark = "updated"
-	env.VerifyBufferSec = 0
-	env.VerifyIntervalSec = 3
-	env.VerifyMaxAttempts = 2
+	env.OfflineVerifyBufferSec = 0
+	env.OfflineVerifyIntervalSec = 3
+	env.OfflineVerifyMaxAttempts = 2
+	env.OnlineVerifyIntervalSec = 4
+	env.OnlineVerifyMaxAttempts = 2
 	if err := store.UpdateEnvironment(env); err != nil {
 		t.Fatalf("update environment: %v", err)
 	}
@@ -50,8 +59,11 @@ func TestEnvironmentCRUD(t *testing.T) {
 	if len(items) != 1 || items[0].Enabled || items[0].Remark != "updated" {
 		t.Fatalf("unexpected environments: %+v", items)
 	}
-	if items[0].VerifyBufferSec != 0 || items[0].VerifyIntervalSec != 3 || items[0].VerifyMaxAttempts != 2 {
-		t.Fatalf("unexpected verify settings after update: %+v", items[0])
+	if items[0].OfflineVerifyBufferSec != 0 || items[0].OfflineVerifyIntervalSec != 3 || items[0].OfflineVerifyMaxAttempts != 2 {
+		t.Fatalf("unexpected offline verify settings after update: %+v", items[0])
+	}
+	if items[0].OnlineVerifyIntervalSec != 4 || items[0].OnlineVerifyMaxAttempts != 2 {
+		t.Fatalf("unexpected online verify settings after update: %+v", items[0])
 	}
 
 	if err := store.DeleteEnvironment(id); err != nil {

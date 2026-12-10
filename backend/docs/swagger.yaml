@@ -213,6 +213,16 @@ definitions:
         items:
           type: integer
         type: array
+      offlineVerifyBufferSec:
+        type: integer
+      offlineVerifyIntervalSec:
+        type: integer
+      offlineVerifyMaxAttempts:
+        type: integer
+      onlineVerifyIntervalSec:
+        type: integer
+      onlineVerifyMaxAttempts:
+        type: integer
       parallel:
         type: integer
       password:
@@ -910,6 +920,21 @@ definitions:
         items:
           type: integer
         type: array
+      offlineVerifyBufferSec:
+        example: 10
+        type: integer
+      offlineVerifyIntervalSec:
+        example: 5
+        type: integer
+      offlineVerifyMaxAttempts:
+        example: 4
+        type: integer
+      onlineVerifyIntervalSec:
+        example: 5
+        type: integer
+      onlineVerifyMaxAttempts:
+        example: 4
+        type: integer
       parallel:
         example: 8
         type: integer

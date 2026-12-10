@@ -18,9 +18,11 @@ export type EnvironmentForm = {
   password: string;
   accessToken: string;
   parallel: number;
-  verifyBufferSec: number;
-  verifyIntervalSec: number;
-  verifyMaxAttempts: number;
+  offlineVerifyBufferSec: number;
+  offlineVerifyIntervalSec: number;
+  offlineVerifyMaxAttempts: number;
+  onlineVerifyIntervalSec: number;
+  onlineVerifyMaxAttempts: number;
   nginxTargetIds: number[];
   enabled: boolean;
   remark: string;
@@ -37,9 +39,11 @@ export const emptyEnvironmentForm: EnvironmentForm = {
   password: '',
   accessToken: '',
   parallel: 8,
-  verifyBufferSec: 10,
-  verifyIntervalSec: 5,
-  verifyMaxAttempts: 4,
+  offlineVerifyBufferSec: 10,
+  offlineVerifyIntervalSec: 5,
+  offlineVerifyMaxAttempts: 4,
+  onlineVerifyIntervalSec: 5,
+  onlineVerifyMaxAttempts: 4,
   nginxTargetIds: [],
   enabled: true,
   remark: '',
@@ -130,46 +134,98 @@ export function EnvironmentDialog({
               }}
             />
           </FormRow>
-          <FormRow label="下线缓冲秒数" hint="下线动作完成后等待该时长再开始日志检查，范围为：0-600">
-            <Input
-              type="number"
-              min={0}
-              max={600}
-              value={form.verifyBufferSec}
-              onChange={event => update('verifyBufferSec', Number(event.target.value))}
-              onBlur={() => {
-                const value = Number.isFinite(form.verifyBufferSec) ? Math.trunc(form.verifyBufferSec) : 0;
-                update('verifyBufferSec', Math.min(600, Math.max(0, value)));
-              }}
-            />
+          <FormRow label="下线配置">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <CompactField label="下线缓冲秒数" hint="0-600">
+                <Input
+                  type="number"
+                  min={0}
+                  max={600}
+                  value={form.offlineVerifyBufferSec}
+                  onChange={event =>
+                    update('offlineVerifyBufferSec', Number(event.target.value))
+                  }
+                  onBlur={() =>
+                    update(
+                      'offlineVerifyBufferSec',
+                      clampNumber(form.offlineVerifyBufferSec, 0, 600, 10)
+                    )
+                  }
+                />
+              </CompactField>
+              <CompactField label="每轮等待秒数" hint="1-60">
+                <Input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={form.offlineVerifyIntervalSec}
+                  onChange={event =>
+                    update('offlineVerifyIntervalSec', Number(event.target.value))
+                  }
+                  onBlur={() =>
+                    update(
+                      'offlineVerifyIntervalSec',
+                      clampNumber(form.offlineVerifyIntervalSec, 1, 60, 5)
+                    )
+                  }
+                />
+              </CompactField>
+              <CompactField label="最大检查轮数" hint="1-20，连续静默轮数">
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={form.offlineVerifyMaxAttempts}
+                  onChange={event =>
+                    update('offlineVerifyMaxAttempts', Number(event.target.value))
+                  }
+                  onBlur={() =>
+                    update(
+                      'offlineVerifyMaxAttempts',
+                      clampNumber(form.offlineVerifyMaxAttempts, 1, 20, 4)
+                    )
+                  }
+                />
+              </CompactField>
+            </div>
           </FormRow>
-          <FormRow label="每轮等待秒数" hint="每轮日志检查前等待的秒数，范围为：1-60">
-            <Input
-              type="number"
-              min={1}
-              max={60}
-              value={form.verifyIntervalSec}
-              onChange={event => update('verifyIntervalSec', Number(event.target.value))}
-              onBlur={() => {
-                const value = Number.isFinite(form.verifyIntervalSec) ? Math.trunc(form.verifyIntervalSec) : 5;
-                update('verifyIntervalSec', Math.min(60, Math.max(1, value)));
-              }}
-            />
-          </FormRow>
-          <FormRow label="最大检查轮数" hint="最多检查的轮数，范围为：1-20">
-            <Input
-              type="number"
-              min={1}
-              max={20}
-              value={form.verifyMaxAttempts}
-              onChange={event => update('verifyMaxAttempts', Number(event.target.value))}
-              onBlur={() => {
-                const value = Number.isFinite(form.verifyMaxAttempts)
-                  ? Math.trunc(form.verifyMaxAttempts)
-                  : 4;
-                update('verifyMaxAttempts', Math.min(20, Math.max(1, value)));
-              }}
-            />
+          <FormRow label="上线配置">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <CompactField label="每轮等待秒数" hint="1-60">
+                <Input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={form.onlineVerifyIntervalSec}
+                  onChange={event =>
+                    update('onlineVerifyIntervalSec', Number(event.target.value))
+                  }
+                  onBlur={() =>
+                    update(
+                      'onlineVerifyIntervalSec',
+                      clampNumber(form.onlineVerifyIntervalSec, 1, 60, 5)
+                    )
+                  }
+                />
+              </CompactField>
+              <CompactField label="最大检查轮数" hint="1-20">
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={form.onlineVerifyMaxAttempts}
+                  onChange={event =>
+                    update('onlineVerifyMaxAttempts', Number(event.target.value))
+                  }
+                  onBlur={() =>
+                    update(
+                      'onlineVerifyMaxAttempts',
+                      clampNumber(form.onlineVerifyMaxAttempts, 1, 20, 4)
+                    )
+                  }
+                />
+              </CompactField>
+            </div>
           </FormRow>
           <FormRow label="用户名">
             <Input
@@ -280,4 +336,27 @@ function FormRow({
       </div>
     </div>
   );
+}
+
+function CompactField({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="mb-1 text-xs text-[var(--ns-text-muted)]">{label}</div>
+      {children}
+      <p className="mt-1 text-[11px] leading-4 text-[var(--ns-text-muted)]">{hint}</p>
+    </div>
+  );
+}
+
+function clampNumber(value: number, min: number, max: number, fallback: number) {
+  const next = Number.isFinite(value) ? Math.trunc(value) : fallback;
+  return Math.min(max, Math.max(min, next));
 }
