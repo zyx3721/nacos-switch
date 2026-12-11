@@ -14,7 +14,7 @@ import (
 )
 
 // Version 是 Agent 版本号，可通过 -ldflags -X 注入，上传二进制时与服务端版本比较。
-var Version = "1.2.5"
+var Version = "1.2.7"
 
 // RoleSet 是 Agent 角色集合，兼容配置文件中的字符串与字符串数组。
 type RoleSet []string

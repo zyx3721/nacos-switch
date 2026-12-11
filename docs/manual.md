@@ -1281,7 +1281,7 @@ server {
   "hostname": "nginx-01",
   "platform": "linux",
   "arch": "amd64",
-  "version": "1.2.5",
+  "version": "1.2.7",
   "role": "nginx",
   "roles": ["nginx", "service"],
   "serviceLogs": {
