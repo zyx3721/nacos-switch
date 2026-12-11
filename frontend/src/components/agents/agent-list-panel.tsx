@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Eye, Search, Trash2, Upload, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type Agent } from '@/lib/api';
+import { agentHasRole, agentRoles } from '@/lib/agent-role';
 import { formatTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -75,11 +76,10 @@ export function AgentListPanel() {
     return items.filter(agent => {
       if (keyword) {
         const haystack =
-          `${agent.hostname} ${agent.ip} ${agent.platform}/${agent.arch} ${agent.version}`.toLowerCase();
+          `${agent.hostname} ${agent.ip} ${agent.platform}/${agent.arch} ${agent.version} ${agentRoles(agent).join(' ')}`.toLowerCase();
         if (!haystack.includes(keyword)) return false;
       }
-      if (roleFilter === 'nginx' && agent.role !== 'nginx') return false;
-      if (roleFilter === 'service' && agent.role !== 'service') return false;
+      if (roleFilter && !agentHasRole(agent, roleFilter)) return false;
       if (statusFilter === 'online' && !agent.online) return false;
       if (statusFilter === 'offline' && agent.online) return false;
       if (autoUpdateFilter === 'enabled' && !agent.autoUpdate) return false;
@@ -207,27 +207,28 @@ export function AgentListPanel() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-[var(--ns-text)]">
-                        {agent.role === 'service' ? (
-                          agentLogConfigured(agent) ? (
-                            <AppTooltip
-                              label={agentLogLabel(agent)}
-                              wrap
-                              wrapAlign="center"
-                              alignText="center"
-                              maxWidth={480}
-                              maxHeight={240}
-                              className="block"
-                            >
-                              <span className="cursor-help border-b border-dashed border-[var(--ns-border)] pb-0.5">
-                                service
-                              </span>
-                            </AppTooltip>
-                          ) : (
-                            <span>service</span>
-                          )
-                        ) : (
-                          <span>nginx</span>
-                        )}
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {agentRoles(agent).map(role =>
+                            role === 'service' && agentLogConfigured(agent) ? (
+                              <AppTooltip
+                                key={role}
+                                label={agentLogLabel(agent)}
+                                wrap
+                                wrapAlign="center"
+                                alignText="center"
+                                maxWidth={480}
+                                maxHeight={240}
+                                className="block"
+                              >
+                                <span className="cursor-help border-b border-dashed border-[var(--ns-border)] pb-0.5">
+                                  {role}
+                                </span>
+                              </AppTooltip>
+                            ) : (
+                              <span key={role}>{role}</span>
+                            )
+                          )}
+                        </div>
                       </td>
                       <td className="mono px-4 py-3 text-[var(--ns-text)]">{agent.ip || '-'}</td>
                       <td className="px-4 py-3 text-[var(--ns-text-muted)]">

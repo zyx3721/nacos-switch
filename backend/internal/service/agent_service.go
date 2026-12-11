@@ -49,6 +49,7 @@ type HeartbeatRequest struct {
 	Version     string            `json:"version"`
 	IP          string            `json:"ip"`
 	Role        string            `json:"role"`
+	Roles       []string          `json:"roles"`
 	ServiceLogs map[string]string `json:"serviceLogs"`
 	LogPath     string            `json:"logPath"`
 	LogPaths    []string          `json:"logPaths"`
@@ -116,12 +117,9 @@ func (s *AgentService) Heartbeat(request HeartbeatRequest) (int64, error) {
 	if strings.TrimSpace(request.UUID) == "" {
 		return 0, errors.New("缺少 Agent 机器标识")
 	}
-	role := strings.ToLower(strings.TrimSpace(request.Role))
-	if role == "" {
-		role = "nginx"
-	}
-	if role != "nginx" && role != "service" {
-		return 0, errors.New("Agent 角色必须是 nginx 或 service")
+	roles, err := normalizeAgentRoles(request.Roles, request.Role)
+	if err != nil {
+		return 0, err
 	}
 	serviceLogs, err := normalizeServiceLogs(request.ServiceLogs)
 	if err != nil {
@@ -131,13 +129,14 @@ func (s *AgentService) Heartbeat(request HeartbeatRequest) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if len(serviceLogs) > 0 {
-		logPaths = flattenServiceLogs(serviceLogs)
-	}
-	if role == "nginx" {
+	if hasAgentRole(roles, "service") {
+		if len(serviceLogs) > 0 {
+			logPaths = flattenServiceLogs(serviceLogs)
+		}
+	} else {
 		serviceLogs = nil
 	}
-	if role == "service" && len(serviceLogs) == 0 && len(logPaths) == 0 {
+	if hasAgentRole(roles, "service") && len(serviceLogs) == 0 && len(logPaths) == 0 {
 		return 0, errors.New("实例服务 Agent 必须上报至少一个日志路径")
 	}
 	agentID, err := s.store.UpsertAgentHeartbeat(domain.Agent{
@@ -147,7 +146,8 @@ func (s *AgentService) Heartbeat(request HeartbeatRequest) (int64, error) {
 		Arch:        strings.ToLower(strings.TrimSpace(request.Arch)),
 		Version:     strings.TrimSpace(request.Version),
 		IP:          strings.TrimSpace(request.IP),
-		Role:        role,
+		Role:        primaryAgentRole(roles),
+		Roles:       roles,
 		ServiceLogs: serviceLogs,
 		LogPaths:    logPaths,
 		IPs:         normalizeAgentIPs(request.IPs),
@@ -237,9 +237,10 @@ func (s *AgentService) FindServiceAgentByIP(ip string) (domain.Agent, error) {
 		return domain.Agent{}, err
 	}
 	var best *domain.Agent
+	matches := 0
 	for index := range agents {
 		agent := agents[index]
-		if agent.Role != "service" || agent.Status != "online" {
+		if !agent.HasRole("service") || agent.Status != "online" {
 			continue
 		}
 		matched := agent.IP == ip
@@ -254,6 +255,7 @@ func (s *AgentService) FindServiceAgentByIP(ip string) (domain.Agent, error) {
 		if !matched {
 			continue
 		}
+		matches++
 		if best == nil || agent.LastSeenAt > best.LastSeenAt {
 			best = &agent
 		}
@@ -261,7 +263,62 @@ func (s *AgentService) FindServiceAgentByIP(ip string) (domain.Agent, error) {
 	if best == nil {
 		return domain.Agent{}, ErrServiceAgentNotFound
 	}
+	if matches > 1 {
+		log.Printf("multiple service agents match ip %s; using agent %d", ip, best.ID)
+	}
 	return *best, nil
+}
+
+// normalizeAgentRoles 规范化新旧心跳中的角色并校验合法性。
+func normalizeAgentRoles(roles []string, legacy string) ([]string, error) {
+	values := roles
+	if len(values) == 0 {
+		if strings.TrimSpace(legacy) == "" {
+			values = []string{"nginx"}
+		} else {
+			values = []string{legacy}
+		}
+	}
+	seen := make(map[string]bool, 2)
+	for _, value := range values {
+		role := strings.ToLower(strings.TrimSpace(value))
+		if role == "" {
+			continue
+		}
+		if role != "nginx" && role != "service" {
+			return nil, errors.New("Agent 角色必须是 nginx 或 service")
+		}
+		seen[role] = true
+	}
+	if len(seen) == 0 {
+		return nil, errors.New("Agent 角色不能为空")
+	}
+	result := make([]string, 0, 2)
+	if seen["nginx"] {
+		result = append(result, "nginx")
+	}
+	if seen["service"] {
+		result = append(result, "service")
+	}
+	return result, nil
+}
+
+// primaryAgentRole 返回兼容旧协议的主角色。
+func primaryAgentRole(roles []string) string {
+	if hasAgentRole(roles, "nginx") {
+		return "nginx"
+	}
+	return "service"
+}
+
+// hasAgentRole 判断角色集合是否包含指定角色。
+func hasAgentRole(roles []string, role string) bool {
+	for _, value := range roles {
+		if value == role {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeServiceLogs(logs map[string]string) (map[string]string, error) {

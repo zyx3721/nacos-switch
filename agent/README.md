@@ -133,8 +133,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 | `serverUrl` | `NS_SERVER_URL` | 服务端地址，必须是 http/https 绝对地址 |
 | `token` | `NS_AGENT_TOKEN` | Agent 注册令牌，对应请求头 `X-Agent-Token` |
 | `hostname` | `NS_HOSTNAME` | 上报主机名，留空使用系统主机名 |
-| `role` | `NS_ROLE` | Agent 角色：`nginx`（默认）或 `service` |
-| `serviceLogs` | `NS_SERVICE_LOGS` | 服务名到单一日志路径的 JSON 对象；仅 `service` 角色生效 |
+| `role` | `NS_ROLE` | Agent 角色：`nginx`（默认）、`service`，或字符串数组 `["nginx","service"]` |
+| `serviceLogs` | `NS_SERVICE_LOGS` | 服务名到单一日志路径的 JSON 对象；仅角色包含 `service` 时生效 |
 | `heartbeatSec` | 无 | 心跳间隔（秒）；0 使用默认值 30，负数启动失败 |
 | `logFile` | `NS_LOG_FILE` | 日志文件路径，留空写入二进制同目录 `agent.log` |
 | `logMaxMb` | `NS_LOG_MAX_MB` | 单个日志文件上限（MB）；0 使用默认值 10，负数启动失败 |
@@ -173,7 +173,21 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 }
 ```
 
-`serviceLogs` 是「服务名 → 单一日志路径」对象，服务名必须与 Nacos 实例服务名完全一致；路径支持 `*` 跨级与 `**` 多级，命中多个文件时取最新修改时间。旧 `logPath` 配置已由 `serviceLogs` 取代。
+同机同时需要 nginx 与日志检查示例：
+
+```json
+{
+  "serverUrl": "http://10.0.0.10:8080",
+  "token": "<AGENT_TOKEN>",
+  "hostname": "web-01-nginx",
+  "role": ["nginx", "service"],
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log"
+  }
+}
+```
+
+`role` 可写单个字符串或字符串数组，单元素数组与字符串等价。`serviceLogs` 是「服务名 → 单一日志路径」对象，服务名必须与 Nacos 实例服务名完全一致；路径支持 `*` 跨级与 `**` 多级，命中多个文件时取最新修改时间。旧 `logPath` 配置已由 `serviceLogs` 取代；仅配置 `nginx` 时即使保留 `serviceLogs` 也会被忽略。
 
 必须填写 `serverUrl` 与 `token`（在「Agent 管理 → Agent 令牌」中创建）。机器标识自动读取 `/etc/machine-id`；缺失时在二进制同目录生成 `.agent-id`。
 
@@ -185,7 +199,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 | `-server` | `NS_SERVER_URL` | 服务端地址 |
 | `-token` | `NS_AGENT_TOKEN` | 注册令牌 |
 | `-hostname` | `NS_HOSTNAME` | 上报主机名 |
-| `-role` | `NS_ROLE` | Agent 角色：`nginx` 或 `service` |
+| `-role` | `NS_ROLE` | Agent 角色：单角色、逗号分隔或 JSON 数组，如 `nginx,service` |
 | `-service-logs` | `NS_SERVICE_LOGS` | 服务名到日志路径的 JSON 对象 |
 | `-log` | `NS_LOG_FILE` | 日志文件路径 |
 | `-log-max-mb` | `NS_LOG_MAX_MB` | 单个日志文件上限（MB） |
@@ -229,6 +243,8 @@ sudo systemctl status nacos-agent
 - `SyslogIdentifier=nacos-agent`
 - `Restart=always`、`RestartSec=10`
 
+`-install` 不会把命令行中的 `-role` / `-service-logs` 写入配置文件或 systemd 单元，请在安装前完成配置文件编辑。
+
 二进制路径需保持稳定；安装后移动或改名二进制，请先 `-uninstall` 再重新安装。自定义服务名使用 `-name`，卸载时需带同一个 `-name`：
 
 ```bash
@@ -254,7 +270,7 @@ POST /api/agent/heartbeat
 X-Agent-Token: <token>
 ```
 
-请求体包含 `uuid`、`hostname`、`platform`、`arch`、`version`、`role`、`serviceLogs` 与兼容字段 `logPaths`。服务端按 `uuid` 新增或刷新 Agent 记录；WebSocket 握手前必须先成功发送一次心跳。
+请求体包含 `uuid`、`hostname`、`platform`、`arch`、`version`、`role`、`roles`、`serviceLogs` 与兼容字段 `logPaths`。`roles` 是完整角色集合，`role` 是兼容旧服务端的主角色；服务端按 `uuid` 新增或刷新 Agent 记录，WebSocket 握手前必须先成功发送一次心跳。
 
 ### WebSocket
 

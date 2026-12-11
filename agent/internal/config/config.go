@@ -2,6 +2,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,124 @@ import (
 
 // Version 是 Agent 版本号，可通过 -ldflags -X 注入，上传二进制时与服务端版本比较。
 var Version = "1.2.5"
+
+// RoleSet 是 Agent 角色集合，兼容配置文件中的字符串与字符串数组。
+type RoleSet []string
+
+// UnmarshalJSON 接受单个角色字符串或字符串数组。
+func (r *RoleSet) UnmarshalJSON(data []byte) error {
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 || bytes.Equal(data, []byte("null")) {
+		*r = nil
+		return nil
+	}
+	if data[0] == '[' {
+		var roles []string
+		if err := json.Unmarshal(data, &roles); err != nil {
+			return fmt.Errorf("role 必须是字符串或字符串数组: %w", err)
+		}
+		if len(roles) == 0 {
+			return fmt.Errorf("role 数组不能为空")
+		}
+		*r = roles
+		return nil
+	}
+	var role string
+	if err := json.Unmarshal(data, &role); err != nil {
+		return fmt.Errorf("role 必须是字符串或字符串数组: %w", err)
+	}
+	if strings.TrimSpace(role) == "" {
+		*r = nil
+		return nil
+	}
+	*r = []string{role}
+	return nil
+}
+
+// ParseRoles 解析命令行或环境变量中的角色，支持逗号分隔与 JSON 数组。
+func ParseRoles(value string) (RoleSet, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	if strings.HasPrefix(value, "[") {
+		var roles []string
+		if err := json.Unmarshal([]byte(value), &roles); err != nil {
+			return nil, fmt.Errorf("role 必须是字符串或字符串数组: %w", err)
+		}
+		if len(roles) == 0 {
+			return nil, fmt.Errorf("role 数组不能为空")
+		}
+		return RoleSet(roles), nil
+	}
+	parts := strings.Split(value, ",")
+	roles := make(RoleSet, 0, len(parts))
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			roles = append(roles, part)
+		}
+	}
+	if len(roles) == 0 {
+		return nil, fmt.Errorf("role 不能为空")
+	}
+	return roles, nil
+}
+
+// Has 判断角色集合是否包含指定角色。
+func (r RoleSet) Has(role string) bool {
+	role = strings.ToLower(strings.TrimSpace(role))
+	for _, item := range r {
+		if strings.ToLower(strings.TrimSpace(item)) == role {
+			return true
+		}
+	}
+	return false
+}
+
+// Primary 返回兼容旧协议的主角色，包含 nginx 时优先 nginx。
+func (r RoleSet) Primary() string {
+	if r.Has("nginx") {
+		return "nginx"
+	}
+	if r.Has("service") {
+		return "service"
+	}
+	return "nginx"
+}
+
+// String 返回逗号分隔的角色文本。
+func (r RoleSet) String() string {
+	return strings.Join(r, ",")
+}
+
+// normalizeRoles 校验、去重并固定角色顺序。
+func normalizeRoles(roles RoleSet) (RoleSet, error) {
+	if len(roles) == 0 {
+		return RoleSet{"nginx"}, nil
+	}
+	seen := make(map[string]bool, len(roles))
+	for _, raw := range roles {
+		role := strings.ToLower(strings.TrimSpace(raw))
+		if role == "" {
+			continue
+		}
+		if role != "nginx" && role != "service" {
+			return nil, fmt.Errorf("role 必须是 nginx 或 service，当前值: %s", raw)
+		}
+		seen[role] = true
+	}
+	if len(seen) == 0 {
+		return nil, fmt.Errorf("role 不能为空")
+	}
+	normalized := make(RoleSet, 0, 2)
+	if seen["nginx"] {
+		normalized = append(normalized, "nginx")
+	}
+	if seen["service"] {
+		normalized = append(normalized, "service")
+	}
+	return normalized, nil
+}
 
 // ParseServiceLogs 解析 serviceLogs JSON 对象。
 func ParseServiceLogs(value string) (map[string]string, error) {
@@ -34,7 +153,7 @@ type Config struct {
 	Token        string            `json:"token"`
 	Hostname     string            `json:"hostname"`
 	HeartbeatSec int               `json:"heartbeatSec"`
-	Role         string            `json:"role"`
+	Roles        RoleSet           `json:"role"`
 	ServiceLogs  map[string]string `json:"serviceLogs"`
 	LogFile      string            `json:"logFile"`
 	LogMaxMB     int               `json:"logMaxMb"`
@@ -46,7 +165,7 @@ type Config struct {
 func Default() Config {
 	return Config{
 		HeartbeatSec: 30,
-		Role:         "nginx",
+		Roles:        RoleSet{"nginx"},
 		LogMaxMB:     10,
 		LogBackups:   2,
 	}
@@ -112,13 +231,11 @@ func (c *Config) Normalize() error {
 	c.Token = strings.TrimSpace(c.Token)
 	c.Hostname = strings.TrimSpace(c.Hostname)
 	c.LogFile = strings.TrimSpace(c.LogFile)
-	c.Role = strings.ToLower(strings.TrimSpace(c.Role))
-	if c.Role == "" {
-		c.Role = "nginx"
+	roles, err := normalizeRoles(c.Roles)
+	if err != nil {
+		return err
 	}
-	if c.Role != "nginx" && c.Role != "service" {
-		return fmt.Errorf("role 必须是 nginx 或 service")
-	}
+	c.Roles = roles
 	normalizedLogs := make(map[string]string, len(c.ServiceLogs))
 	for service, path := range c.ServiceLogs {
 		service = strings.TrimSpace(service)
@@ -147,10 +264,10 @@ func (c *Config) Normalize() error {
 		normalizedLogs[service] = path
 	}
 	c.ServiceLogs = normalizedLogs
-	if c.Role == "service" && len(c.ServiceLogs) == 0 {
+	if c.Roles.Has("service") && len(c.ServiceLogs) == 0 {
 		return fmt.Errorf("service 角色必须配置至少一个 serviceLogs")
 	}
-	if c.Role == "nginx" {
+	if !c.Roles.Has("service") {
 		c.ServiceLogs = nil
 	}
 	if c.HeartbeatSec < 0 {

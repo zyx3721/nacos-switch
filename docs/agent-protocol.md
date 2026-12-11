@@ -7,7 +7,7 @@
 | 心跳 / WebSocket / 下载 | Agent 注册令牌（Agent 管理 → Agent 令牌） | `X-Agent-Token` 请求头（也支持 `?token=`） |
 | Agent 标识 | 主机名（hostname，作为 Agent 唯一标识） | 心跳请求体 `uuid`；WebSocket 查询参数 `uuid` |
 
-Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（主机名）新增 Agent，后续全部请求使用同一个注册令牌直连。令牌可在「Agent 管理 → Agent 令牌」创建、停用或删除；绑定主机名时，心跳/WS 的 `hostname` 必须一致。同一台主机部署多个 Agent 实例时必须配置不同的 `hostname`，否则会被服务端识别为同一 Agent 并互相踢掉长连接。
+Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（主机名）新增 Agent，后续全部请求使用同一个注册令牌直连。令牌可在「Agent 管理 → Agent 令牌」创建、停用或删除；绑定主机名时，心跳/WS 的 `hostname` 必须一致。同一台主机部署多个 Agent 实例时必须配置不同的 `hostname`，否则会被服务端识别为同一 Agent 并互相踢掉长连接；如果只是同时需要 nginx 与日志检查能力，使用一个 Agent 配置 `roles: ["nginx","service"]` 即可，无需部署两个实例。
 
 ## 2. HTTP 接口
 
@@ -28,7 +28,8 @@ Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（�
   "platform": "linux",
   "arch": "amd64",
   "version": "1.2.5",
-  "role": "service",
+  "role": "nginx",
+  "roles": ["nginx", "service"],
   "serviceLogs": {
     "demo-web": "/data/apps/demo-web/logs/*.log"
   },
@@ -37,10 +38,17 @@ Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（�
 }
 ```
 
-- `role`：`nginx`（默认）或 `service`；`service` 角色用于实例服务日志检查。
-- `serviceLogs`：服务名到单一日志路径的对象，仅在 `service` 角色下有效；服务名必须与实例服务名完全一致。
+- `roles`：完整角色集合，新服务端按是否包含 `nginx` / `service` 判断能力；同一 Agent 可同时承担两种角色。
+- `role`：兼容旧服务端的主角色，包含 `nginx` 时为 `nginx`，否则为 `service`；新服务端在 `roles` 非空时忽略该字段。
+- `serviceLogs`：服务名到单一日志路径的对象，仅在角色包含 `service` 时有效；服务名必须与实例服务名完全一致。
 - `logPaths`：兼容字段，新 Agent 由 `serviceLogs` 的值展开生成，供旧服务端与旧 Agent 使用。
-- `ips`：Agent 本机非回环 IP 列表，服务端按实例 IP 匹配 `service` Agent。
+- `ips`：Agent 本机非回环 IP 列表，服务端按实例 IP 匹配具备 `service` 能力的 Agent。
+
+兼容规则：
+
+- 旧 Agent 只发送 `role`，新服务端回退为单角色集合；
+- 新 Agent 同时发送 `role` 与 `roles`，旧服务端只读取 `role`，双角色实例在旧服务端表现为 nginx；
+- 新 Agent 的 `role` 不发送数组，避免旧服务端 JSON 解码失败。
 
 心跳响应：
 
@@ -93,7 +101,7 @@ Agent 回执：
 | `update` | `version`、`sha256`、`downloadUrl` | `version`、`sha256`、`message` |
 | `log_check` | `items[]{serviceName,windowSec}`（旧 Agent 兼容字段 `knownServices`） | `items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error}` |
 
-`log_check` 仅由 `service` 角色执行；`nginx` 角色收到该任务返回「当前 Agent 角色不支持日志检查」。`service` 角色收到 nginx 任务返回「当前 Agent 角色不支持 nginx 任务」。`update` 两种角色都支持。
+`log_check` 仅由具备 `service` 能力的 Agent 执行；只有 `nginx` 角色的 Agent 收到该任务返回「当前 Agent 角色不支持日志检查」。只有 `service` 角色的 Agent 收到 nginx 任务返回「当前 Agent 角色不支持 nginx 任务」。同时具备两种角色的 Agent 可以执行两类任务。`update` 不受角色限制。
 
 `log_check` 返回示例：
 
@@ -146,7 +154,7 @@ Agent 回执：
 ## 6. 安全约束
 
 - Agent 只接受固定任务类型，不执行任意 Shell。
-- `service` 角色的 `serviceLogs` 由 Agent 本地配置，服务端任务不能指定任意路径；Agent 只对绑定路径展开后的文件执行 `stat`，不读取日志内容。
+- 具备 `service` 角色的 Agent，其 `serviceLogs` 由 Agent 本地配置，服务端任务不能指定任意路径；Agent 只对绑定路径展开后的文件执行 `stat`，不读取日志内容。
 - 日志路径必须是绝对路径，拒绝 `..`；`*` 支持跨级匹配，`**` 保留显式多级，最大遍历目录 20000、最大匹配文件 200。
 - `confPath` 为多行绝对路径列表，支持 `*` 等通配符；Agent 展开后只处理普通文件。
 - `backupFile` 必须符合 `<conf>.nacos-switch.bak.*` 命名，默认与配置文件同目录。

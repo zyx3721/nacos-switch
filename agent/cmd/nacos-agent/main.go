@@ -47,7 +47,7 @@ func run() int {
 	uninstallFlag := flag.Bool("uninstall", false, "停止并卸载 systemd 服务（默认 false）")
 	nameFlag := flag.String("name", "", "服务名，默认 nacos-agent，等价环境变量 NS_SERVICE_NAME（默认空）")
 	displayNameFlag := flag.String("displayname", "", "服务显示名，留空按服务名生成，等价环境变量 NS_DISPLAY_NAME（默认空）")
-	roleFlag := flag.String("role", "", "Agent 角色：nginx 或 service，留空用 nginx，等价环境变量 NS_ROLE（默认空）")
+	roleFlag := flag.String("role", "", "Agent 角色：nginx 或 service，可逗号分隔或使用 JSON 数组，如 nginx,service，留空用 nginx，等价环境变量 NS_ROLE（默认空）")
 	serviceLogsFlag := flag.String("service-logs", "", "服务名到日志路径的 JSON 对象，等价环境变量 NS_SERVICE_LOGS")
 	versionFlag := flag.Bool("version", false, "显示版本信息并退出（默认 false）")
 	versionShortFlag := flag.Bool("v", false, "显示版本信息并退出（-version 的缩写）")
@@ -91,6 +91,7 @@ func run() int {
 	} else {
 		logger.Printf("配置文件 未找到，使用默认配置")
 	}
+	logger.Printf("当前角色 %s，服务日志绑定 %d 个", cfg.Roles.String(), len(cfg.ServiceLogs))
 
 	executable, err := os.Executable()
 	if err != nil {
@@ -174,9 +175,17 @@ func applyOverrides(cfg *config.Config, server, token, hostname, logFile *string
 	flag.Visit(func(item *flag.Flag) { explicit[item.Name] = true })
 
 	if explicit["role"] {
-		cfg.Role = strings.TrimSpace(*role)
+		roles, err := config.ParseRoles(*role)
+		if err != nil {
+			return err
+		}
+		cfg.Roles = roles
 	} else if value := envString("NS_ROLE"); value != "" {
-		cfg.Role = value
+		roles, err := config.ParseRoles(value)
+		if err != nil {
+			return err
+		}
+		cfg.Roles = roles
 	}
 	if explicit["service-logs"] {
 		logs, err := config.ParseServiceLogs(*serviceLogs)
@@ -324,7 +333,7 @@ type logCheckPayload struct {
 
 func handleTask(ctx context.Context, engine *nginx.Engine, checker *logcheck.Checker, client *api.Client, cfg config.Config, taskType string, payload json.RawMessage) (any, error) {
 	if taskType == "log_check" {
-		if cfg.Role != "service" {
+		if !cfg.Roles.Has("service") {
 			return nil, fmt.Errorf("当前 Agent 角色不支持日志检查")
 		}
 		var request logCheckPayload
@@ -335,7 +344,7 @@ func handleTask(ctx context.Context, engine *nginx.Engine, checker *logcheck.Che
 		}
 		return map[string]any{"items": checker.Check(request.Items)}, nil
 	}
-	if taskType != "update" && cfg.Role != "nginx" {
+	if taskType != "update" && !cfg.Roles.Has("nginx") {
 		return nil, fmt.Errorf("当前 Agent 角色不支持 nginx 任务")
 	}
 	var request nginxTaskPayload
@@ -404,7 +413,8 @@ func heartbeatLoop(ctx context.Context, client *api.Client, cfg config.Config, u
 			"hostname":    cfg.Hostname,
 			"platform":    runtime.GOOS,
 			"arch":        runtime.GOARCH,
-			"role":        cfg.Role,
+			"role":        cfg.Roles.Primary(),
+			"roles":       cfg.Roles,
 			"serviceLogs": cfg.ServiceLogs,
 			"logPaths":    flattenServiceLogs(cfg.ServiceLogs),
 			"ips":         localIPs(),

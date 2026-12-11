@@ -219,11 +219,29 @@ Instance service hosts use the `service` role with log path templates:
 }
 ```
 
-```bash
-sudo ./nacos-agent -install -role service -service-logs '{"demo-web":"/data/apps/demo-web/logs/*.log"}'
+When one host needs both nginx and log checks, run a single agent with an array role:
+
+```json
+{
+  "serverUrl": "http://10.0.0.10:8080",
+  "token": "<AGENT_TOKEN>",
+  "hostname": "web-01-nginx",
+  "role": ["nginx", "service"],
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log"
+  }
+}
 ```
 
-`serviceLogs` maps each service name to one log path; the service name must exactly match the Nacos instance service name. The path supports `*` across directory levels and `**` for explicit multi-level matching, and the latest file wins when several match. The legacy `logPath` setting is replaced by `serviceLogs`. When one host needs both nginx and log checks, run two agent instances with distinct `hostname` values.
+`role` accepts either a single string or an array of strings; a single-element array is equivalent to a string. `serviceLogs` takes effect only when the role set contains `service`; with nginx-only roles the setting is ignored even if present.
+
+```bash
+sudo ./nacos-agent -install
+```
+
+`-install` only writes the systemd unit and passes `-config`; the `-role` / `-service-logs` flags on the install command are not persisted. Edit the config file first, then install.
+
+`serviceLogs` maps each service name to one log path; the service name must exactly match the Nacos instance service name. The path supports `*` across directory levels and `**` for explicit multi-level matching, and the latest file wins when several match. The legacy `logPath` setting is replaced by `serviceLogs`.
 
 `serverUrl` and `token` are required (`token` is created under **Agents → Agent tokens**). The agent auto-detects nginx from PATH and common paths; config file paths are managed per nginx target in the console. The agent uses `hostname` as its machine identity (falls back to the system hostname); when running multiple agents on one host, give each instance a distinct `hostname`.
 

@@ -219,11 +219,29 @@ sudo systemctl status nacos-agent
 }
 ```
 
-```bash
-sudo ./nacos-agent -install -role service -service-logs '{"demo-web":"/data/apps/demo-web/logs/*.log"}'
+同一台主机同时需要 nginx 与日志检查时，只部署一个 Agent，把角色写成数组：
+
+```json
+{
+  "serverUrl": "http://10.0.0.10:8080",
+  "token": "<AGENT_TOKEN>",
+  "hostname": "web-01-nginx",
+  "role": ["nginx", "service"],
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log"
+  }
+}
 ```
 
-`serviceLogs` 是「服务名 → 单一日志路径」对象，服务名必须与 Nacos 实例服务名完全一致；路径支持 `*` 跨级与 `**` 多级，命中多个文件时取最新修改时间。旧 `logPath` 配置已由 `serviceLogs` 取代。同一台主机同时需要 nginx 与日志检查时，部署两个 Agent 实例并配置不同 `hostname`。
+`role` 可写单个字符串或字符串数组；单元素数组与字符串等价。`serviceLogs` 只在角色包含 `service` 时生效，仅配置 `nginx` 时即使保留该参数也会被忽略。
+
+```bash
+sudo ./nacos-agent -install
+```
+
+`-install` 只写入 systemd 单元并通过 `-config` 指定配置文件，安装命令中的 `-role` / `-service-logs` 不会落盘；请先编辑配置文件，再执行安装。
+
+`serviceLogs` 是「服务名 → 单一日志路径」对象，服务名必须与 Nacos 实例服务名完全一致；路径支持 `*` 跨级与 `**` 多级，命中多个文件时取最新修改时间。旧 `logPath` 配置已由 `serviceLogs` 取代。
 
 必须填写 `serverUrl` 与 `token`（「Agent 管理 → Agent 令牌」中创建）。nginx 可执行文件由 Agent 自动从 PATH 与常见路径探测，配置文件在控制台「Nginx 配置」目标中按行填写；Agent 以 `hostname` 作为机器标识（留空使用系统主机名），同一台主机部署多个 Agent 时需为每个实例配置不同 `hostname`。
 

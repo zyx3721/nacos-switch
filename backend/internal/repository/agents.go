@@ -12,7 +12,7 @@ import (
 
 // ListAgents 返回全部 Agent。
 func (s *Store) ListAgents() ([]domain.Agent, error) {
-	rows, err := s.db.Query(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,role,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at
+	rows, err := s.db.Query(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,role,roles,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at
 		FROM agent ORDER BY hostname, id`)
 	if err != nil {
 		return nil, err
@@ -31,7 +31,7 @@ func (s *Store) ListAgents() ([]domain.Agent, error) {
 
 // GetAgent 按 ID 读取 Agent。
 func (s *Store) GetAgent(id int64) (domain.Agent, error) {
-	row := s.db.QueryRow(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,role,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at
+	row := s.db.QueryRow(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,role,roles,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at
 		FROM agent WHERE id=?`, id)
 	agent, err := scanAgent(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -42,7 +42,7 @@ func (s *Store) GetAgent(id int64) (domain.Agent, error) {
 
 // GetAgentByUUID 按 UUID 读取 Agent。
 func (s *Store) GetAgentByUUID(uuid string) (domain.Agent, error) {
-	row := s.db.QueryRow(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,role,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at
+	row := s.db.QueryRow(`SELECT id,agent_uuid,hostname,platform,arch,version,ip,role,roles,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at
 		FROM agent WHERE agent_uuid=?`, uuid)
 	agent, err := scanAgent(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -70,14 +70,22 @@ func (s *Store) UpsertAgentHeartbeat(agent domain.Agent) (int64, error) {
 		}
 		ips = string(raw)
 	}
-	_, err := s.db.Exec(`INSERT INTO agent(agent_uuid,hostname,platform,arch,version,ip,role,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,'online',?,?,?,?)
+	roles := ""
+	if len(agent.Roles) > 0 {
+		raw, err := json.Marshal(agent.Roles)
+		if err != nil {
+			return 0, err
+		}
+		roles = string(raw)
+	}
+	_, err := s.db.Exec(`INSERT INTO agent(agent_uuid,hostname,platform,arch,version,ip,role,roles,log_path,ips,status,auto_update,last_seen_at,created_at,updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,'online',?,?,?,?)
 		ON CONFLICT(agent_uuid) DO UPDATE SET
 			hostname=excluded.hostname, platform=excluded.platform, arch=excluded.arch, version=excluded.version,
-			ip=excluded.ip, role=excluded.role, log_path=excluded.log_path, ips=excluded.ips, status='online',
+			ip=excluded.ip, role=excluded.role, roles=excluded.roles, log_path=excluded.log_path, ips=excluded.ips, status='online',
 			last_seen_at=excluded.last_seen_at, updated_at=excluded.updated_at`,
 		agent.UUID, agent.Hostname, agent.Platform, agent.Arch, agent.Version, agent.IP,
-		agent.Role, logPath, ips, BoolInt(agent.AutoUpdate), now, now, now)
+		agent.Role, roles, logPath, ips, BoolInt(agent.AutoUpdate), now, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -285,13 +293,25 @@ func (s *Store) ListAgentTasks(agentID int64, limit int) ([]domain.AgentTask, er
 func scanAgent(row rowScanner) (domain.Agent, error) {
 	var agent domain.Agent
 	var autoUpdate int
-	var logPath, ips string
+	var roles, logPath, ips string
 	err := row.Scan(&agent.ID, &agent.UUID, &agent.Hostname, &agent.Platform, &agent.Arch, &agent.Version,
-		&agent.IP, &agent.Role, &logPath, &ips, &agent.Status, &autoUpdate, &agent.LastSeenAt, &agent.CreatedAt, &agent.UpdatedAt)
+		&agent.IP, &agent.Role, &roles, &logPath, &ips, &agent.Status, &autoUpdate, &agent.LastSeenAt, &agent.CreatedAt, &agent.UpdatedAt)
 	if err != nil {
 		return domain.Agent{}, err
 	}
 	agent.AutoUpdate = IntBool(autoUpdate)
+	if strings.TrimSpace(roles) != "" {
+		if err := json.Unmarshal([]byte(roles), &agent.Roles); err != nil {
+			return domain.Agent{}, err
+		}
+	}
+	if len(agent.Roles) == 0 {
+		role := strings.TrimSpace(agent.Role)
+		if role == "" {
+			role = "nginx"
+		}
+		agent.Roles = []string{role}
+	}
 	trimmedLogPath := strings.TrimSpace(logPath)
 	if strings.HasPrefix(trimmedLogPath, "{") {
 		if err := json.Unmarshal([]byte(trimmedLogPath), &agent.ServiceLogs); err != nil {

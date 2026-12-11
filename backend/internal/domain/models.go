@@ -1,6 +1,8 @@
 // Package domain 定义服务端跨层使用的数据模型。
 package domain
 
+import "strings"
+
 // Environment 是保存到 SQLite 的 Nacos 环境配置。
 type Environment struct {
 	ID                       int64   `json:"id"`
@@ -59,6 +61,7 @@ type Agent struct {
 	Version     string            `json:"version"`
 	IP          string            `json:"ip"`
 	Role        string            `json:"role"`
+	Roles       []string          `json:"roles"`
 	ServiceLogs map[string]string `json:"serviceLogs,omitempty"`
 	LogPaths    []string          `json:"logPaths"`
 	IPs         []string          `json:"ips"`
@@ -67,6 +70,27 @@ type Agent struct {
 	LastSeenAt  string            `json:"lastSeenAt"`
 	CreatedAt   string            `json:"createdAt"`
 	UpdatedAt   string            `json:"updatedAt"`
+}
+
+// HasRole 判断 Agent 是否具备指定角色，旧数据回退到单角色字段。
+func (a Agent) HasRole(role string) bool {
+	role = strings.ToLower(strings.TrimSpace(role))
+	if role == "" {
+		return false
+	}
+	if len(a.Roles) > 0 {
+		for _, item := range a.Roles {
+			if strings.ToLower(strings.TrimSpace(item)) == role {
+				return true
+			}
+		}
+		return false
+	}
+	current := strings.ToLower(strings.TrimSpace(a.Role))
+	if current == "" {
+		current = "nginx"
+	}
+	return current == role
 }
 
 // AgentToken 是 Agent 首次注册使用的访问令牌。

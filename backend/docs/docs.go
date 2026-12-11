@@ -1966,6 +1966,12 @@ const docTemplate = `{
                 "role": {
                     "type": "string"
                 },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "serviceLogs": {
                     "type": "object",
                     "additionalProperties": {
@@ -2244,6 +2250,12 @@ const docTemplate = `{
                 },
                 "role": {
                     "type": "string"
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "serviceLogs": {
                     "type": "object",

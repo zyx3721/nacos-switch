@@ -66,3 +66,34 @@ func TestNginxConfPathLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestNginxTargetRoleCheck(t *testing.T) {
+	store, err := repository.Open(filepath.Join(t.TempDir(), "nginx-target-role.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	dualID, err := store.UpsertAgentHeartbeat(domain.Agent{
+		UUID: "dual-agent", Hostname: "dual", Roles: []string{"nginx", "service"},
+	})
+	if err != nil {
+		t.Fatalf("create dual agent: %v", err)
+	}
+	serviceID, err := store.UpsertAgentHeartbeat(domain.Agent{
+		UUID: "service-agent", Hostname: "service", Roles: []string{"service"},
+	})
+	if err != nil {
+		t.Fatalf("create service agent: %v", err)
+	}
+	app := &App{store: store}
+	if _, err := app.nginxTargetFromRequest(nginxTargetRequest{
+		Name: "dual", AgentID: dualID, ConfPath: "/etc/nginx/conf.d/dual.conf",
+	}, nil); err != nil {
+		t.Fatalf("dual role agent should be accepted: %v", err)
+	}
+	if _, err := app.nginxTargetFromRequest(nginxTargetRequest{
+		Name: "service", AgentID: serviceID, ConfPath: "/etc/nginx/conf.d/service.conf",
+	}, nil); err == nil {
+		t.Fatal("service-only agent must be rejected")
+	}
+}

@@ -49,6 +49,7 @@ export type Agent = {
   version: string;
   ip: string;
   role: string;
+  roles?: string[];
   serviceLogs?: Record<string, string>;
   logPaths: string[];
   ips: string[];

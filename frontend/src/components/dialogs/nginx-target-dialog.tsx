@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Copy, Pencil, Plus } from 'lucide-react';
 import type { Agent, NginxTarget } from '@/lib/api';
+import { agentHasRole } from '@/lib/agent-role';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -47,6 +48,7 @@ export function NginxTargetDialog({
     onChange(key, value);
   const Icon = editing ? Pencil : copySource ? Copy : Plus;
   const title = editing ? '编辑 nginx 目标' : copySource ? '复制 nginx 目标' : '新增 nginx 目标';
+  const nginxAgents = agents.filter(agent => agentHasRole(agent, 'nginx'));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -72,15 +74,15 @@ export function NginxTargetDialog({
               placeholder=""
               onChange={event => update('agentId', Number(event.target.value))}
             >
-              {agents.length ? (
-                agents.map(agent => (
+              {nginxAgents.length ? (
+                nginxAgents.map(agent => (
                   <option key={agent.id} value={agent.id}>
                     {agent.hostname} · {agent.ip} · {agent.online ? '在线' : '离线'}
                   </option>
                 ))
               ) : (
                 <option value="__none__" disabled>
-                  暂无 Agent 主机
+                  暂无可用于 nginx 的 Agent
                 </option>
               )}
             </Select>

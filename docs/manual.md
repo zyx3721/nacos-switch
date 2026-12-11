@@ -264,8 +264,8 @@ vim config.json
 | `serverUrl` | 服务端地址，必须是 http/https 绝对地址 | 空 | `NS_SERVER_URL` |
 | `token` | Agent 注册令牌，对应请求头 `X-Agent-Token` | 空 | `NS_AGENT_TOKEN` |
 | `hostname` | 上报主机名，同时作为 Agent 机器标识；留空使用系统主机名。同一台主机部署多个 Agent 时必须为每个实例配置不同值 | 系统主机名 | `NS_HOSTNAME` |
-| `role` | Agent 角色：`nginx` 或 `service`；`service` 用于实例服务日志检查 | `nginx` | `NS_ROLE` |
-| `serviceLogs` | 服务名到单一日志路径的 JSON 对象；仅 `service` 角色生效，路径支持 `*` 跨级与 `**` 多级 | 空 | `NS_SERVICE_LOGS` |
+| `role` | Agent 角色：`nginx`、`service`，或同时包含两者的字符串数组；`service` 用于实例服务日志检查 | `nginx` | `NS_ROLE` |
+| `serviceLogs` | 服务名到单一日志路径的 JSON 对象；仅角色包含 `service` 时生效，路径支持 `*` 跨级与 `**` 多级 | 空 | `NS_SERVICE_LOGS` |
 | `heartbeatSec` | 心跳间隔（秒）；0 使用默认值 30，负数启动失败 | `30` | 无 |
 | `logFile` | 日志文件路径，留空写入二进制同目录 `agent.log` | 同目录 `agent.log` | `NS_LOG_FILE` |
 | `logMaxMb` | 单个日志文件上限（MB）；0 使用默认值 10，负数启动失败 | `10` | `NS_LOG_MAX_MB` |
@@ -273,7 +273,7 @@ vim config.json
 
 配置加载优先级为**命令行参数 > 环境变量 > JSON 配置文件 > 默认值**。配置文件查找顺序：`-config` 指定路径 → 环境变量 `NS_CONFIG_FILE` → 可执行文件同目录 `config.json` → `/etc/nacos-agent/config.json` → 旧路径 `/etc/nacos-nginx-agent/config.json`。
 
-Agent 以 `hostname` 作为服务端识别的主机标识。同一台主机部署多个 Agent 实例时，必须为每个实例配置不同的 `hostname`，否则服务端会视为同一 Agent 并互相踢掉长连接。
+Agent 以 `hostname` 作为服务端识别的主机标识。同一台主机部署多个 Agent 实例时，必须为每个实例配置不同的 `hostname`，否则服务端会视为同一 Agent 并互相踢掉长连接。如果只是同时需要 nginx 与日志检查能力，使用一个 Agent 并把 `role` 配置为 `["nginx","service"]` 即可，不需要部署两个实例。
 
 3. 运行 Agent 服务：
 
@@ -730,13 +730,13 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dis
 ./nacos-agent -install
 systemctl status nacos-agent
 
-# 实例服务主机：日志检查角色
-./nacos-agent -install -role service -service-logs '{"demo-web":"/data/apps/demo-web/logs/*.log"}'
+# 实例服务主机：先在第 2 步的配置文件中写入 role 与 serviceLogs，再执行安装
+./nacos-agent -install
 ```
 
 `-install` 会自动写入 `/etc/systemd/system/nacos-agent.service`（`ExecStart` 为安装时二进制的绝对路径并带 `-config`，`StandardOutput` 与 `StandardError` 为 `null`，`SyslogIdentifier=nacos-agent`），日志由 Agent 自己写入二进制同目录的 `agent.log`。安装时若检测到旧 `nacos-nginx-agent` 服务，会停止并移除旧单元后安装新服务。
 
-`-role` 支持 `nginx`（默认）与 `service`；`service` 角色必须配置至少一个 `-service-logs`，也可在配置文件中写 `"serviceLogs": {"demo-web": "/data/apps/demo-web/logs/*.log"}`。`serviceLogs` 是服务名到单一日志路径的对象，服务名必须与 Nacos 实例服务名完全一致；路径支持 `*` 跨级与 `**` 多级，命中多个文件时取最新修改时间。旧 `logPath` 配置已由 `serviceLogs` 取代。同一台主机同时需要 nginx 与日志检查时，部署两个 Agent 实例并配置不同 `hostname`。
+`-install` 不会把命令行中的 `-role` / `-service-logs` 写入配置文件或 systemd 单元，请在安装前编辑配置文件。`role` 支持单个字符串或字符串数组，例如 `"nginx"`、`"service"`、`["nginx","service"]`；角色包含 `service` 时必须配置至少一个 `serviceLogs`，仅配置 `nginx` 时该参数会被忽略。`serviceLogs` 是服务名到单一日志路径的对象，服务名必须与 Nacos 实例服务名完全一致；路径支持 `*` 跨级与 `**` 多级，命中多个文件时取最新修改时间。旧 `logPath` 配置已由 `serviceLogs` 取代。同一台主机同时需要 nginx 与日志检查时，使用一个 Agent 配置 `role: ["nginx","service"]`，不要部署两个实例。
 
 二进制放在哪个目录都可以（当前目录、`/opt/nacos-agent/`、`/usr/local/bin/` 均可），只要满足：
 
@@ -1249,7 +1249,7 @@ server {
 | `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、默认 nginx 目标（可多个） |
 | `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | 名称、Agent、配置文件、启用、备注 |
-| `agent` | UUID、主机、平台/架构、版本、IP、角色、日志路径、本机 IP、状态、自动更新、心跳 |
+| `agent` | UUID、主机、平台/架构、版本、IP、主角色、角色集合、日志路径、本机 IP、状态、自动更新、心跳 |
 | `agent_token` | 注册令牌、名称、绑定主机、启用状态、最后使用时间 |
 | `agent_binary` | 平台、架构、版本、Go 版本、文件名、路径、SHA-256、大小；平台与架构唯一 |
 | `agent_task` | 任务键、Agent、类型、参数、状态、结果、错误、来源 IP |
@@ -1282,7 +1282,8 @@ server {
   "platform": "linux",
   "arch": "amd64",
   "version": "1.2.5",
-  "role": "service",
+  "role": "nginx",
+  "roles": ["nginx", "service"],
   "serviceLogs": {
     "demo-web": "/data/apps/demo-web/logs/*.log"
   },
@@ -1291,10 +1292,11 @@ server {
 }
 ```
 
-- `role`：`nginx`（默认）或 `service`。
-- `serviceLogs`：服务名到单一日志路径的对象，仅 `service` 角色有效。
+- `roles`：完整角色集合，服务端按是否包含 `nginx` / `service` 判断能力；同一 Agent 可同时承担两种角色。
+- `role`：兼容旧服务端的主角色，包含 `nginx` 时为 `nginx`，否则为 `service`；新服务端在 `roles` 非空时忽略该字段。
+- `serviceLogs`：服务名到单一日志路径的对象，仅角色包含 `service` 时有效。
 - `logPaths`：兼容字段，新 Agent 由 `serviceLogs` 的值展开生成，供旧服务端展示与旧 Agent 兼容。
-- `ips`：Agent 本机非回环 IP 列表，服务端按实例 IP 匹配 `service` Agent。
+- `ips`：Agent 本机非回环 IP 列表，服务端按实例 IP 匹配具备 `service` 能力的 Agent。
 
 心跳响应：
 

@@ -133,8 +133,8 @@ The JSON file is parsed strictly: unknown fields or trailing content make startu
 | `serverUrl` | `NS_SERVER_URL` | Server URL; must be an absolute http/https URL |
 | `token` | `NS_AGENT_TOKEN` | Agent registration token, sent as `X-Agent-Token` |
 | `hostname` | `NS_HOSTNAME` | Reported hostname; empty uses the system hostname |
-| `role` | `NS_ROLE` | Agent role: `nginx` (default) or `service` |
-| `serviceLogs` | `NS_SERVICE_LOGS` | JSON object mapping service names to one log path; only used by `service` |
+| `role` | `NS_ROLE` | Agent role: `nginx` (default), `service`, or an array such as `["nginx","service"]` |
+| `serviceLogs` | `NS_SERVICE_LOGS` | JSON object mapping service names to one log path; only used when the role set contains `service` |
 | `heartbeatSec` | none | Heartbeat interval in seconds; 0 uses 30, negative values fail startup |
 | `logFile` | `NS_LOG_FILE` | Log path; empty writes `agent.log` next to the executable |
 | `logMaxMb` | `NS_LOG_MAX_MB` | Max log file size in MB; 0 uses 10, negative values fail startup |
@@ -173,7 +173,21 @@ Instance service host example:
 }
 ```
 
-`serviceLogs` maps each service name to one log path; the service name must exactly match the Nacos instance service name. The path supports `*` across directory levels and `**` for explicit multi-level matching, and the latest file wins when several match. The legacy `logPath` setting is replaced by `serviceLogs`.
+Both nginx and log checks on one host:
+
+```json
+{
+  "serverUrl": "http://10.0.0.10:8080",
+  "token": "<AGENT_TOKEN>",
+  "hostname": "web-01-nginx",
+  "role": ["nginx", "service"],
+  "serviceLogs": {
+    "demo-web": "/data/apps/demo-web/logs/*.log"
+  }
+}
+```
+
+`role` accepts a single string or an array of strings; a single-element array is equivalent to a string. `serviceLogs` maps each service name to one log path; the service name must exactly match the Nacos instance service name. The path supports `*` across directory levels and `**` for explicit multi-level matching, and the latest file wins when several match. The legacy `logPath` setting is replaced by `serviceLogs`; with nginx-only roles the setting is ignored even if present.
 
 `serverUrl` and `token` are required (`token` is created under **Agents → Agent tokens**). The machine identity is read from `/etc/machine-id`; when missing, a `.agent-id` file is generated next to the executable.
 
@@ -185,7 +199,7 @@ Instance service host example:
 | `-server` | `NS_SERVER_URL` | Server URL |
 | `-token` | `NS_AGENT_TOKEN` | Registration token |
 | `-hostname` | `NS_HOSTNAME` | Reported hostname |
-| `-role` | `NS_ROLE` | Agent role: `nginx` or `service` |
+| `-role` | `NS_ROLE` | Agent role: one role, comma-separated values, or a JSON array such as `nginx,service` |
 | `-service-logs` | `NS_SERVICE_LOGS` | JSON object mapping service names to log paths |
 | `-log` | `NS_LOG_FILE` | Log file path |
 | `-log-max-mb` | `NS_LOG_MAX_MB` | Max log file size (MB) |
@@ -229,6 +243,8 @@ sudo systemctl status nacos-agent
 - `SyslogIdentifier=nacos-agent`
 - `Restart=always`, `RestartSec=10`
 
+`-install` does not persist `-role` / `-service-logs` into the config file or the systemd unit; edit the config file before installing.
+
 Keep the binary path stable. If you move or rename it after installation, run `-uninstall` and install again. For a custom service name use `-name`, and pass the same `-name` when uninstalling:
 
 ```bash
@@ -254,7 +270,7 @@ POST /api/agent/heartbeat
 X-Agent-Token: <token>
 ```
 
-The body carries `uuid`, `hostname`, `platform`, `arch`, `version`, `role`, `serviceLogs` and the compatibility `logPaths` field. The server creates or refreshes the agent record by `uuid`; a successful heartbeat is required before the WebSocket handshake.
+The body carries `uuid`, `hostname`, `platform`, `arch`, `version`, `role`, `roles`, `serviceLogs` and the compatibility `logPaths` field. `roles` is the complete role set and `role` is the primary role kept for older servers. The server creates or refreshes the agent record by `uuid`; a successful heartbeat is required before the WebSocket handshake.
 
 ### WebSocket
 

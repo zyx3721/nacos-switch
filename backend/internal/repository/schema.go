@@ -53,6 +53,7 @@ var schemaStatements = []string{
 		version TEXT NOT NULL DEFAULT '',
 		ip TEXT NOT NULL DEFAULT '',
 		role TEXT NOT NULL DEFAULT 'nginx',
+		roles TEXT NOT NULL DEFAULT '',
 		log_path TEXT NOT NULL DEFAULT '',
 		ips TEXT NOT NULL DEFAULT '',
 		status TEXT NOT NULL DEFAULT 'offline',
@@ -306,6 +307,7 @@ func (s *Store) ensureLogCheckColumns() error {
 func (s *Store) ensureAgentRoleColumns() error {
 	return s.ensureColumns([]columnSpec{
 		{"agent", "role", "TEXT NOT NULL DEFAULT 'nginx'"},
+		{"agent", "roles", "TEXT NOT NULL DEFAULT ''"},
 		{"agent", "log_path", "TEXT NOT NULL DEFAULT ''"},
 		{"agent", "ips", "TEXT NOT NULL DEFAULT ''"},
 	})
