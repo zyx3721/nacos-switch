@@ -4,18 +4,22 @@ import { CheckCircle2, Eye, Search, Trash2, Upload, XCircle } from 'lucide-react
 import { toast } from 'sonner';
 import { api, type Agent } from '@/lib/api';
 import { agentHasRole, agentRoles } from '@/lib/agent-role';
+import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
 import { formatTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Card, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
 import { Pagination } from '@/components/ui/pagination';
 import { defaultTablePageSize, tableEffectivePageSize } from '@/components/ui/pagination-constants';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { AgentStatusBadge, EnabledTag } from '@/components/status';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { AgentRoleCell } from '@/components/agents/agent-role-cell';
 import { AgentUpdateDialog } from '@/components/agents/agent-update-dialog';
 import { AgentTaskDialog } from '@/components/agents/agent-task-dialog';
 import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
+
+type AgentSortKey = 'index' | 'hostname' | 'ip' | 'lastSeenAt';
 
 export function AgentListPanel() {
   const queryClient = useQueryClient();
@@ -26,6 +30,7 @@ export function AgentListPanel() {
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [autoUpdateFilter, setAutoUpdateFilter] = useState('');
+  const [sort, setSort] = useState<SortState<AgentSortKey>>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultTablePageSize);
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
@@ -75,9 +80,35 @@ export function AgentListPanel() {
     });
   }, [agents.data, query, roleFilter, statusFilter, autoUpdateFilter]);
 
-  const effectivePageSize = tableEffectivePageSize(pageSize, rows.length);
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / effectivePageSize)));
-  const paged = rows.slice((currentPage - 1) * effectivePageSize, currentPage * effectivePageSize);
+  const sortedRows = useMemo(
+    () =>
+      sortRows(rows, sort, (agent, key, index) => {
+        switch (key) {
+          case 'index':
+            return index;
+          case 'hostname':
+            return agent.hostname || `#${agent.id}`;
+          case 'ip':
+            return agent.ip;
+          case 'lastSeenAt':
+            return agent.lastSeenAt;
+        }
+      }),
+    [rows, sort]
+  );
+
+  const effectivePageSize = tableEffectivePageSize(pageSize, sortedRows.length);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(sortedRows.length / effectivePageSize)));
+  const paged = sortedRows.slice(
+    (currentPage - 1) * effectivePageSize,
+    currentPage * effectivePageSize
+  );
+
+  const changeSort = (key: AgentSortKey) => {
+    setSort(current => nextSortState(current, key));
+    setPage(1);
+  };
+  const indexDescending = sort?.key === 'index' && sort.direction === 'desc';
 
   return (
     <>
@@ -170,14 +201,38 @@ export function AgentListPanel() {
               <table className="ns-data-table w-full min-w-[1180px] text-center text-sm">
                 <thead className="sticky top-0 z-10 bg-[var(--ns-table-head-bg)] text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
                   <tr>
-                    <th className="w-14 px-4 py-3 font-semibold">序号</th>
-                    <th className="px-4 py-3 font-semibold">主机</th>
+                    <SortableHeader
+                      label="序号"
+                      column="index"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-14 px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="主机"
+                      column="hostname"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
                     <th className="px-4 py-3 font-semibold">角色</th>
-                    <th className="px-4 py-3 font-semibold">IP</th>
+                    <SortableHeader
+                      label="IP"
+                      column="ip"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
                     <th className="px-4 py-3 font-semibold">平台</th>
                     <th className="px-4 py-3 font-semibold">版本</th>
                     <th className="px-4 py-3 font-semibold">状态</th>
-                    <th className="px-4 py-3 font-semibold">最近上报</th>
+                    <SortableHeader
+                      label="最近上报"
+                      column="lastSeenAt"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
                     <th className="px-4 py-3 font-semibold">自动更新</th>
                     <th className="w-[220px] px-4 py-3 font-semibold">操作</th>
                   </tr>
@@ -186,7 +241,11 @@ export function AgentListPanel() {
                   {paged.map((agent, index) => (
                     <tr key={agent.id} className="ns-table-row-hover">
                       <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                        {(currentPage - 1) * effectivePageSize + index + 1}
+                        {rowNumberForDisplay(
+                          (currentPage - 1) * effectivePageSize + index,
+                          sortedRows.length,
+                          indexDescending
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-[var(--ns-text)]">

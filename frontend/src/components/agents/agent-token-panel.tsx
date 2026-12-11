@@ -4,6 +4,7 @@ import { Copy, Pause, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type AgentToken } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
+import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
 import { formatTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,13 +19,17 @@ import { Field, Input, Select } from '@/components/ui/input';
 import { Badge, Card, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
 import { Pagination } from '@/components/ui/pagination';
 import { defaultTablePageSize, tableEffectivePageSize } from '@/components/ui/pagination-constants';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
+
+type AgentTokenSortKey = 'index' | 'name' | 'lastSeenAt';
 
 export function AgentTokenPanel() {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sort, setSort] = useState<SortState<AgentTokenSortKey>>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultTablePageSize);
   const [creating, setCreating] = useState(false);
@@ -95,9 +100,33 @@ export function AgentTokenPanel() {
     });
   }, [query, statusFilter, tokens.data]);
 
-  const effectivePageSize = tableEffectivePageSize(pageSize, rows.length);
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / effectivePageSize)));
-  const paged = rows.slice((currentPage - 1) * effectivePageSize, currentPage * effectivePageSize);
+  const sortedRows = useMemo(
+    () =>
+      sortRows(rows, sort, (token, key, index) => {
+        switch (key) {
+          case 'index':
+            return index;
+          case 'name':
+            return token.name;
+          case 'lastSeenAt':
+            return token.lastSeenAt;
+        }
+      }),
+    [rows, sort]
+  );
+
+  const effectivePageSize = tableEffectivePageSize(pageSize, sortedRows.length);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(sortedRows.length / effectivePageSize)));
+  const paged = sortedRows.slice(
+    (currentPage - 1) * effectivePageSize,
+    currentPage * effectivePageSize
+  );
+
+  const changeSort = (key: AgentTokenSortKey) => {
+    setSort(current => nextSortState(current, key));
+    setPage(1);
+  };
+  const indexDescending = sort?.key === 'index' && sort.direction === 'desc';
 
   const openCreate = () => {
     setName('');
@@ -186,15 +215,31 @@ export function AgentTokenPanel() {
               <table className="ns-data-table w-full min-w-[1000px] text-center text-sm">
                 <thead className="sticky top-0 z-10 bg-[var(--ns-table-head-bg)] text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
                   <tr>
-                    <th className="w-20 whitespace-nowrap px-4 py-3 font-semibold">序号</th>
-                    <th className="w-[200px] whitespace-nowrap px-4 py-3 font-semibold">名称</th>
+                    <SortableHeader
+                      label="序号"
+                      column="index"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-20 whitespace-nowrap px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="名称"
+                      column="name"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-[200px] whitespace-nowrap px-4 py-3 font-semibold"
+                    />
                     <th className="whitespace-nowrap px-4 py-3 font-semibold">令牌</th>
                     <th className="w-[200px] whitespace-nowrap px-4 py-3 font-semibold">
                       绑定主机
                     </th>
-                    <th className="w-[180px] whitespace-nowrap px-4 py-3 font-semibold">
-                      最后使用
-                    </th>
+                    <SortableHeader
+                      label="最后使用"
+                      column="lastSeenAt"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-[180px] whitespace-nowrap px-4 py-3 font-semibold"
+                    />
                     <th className="w-[100px] whitespace-nowrap px-4 py-3 font-semibold">状态</th>
                     <th className="w-[180px] whitespace-nowrap px-4 py-3 font-semibold">操作</th>
                   </tr>
@@ -203,7 +248,11 @@ export function AgentTokenPanel() {
                   {paged.map((token, index) => (
                     <tr key={token.id} className="ns-table-row-hover">
                       <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                        {(currentPage - 1) * effectivePageSize + index + 1}
+                        {rowNumberForDisplay(
+                          (currentPage - 1) * effectivePageSize + index,
+                          sortedRows.length,
+                          indexDescending
+                        )}
                       </td>
                       <td className="px-4 py-3 font-medium text-[var(--ns-text)]">{token.name}</td>
                       <td className="px-4 py-3">

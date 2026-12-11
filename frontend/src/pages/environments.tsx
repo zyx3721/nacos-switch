@@ -14,11 +14,13 @@ import {
 import { toast } from 'sonner';
 import { api, type Environment, type NginxTarget } from '@/lib/api';
 import { type ExportColumn } from '@/lib/export-data';
+import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Card, EmptyState, ErrorBox, PageHeader, Spinner } from '@/components/ui/primitives';
 import { Pagination } from '@/components/ui/pagination';
 import { defaultTablePageSize, tableEffectivePageSize } from '@/components/ui/pagination-constants';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { BindingTag, EnabledTag } from '@/components/status';
 import {
   EnvironmentDialog,
@@ -74,6 +76,9 @@ function targetNames(targets: NginxTarget[], ids: number[] | undefined): string 
   const names = (ids ?? []).map(id => targets.find(item => item.id === id)?.name ?? `#${id}`);
   return names.length ? names.join('、') : '-';
 }
+
+type EnvironmentSortKey =
+  'index' | 'name' | 'version' | 'serverUrl' | 'namespace' | 'group' | 'cluster' | 'remark';
 
 const environmentExportColumns: ExportColumn<Environment>[] = [
   { id: 'index', header: '序号', value: (_item, index) => index + 1 },
@@ -132,6 +137,7 @@ export function EnvironmentsPage() {
   const [query, setQuery] = useState('');
   const [versionFilter, setVersionFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sort, setSort] = useState<SortState<EnvironmentSortKey>>(null);
   const [exportOpen, setExportOpen] = useState(false);
 
   const environments = useQuery({
@@ -259,12 +265,38 @@ export function EnvironmentsPage() {
     if (statusFilter === 'disabled' && environment.enabled) return false;
     return true;
   });
-  const effectivePageSize = tableEffectivePageSize(pageSize, rows.length);
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / effectivePageSize)));
-  const pagedEnvironments = rows.slice(
+  const sortedRows = sortRows(rows, sort, (environment, key, index) => {
+    switch (key) {
+      case 'index':
+        return index;
+      case 'name':
+        return environment.name;
+      case 'version':
+        return environment.version;
+      case 'serverUrl':
+        return environment.serverUrl;
+      case 'namespace':
+        return environment.namespace;
+      case 'group':
+        return environment.group;
+      case 'cluster':
+        return environment.cluster;
+      case 'remark':
+        return environment.remark;
+    }
+  });
+  const effectivePageSize = tableEffectivePageSize(pageSize, sortedRows.length);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(sortedRows.length / effectivePageSize)));
+  const pagedEnvironments = sortedRows.slice(
     (currentPage - 1) * effectivePageSize,
     currentPage * effectivePageSize
   );
+
+  const changeSort = (key: EnvironmentSortKey) => {
+    setSort(current => nextSortState(current, key));
+    setPage(1);
+  };
+  const indexDescending = sort?.key === 'index' && sort.direction === 'desc';
 
   const openExport = () => {
     if (rows.length === 0) {
@@ -361,16 +393,64 @@ export function EnvironmentsPage() {
               <table className="ns-data-table w-full min-w-[1280px] text-center text-sm">
                 <thead className="sticky top-0 z-10 bg-[var(--ns-table-head-bg)] text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
                   <tr>
-                    <th className="w-14 px-4 py-3 font-semibold">序号</th>
-                    <th className="px-4 py-3 font-semibold">名称</th>
-                    <th className="px-4 py-3 font-semibold">版本</th>
-                    <th className="px-4 py-3 font-semibold">地址</th>
-                    <th className="px-4 py-3 font-semibold">命名空间</th>
-                    <th className="px-4 py-3 font-semibold">分组</th>
-                    <th className="px-4 py-3 font-semibold">集群</th>
+                    <SortableHeader
+                      label="序号"
+                      column="index"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-14 px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="名称"
+                      column="name"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="版本"
+                      column="version"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="地址"
+                      column="serverUrl"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="命名空间"
+                      column="namespace"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="分组"
+                      column="group"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="集群"
+                      column="cluster"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
                     <th className="px-4 py-3 font-semibold">nginx 目标</th>
                     <th className="w-28 px-4 py-3 font-semibold">状态</th>
-                    <th className="px-4 py-3 font-semibold">备注</th>
+                    <SortableHeader
+                      label="备注"
+                      column="remark"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
                     <th className="w-[236px] px-4 py-3 font-semibold">操作</th>
                   </tr>
                 </thead>
@@ -378,7 +458,11 @@ export function EnvironmentsPage() {
                   {pagedEnvironments.map((environment, index) => (
                     <tr key={environment.id} className="ns-table-row-hover">
                       <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                        {(currentPage - 1) * effectivePageSize + index + 1}
+                        {rowNumberForDisplay(
+                          (currentPage - 1) * effectivePageSize + index,
+                          sortedRows.length,
+                          indexDescending
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
                         {environment.name}
@@ -533,11 +617,11 @@ export function EnvironmentsPage() {
         open={exportOpen}
         onOpenChange={setExportOpen}
         title="环境配置"
-        description={`将当前筛选后的 ${rows.length} 条环境进行导出`}
+        description={`将当前筛选后的 ${sortedRows.length} 条环境进行导出`}
         filenamePrefix="环境配置"
-        items={rows}
+        items={sortedRows}
         columns={environmentExportColumns}
-        successText={`已导出 ${rows.length} 条环境`}
+        successText={`已导出 ${sortedRows.length} 条环境`}
       />
     </div>
   );

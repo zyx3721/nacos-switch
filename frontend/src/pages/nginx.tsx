@@ -4,6 +4,7 @@ import { Download, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type Agent, type NginxChange, type NginxScan, type NginxTarget } from '@/lib/api';
 import { type ExportColumn } from '@/lib/export-data';
+import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -17,6 +18,7 @@ import { Input, Select } from '@/components/ui/input';
 import { Badge, Card, EmptyState, ErrorBox, PageHeader, Spinner } from '@/components/ui/primitives';
 import { Pagination } from '@/components/ui/pagination';
 import { defaultTablePageSize, tableEffectivePageSize } from '@/components/ui/pagination-constants';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { EnabledTag } from '@/components/status';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
@@ -29,6 +31,8 @@ import {
   type NginxTargetForm,
 } from '@/components/dialogs/nginx-target-dialog';
 import { NginxTargetActions } from '@/components/nginx/target-actions';
+
+type NginxTargetSortKey = 'index' | 'name' | 'agent' | 'remark';
 
 const nginxTargetExportColumns: ExportColumn<NginxTarget>[] = [
   { id: 'index', header: '序号', value: (_item, index) => index + 1 },
@@ -77,6 +81,7 @@ export function NginxPage() {
   const [pageSize, setPageSize] = useState(defaultTablePageSize);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sort, setSort] = useState<SortState<NginxTargetSortKey>>(null);
   const [resultTitle, setResultTitle] = useState('');
   const [resultContent, setResultContent] = useState<string | null>(null);
   const [scanTarget, setScanTarget] = useState<NginxTarget | null>(null);
@@ -331,12 +336,30 @@ export function NginxPage() {
     if (statusFilter === 'disabled' && target.enabled) return false;
     return true;
   });
-  const effectivePageSize = tableEffectivePageSize(pageSize, rows.length);
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / effectivePageSize)));
-  const pagedTargets = rows.slice(
+  const sortedRows = sortRows(rows, sort, (target, key, index) => {
+    switch (key) {
+      case 'index':
+        return index;
+      case 'name':
+        return target.name;
+      case 'agent':
+        return target.agentName || `#${target.agentId}`;
+      case 'remark':
+        return target.remark;
+    }
+  });
+  const effectivePageSize = tableEffectivePageSize(pageSize, sortedRows.length);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(sortedRows.length / effectivePageSize)));
+  const pagedTargets = sortedRows.slice(
     (currentPage - 1) * effectivePageSize,
     currentPage * effectivePageSize
   );
+
+  const changeSort = (key: NginxTargetSortKey) => {
+    setSort(current => nextSortState(current, key));
+    setPage(1);
+  };
+  const indexDescending = sort?.key === 'index' && sort.direction === 'desc';
 
   return (
     <div className="ns-page">
@@ -409,11 +432,35 @@ export function NginxPage() {
               <table className="ns-data-table w-full min-w-[1080px] table-fixed text-center text-sm">
                 <thead className="sticky top-0 z-10 bg-[var(--ns-table-head-bg)] text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
                   <tr>
-                    <th className="w-[5%] px-4 py-3 font-semibold">序号</th>
-                    <th className="w-[12%] px-4 py-3 font-semibold">名称</th>
-                    <th className="w-[15%] px-4 py-3 font-semibold">Agent</th>
+                    <SortableHeader
+                      label="序号"
+                      column="index"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-[5%] px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="名称"
+                      column="name"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-[12%] px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="Agent"
+                      column="agent"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-[15%] px-4 py-3 font-semibold"
+                    />
                     <th className="w-[24%] px-4 py-3 font-semibold">配置文件</th>
-                    <th className="w-[15%] px-4 py-3 font-semibold">备注</th>
+                    <SortableHeader
+                      label="备注"
+                      column="remark"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-[15%] px-4 py-3 font-semibold"
+                    />
                     <th className="w-[8%] px-4 py-3 font-semibold">状态</th>
                     <th className="w-[21%] px-4 py-3 font-semibold">操作</th>
                   </tr>
@@ -422,7 +469,11 @@ export function NginxPage() {
                   {pagedTargets.map((target, index) => (
                     <tr key={target.id} className="ns-table-row-hover">
                       <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                        {(currentPage - 1) * effectivePageSize + index + 1}
+                        {rowNumberForDisplay(
+                          (currentPage - 1) * effectivePageSize + index,
+                          sortedRows.length,
+                          indexDescending
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
                         {target.name}
@@ -546,9 +597,7 @@ export function NginxPage() {
           setChanges([]);
           setBackupFile('');
         }}
-        onTest={() =>
-          changesTarget && taskMutation.mutate({ id: changesTarget.id, task: 'test' })
-        }
+        onTest={() => changesTarget && taskMutation.mutate({ id: changesTarget.id, task: 'test' })}
         onReload={() =>
           changesTarget && taskMutation.mutate({ id: changesTarget.id, task: 'reload' })
         }
@@ -575,11 +624,11 @@ export function NginxPage() {
         open={exportOpen}
         onOpenChange={setExportOpen}
         title="Nginx 配置"
-        description={`将当前筛选后的 ${rows.length} 条 nginx 目标进行导出`}
-        filenamePrefix="Nginx配置"
-        items={rows}
+        description={`将当前筛选后的 ${sortedRows.length} 条 nginx 目标进行导出`}
+        filenamePrefix="Nginx 配置"
+        items={sortedRows}
         columns={nginxTargetExportColumns}
-        successText={`已导出 ${rows.length} 条 nginx 目标`}
+        successText={`已导出 ${sortedRows.length} 条 nginx 目标`}
       />
     </div>
   );

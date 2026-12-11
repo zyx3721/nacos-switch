@@ -12,11 +12,13 @@ import {
 import { cn, instanceKey } from '@/lib/utils';
 import { formatErrorMessage } from '@/lib/error-message';
 import { type ExportColumn } from '@/lib/export-data';
+import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Badge, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/primitives';
 import { Pagination } from '@/components/ui/pagination';
 import { defaultTablePageSize, tableEffectivePageSize } from '@/components/ui/pagination-constants';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { ExportDialog } from '@/components/dialogs/export-dialog';
 import { InstanceActionDialog } from '@/components/dialogs/instance-action-dialog';
@@ -25,6 +27,8 @@ import { OperationProgressDialog } from '@/components/dialogs/operation-progress
 function displayMetadata(metadata: Record<string, string> | undefined): string {
   return Object.keys(metadata ?? {}).length ? JSON.stringify(metadata) : '-';
 }
+
+type InstanceSortKey = 'index' | 'serviceName' | 'cluster' | 'address' | 'weight';
 
 const instanceExportColumns: ExportColumn<Instance>[] = [
   { id: 'index', header: '序号', value: (_item, index) => index + 1 },
@@ -49,6 +53,7 @@ export function InstancesPage() {
   const [health, setHealth] = useState('');
   const [online, setOnline] = useState('');
   const [instanceType, setInstanceType] = useState('');
+  const [sort, setSort] = useState<SortState<InstanceSortKey>>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultTablePageSize);
@@ -129,12 +134,37 @@ export function InstancesPage() {
     });
   }, [filtered]);
 
-  const effectivePageSize = tableEffectivePageSize(pageSize, filtered.length);
+  const sortedRows = useMemo(
+    () =>
+      sortRows(filtered, sort, (instance, key, index) => {
+        switch (key) {
+          case 'index':
+            return index;
+          case 'serviceName':
+            return instance.serviceName;
+          case 'cluster':
+            return instance.cluster;
+          case 'address':
+            return `${instance.ip}:${instance.port}`;
+          case 'weight':
+            return instance.weight;
+        }
+      }),
+    [filtered, sort]
+  );
+
+  const effectivePageSize = tableEffectivePageSize(pageSize, sortedRows.length);
 
   const paged = useMemo(
-    () => filtered.slice((page - 1) * effectivePageSize, page * effectivePageSize),
-    [filtered, page, effectivePageSize]
+    () => sortedRows.slice((page - 1) * effectivePageSize, page * effectivePageSize),
+    [sortedRows, page, effectivePageSize]
   );
+
+  const changeSort = (key: InstanceSortKey) => {
+    setSort(current => nextSortState(current, key));
+    setPage(1);
+  };
+  const indexDescending = sort?.key === 'index' && sort.direction === 'desc';
 
   const allPagedSelected =
     paged.length > 0 && paged.every(instance => selected.has(instanceKey(instance)));
@@ -393,11 +423,41 @@ export function InstancesPage() {
                         className="h-4 w-4 cursor-pointer accent-blue-600"
                       />
                     </th>
-                    <th className="w-14 px-4 py-3 font-semibold">序号</th>
-                    <th className="px-4 py-3 font-semibold">服务</th>
-                    <th className="px-4 py-3 font-semibold">集群</th>
-                    <th className="px-4 py-3 font-semibold">地址</th>
-                    <th className="px-4 py-3 font-semibold">权重</th>
+                    <SortableHeader
+                      label="序号"
+                      column="index"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="w-14 px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="服务"
+                      column="serviceName"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="集群"
+                      column="cluster"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="地址"
+                      column="address"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
+                    <SortableHeader
+                      label="权重"
+                      column="weight"
+                      sort={sort}
+                      onSort={changeSort}
+                      className="px-4 py-3 font-semibold"
+                    />
                     <th className="px-4 py-3 font-semibold">健康</th>
                     <th className="px-4 py-3 font-semibold">上下线</th>
                     <th className="px-4 py-3 font-semibold">类型</th>
@@ -428,7 +488,11 @@ export function InstancesPage() {
                           />
                         </td>
                         <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                          {(page - 1) * effectivePageSize + index + 1}
+                          {rowNumberForDisplay(
+                            (page - 1) * effectivePageSize + index,
+                            sortedRows.length,
+                            indexDescending
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--ns-control-bg)] px-2.5 py-1.5 text-sm font-medium text-[var(--ns-accent-strong)] transition hover:bg-[var(--ns-accent-soft)]">
@@ -519,9 +583,9 @@ export function InstancesPage() {
         title="实例管理"
         description={`将当前筛选后的 ${filtered.length} 条实例进行导出`}
         filenamePrefix="实例管理"
-        items={filtered}
+        items={sortedRows}
         columns={instanceExportColumns}
-        successText={`已导出 ${filtered.length} 条实例`}
+        successText={`已导出 ${sortedRows.length} 条实例`}
       />
     </div>
   );
