@@ -119,7 +119,7 @@ export function AgentTaskDialog({
   return (
     <>
       <Dialog open={agentId !== null} onOpenChange={close}>
-        <DialogContent wide>
+        <DialogContent wide className="h-[80vh]">
           <DialogHeader>
             <DialogTitle>
               Agent 任务 · {detail.data?.agent.hostname ?? (agentId ? `#${agentId}` : '')}
@@ -128,7 +128,7 @@ export function AgentTaskDialog({
               展示最近 50 条任务；nginx 操作产生的任务也会记录在这里。
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="space-y-3">
+          <DialogBody className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-56 flex-1 sm:max-w-96">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ns-text-muted)]" />
@@ -182,7 +182,7 @@ export function AgentTaskDialog({
                 <Spinner /> 加载中
               </div>
             ) : (
-              <div className="overflow-hidden rounded-lg border border-[var(--ns-border)]">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[var(--ns-border)]">
                 <div className="bg-[var(--ns-table-head-bg)] pr-2.5">
                   <table className="ns-data-table w-full table-fixed text-center text-xs text-[var(--ns-text-muted)]">
                     <colgroup>
@@ -201,7 +201,7 @@ export function AgentTaskDialog({
                     </thead>
                   </table>
                 </div>
-                <div className="ns-scroll-visible max-h-[56vh] overflow-y-auto [scrollbar-gutter:stable]">
+                <div className="ns-scroll-visible min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
                   <table className="ns-data-table w-full table-fixed text-center text-xs">
                     <colgroup>
                       <col className="w-[22%]" />
