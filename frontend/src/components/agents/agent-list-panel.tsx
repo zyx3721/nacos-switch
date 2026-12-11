@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Eye, Search, Trash2, Upload, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,24 +12,10 @@ import { Pagination } from '@/components/ui/pagination';
 import { defaultTablePageSize, tableEffectivePageSize } from '@/components/ui/pagination-constants';
 import { AgentStatusBadge, EnabledTag } from '@/components/status';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
+import { AgentRoleCell } from '@/components/agents/agent-role-cell';
 import { AgentUpdateDialog } from '@/components/agents/agent-update-dialog';
 import { AgentTaskDialog } from '@/components/agents/agent-task-dialog';
 import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
-
-function agentLogConfigured(agent: Agent): boolean {
-  return (
-    Boolean(agent.serviceLogs && Object.keys(agent.serviceLogs).length > 0) ||
-    Boolean(agent.logPaths?.length)
-  );
-}
-
-function agentLogLabel(agent: Agent): string {
-  const entries = agent.serviceLogs ? Object.entries(agent.serviceLogs) : [];
-  if (entries.length > 0) {
-    return entries.map(([service, path]) => `${service}: ${path}`).join('\n');
-  }
-  return (agent.logPaths ?? []).join('\n');
-}
 
 export function AgentListPanel() {
   const queryClient = useQueryClient();
@@ -42,6 +28,7 @@ export function AgentListPanel() {
   const [autoUpdateFilter, setAutoUpdateFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultTablePageSize);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
 
   const agents = useQuery({
     queryKey: ['agents'],
@@ -179,7 +166,7 @@ export function AgentListPanel() {
           />
         ) : (
           <>
-            <div className="ns-table-scroll">
+            <div ref={tableScrollRef} className="ns-table-scroll">
               <table className="ns-data-table w-full min-w-[1180px] text-center text-sm">
                 <thead className="sticky top-0 z-10 bg-[var(--ns-table-head-bg)] text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
                   <tr>
@@ -206,30 +193,7 @@ export function AgentListPanel() {
                           {agent.hostname || `#${agent.id}`}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-[var(--ns-text)]">
-                        <div className="flex flex-wrap items-center justify-center gap-2">
-                          {agentRoles(agent).map(role =>
-                            role === 'service' && agentLogConfigured(agent) ? (
-                              <AppTooltip
-                                key={role}
-                                label={agentLogLabel(agent)}
-                                wrap
-                                wrapAlign="center"
-                                alignText="center"
-                                maxWidth={480}
-                                maxHeight={240}
-                                className="block"
-                              >
-                                <span className="cursor-help border-b border-dashed border-[var(--ns-border)] pb-0.5">
-                                  {role}
-                                </span>
-                              </AppTooltip>
-                            ) : (
-                              <span key={role}>{role}</span>
-                            )
-                          )}
-                        </div>
-                      </td>
+                      <AgentRoleCell agent={agent} boundaryRef={tableScrollRef} />
                       <td className="mono px-4 py-3 text-[var(--ns-text)]">{agent.ip || '-'}</td>
                       <td className="px-4 py-3 text-[var(--ns-text-muted)]">
                         {agent.platform}/{agent.arch}

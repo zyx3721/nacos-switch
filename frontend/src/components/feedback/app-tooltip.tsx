@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 type TooltipPlacement = 'top' | 'bottom' | 'left' | 'right';
@@ -16,6 +16,9 @@ export function AppTooltip({
   wrapAlign = 'auto',
   maxWidth,
   maxHeight,
+  anchorRef,
+  boundaryRef,
+  contentClassName,
 }: {
   label?: ReactNode;
   children: ReactNode;
@@ -28,15 +31,26 @@ export function AppTooltip({
   wrapAlign?: 'auto' | 'center';
   maxWidth?: number | string;
   maxHeight?: number | string;
+  anchorRef?: RefObject<HTMLElement | null>;
+  boundaryRef?: RefObject<HTMLElement | null>;
+  contentClassName?: string;
 }) {
   const triggerRef = useRef<HTMLSpanElement | null>(null);
   const hideTimerRef = useRef<number | null>(null);
-  const [tooltip, setTooltip] = useState({
+  const [tooltip, setTooltip] = useState<{
+    open: boolean;
+    top: number;
+    left: number;
+    placement: TooltipPlacement;
+    align: TooltipAlign;
+    maxWidth?: number | string;
+  }>({
     open: false,
     top: 0,
     left: 0,
     placement: 'top' as TooltipPlacement,
     align,
+    maxWidth,
   });
   const active = !disabled && Boolean(label);
 
@@ -72,13 +86,25 @@ export function AppTooltip({
       nextPlacement =
         rect.top < 50 && window.innerHeight - rect.bottom > rect.top ? 'bottom' : 'top';
     }
-    const halfWidth = typeof maxWidth === 'number' ? maxWidth / 2 + gap : 0;
+    const anchorRect = anchorRef?.current?.getBoundingClientRect();
+    const boundaryRight = boundaryRef?.current?.getBoundingClientRect().right;
+    let resolvedMaxWidth = maxWidth;
+    if (anchorRect && boundaryRight !== undefined) {
+      const available = Math.floor(boundaryRight - Math.max(16, anchorRect.left) - 12);
+      if (available > 0) {
+        resolvedMaxWidth = available;
+      }
+    }
+    const halfWidth = typeof resolvedMaxWidth === 'number' ? resolvedMaxWidth / 2 + gap : 0;
     const minCenter = halfWidth || 72;
     const maxCenter = window.innerWidth - (halfWidth || 72);
     const centeredLeft = Math.min(maxCenter, Math.max(minCenter, rect.left + rect.width / 2));
     let resolvedAlign: TooltipAlign = align;
     let left: number;
-    if (nextPlacement === 'right') {
+    if (anchorRect) {
+      left = Math.max(16, anchorRect.left);
+      resolvedAlign = 'start';
+    } else if (nextPlacement === 'right') {
       left = rect.right + gap;
     } else if (nextPlacement === 'left') {
       left = rect.left - gap;
@@ -102,7 +128,14 @@ export function AppTooltip({
         : nextPlacement === 'bottom'
           ? rect.bottom + gap
           : rect.top + rect.height / 2;
-    setTooltip({ open: true, top, left, placement: nextPlacement, align: resolvedAlign });
+    setTooltip({
+      open: true,
+      top,
+      left,
+      placement: nextPlacement,
+      align: resolvedAlign,
+      maxWidth: resolvedMaxWidth,
+    });
   }
 
   function hideTooltip() {
@@ -124,6 +157,8 @@ export function AppTooltip({
           ? 'translate(0, -50%)'
           : 'translate(-100%, -50%)';
 
+  const contentClasses =
+    contentClassName ?? (wrap ? 'max-w-xl whitespace-pre-wrap leading-5' : 'whitespace-nowrap');
   const bubble =
     active && tooltip.open && typeof document !== 'undefined'
       ? createPortal(
@@ -134,16 +169,16 @@ export function AppTooltip({
               top: tooltip.top,
               transform,
               zIndex: 1000,
-              maxWidth: 'calc(100vw - 2rem)',
+              maxWidth: tooltip.maxWidth ?? 'calc(100vw - 2rem)',
               width: wrap ? 'max-content' : undefined,
             }}
           >
             <span
-              className={`ns-tooltip block ${wrap ? 'max-w-xl whitespace-pre-wrap leading-5' : 'whitespace-nowrap'} ${
+              className={`ns-tooltip block ${contentClasses} ${
                 alignText === 'center' ? 'text-center' : 'text-left'
               } ${maxHeight ? 'ns-scroll-visible pointer-events-auto overflow-y-auto' : ''}`}
               style={{
-                maxWidth,
+                maxWidth: tooltip.maxWidth,
                 maxHeight,
               }}
               onMouseEnter={cancelHide}
