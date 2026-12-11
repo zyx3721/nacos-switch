@@ -662,6 +662,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v1.2.5](verchanglog/v1.2.5.md) | 2026-12-10 | Enhancement: agent log config binds service names to paths, with wildcard paths and heartbeat compatibility |
 | [v1.2.6](verchanglog/v1.2.6.md) | 2026-12-10 | Enhancement: instance health wording unified as abnormal; nginx actions gain copy and enable/disable |
 | [v1.2.7](verchanglog/v1.2.7.md) | 2026-12-11 | Feature: agent multi-role deployment lets one host serve nginx and service with a single instance; role-column log tooltip layout improved |
+| [v1.2.8](verchanglog/v1.2.8.md) | 2026-12-11 | Enhancement: management tables support natural column sorting; the environment dropdown supports drag-to-reorder with persistence |
 
 ### Agent
 
