@@ -23,6 +23,7 @@ import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { ExportDialog } from '@/components/dialogs/export-dialog';
 import { InstanceActionDialog } from '@/components/dialogs/instance-action-dialog';
 import { OperationProgressDialog } from '@/components/dialogs/operation-progress-dialog';
+import { EnvironmentSelect } from '@/components/instances/environment-select';
 
 function displayMetadata(metadata: Record<string, string> | undefined): string {
   return Object.keys(metadata ?? {}).length ? JSON.stringify(metadata) : '-';
@@ -71,7 +72,6 @@ export function InstancesPage() {
     queryKey: ['nginx-targets'],
     queryFn: () => api.get<NginxTarget[]>('/api/nginx-targets'),
   });
-
   useEffect(() => {
     if (selectedEnvId || !environments.data?.length) return;
     const saved = Number(window.localStorage.getItem('ns.envId'));
@@ -255,36 +255,16 @@ export function InstancesPage() {
             : '按环境加载全部服务与实例，选择后批量上线或下线'
         }
         actions={
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 text-sm font-medium text-[var(--ns-text)]">环境</span>
-            <div className="w-86">
-              <Select
-                aria-label="环境"
-                value={selectedEnvId ?? ''}
-                placeholder="选择环境"
-                clearable
-                onChange={event => {
-                  const value = Number(event.target.value);
-                  setSelectedEnvId(value || null);
-                  setSelected(new Set());
-                  setPage(1);
-                  window.localStorage.setItem('ns.envId', String(value));
-                }}
-              >
-                {environments.data?.length ? (
-                  environments.data.map(item => (
-                    <option key={item.id} value={item.id} disabled={!item.enabled}>
-                      {item.name} · {item.serverUrl}
-                    </option>
-                  ))
-                ) : (
-                  <option value="__none__" disabled>
-                    暂无环境名称
-                  </option>
-                )}
-              </Select>
-            </div>
-          </div>
+          <EnvironmentSelect
+            environments={environments.data ?? []}
+            value={selectedEnvId}
+            onChange={value => {
+              setSelectedEnvId(value);
+              setSelected(new Set());
+              setPage(1);
+              window.localStorage.setItem('ns.envId', String(value ?? ''));
+            }}
+          />
         }
       />
 

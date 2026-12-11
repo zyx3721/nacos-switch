@@ -60,6 +60,7 @@ export function Select({
   disabled = false,
   placeholder = '请选择',
   clearable = false,
+  onReorder,
   'aria-label': ariaLabel,
 }: {
   value?: string | number | null;
@@ -69,6 +70,7 @@ export function Select({
   disabled?: boolean;
   placeholder?: string;
   clearable?: boolean;
+  onReorder?: (values: string[]) => void;
   'aria-label'?: string;
 }) {
   const options: SelectOption[] = [];
@@ -77,6 +79,39 @@ export function Select({
   const rawValue = value === undefined || value === null ? '' : String(value);
   const current = rawValue === '' ? (hasEmpty ? EMPTY_VALUE : '') : rawValue;
   const hasValue = current !== '';
+  const reorderable = Boolean(onReorder);
+  const draggingRef = React.useRef<string | null>(null);
+  const [draggingValue, setDraggingValue] = React.useState<string | null>(null);
+  const [dragOverValue, setDragOverValue] = React.useState<string | null>(null);
+
+  function finishDrag() {
+    window.setTimeout(() => {
+      draggingRef.current = null;
+      setDraggingValue(null);
+      setDragOverValue(null);
+    }, 0);
+  }
+
+  function dropOn(targetValue: string) {
+    const sourceValue = draggingRef.current;
+    if (!onReorder || !sourceValue || sourceValue === targetValue) {
+      finishDrag();
+      return;
+    }
+    const enabledValues = options
+      .filter(option => !option.disabled && option.value !== EMPTY_VALUE)
+      .map(option => option.value);
+    const from = enabledValues.indexOf(sourceValue);
+    const to = enabledValues.indexOf(targetValue);
+    if (from < 0 || to < 0) {
+      finishDrag();
+      return;
+    }
+    enabledValues.splice(from, 1);
+    enabledValues.splice(to, 0, sourceValue);
+    onReorder(enabledValues);
+    finishDrag();
+  }
 
   function clearValue() {
     onChange?.({ target: { value: '' } });
@@ -132,6 +167,61 @@ export function Select({
                 value={option.value}
                 disabled={option.disabled}
                 className="ns-select-item"
+                draggable={reorderable && !option.disabled}
+                data-dragging={draggingValue === option.value ? 'true' : undefined}
+                data-drag-over={dragOverValue === option.value ? 'true' : undefined}
+                onDragStart={event => {
+                  if (!reorderable || option.disabled) {
+                    event.preventDefault();
+                    return;
+                  }
+                  draggingRef.current = option.value;
+                  setDraggingValue(option.value);
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', option.value);
+                }}
+                onDragOver={event => {
+                  if (
+                    !reorderable ||
+                    !draggingRef.current ||
+                    option.disabled ||
+                    option.value === draggingRef.current
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                  setDragOverValue(option.value);
+                }}
+                onDragLeave={() => {
+                  if (dragOverValue === option.value) {
+                    setDragOverValue(null);
+                  }
+                }}
+                onDrop={event => {
+                  if (!reorderable || option.disabled) {
+                    return;
+                  }
+                  event.preventDefault();
+                  dropOn(option.value);
+                }}
+                onDragEnd={() => {
+                  if (reorderable) {
+                    finishDrag();
+                  }
+                }}
+                onPointerUp={event => {
+                  if (draggingRef.current) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                }}
+                onClick={event => {
+                  if (draggingRef.current) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                }}
               >
                 {option.hint ? (
                   <AppTooltip label={option.hint} placement="right" className="min-w-0 flex-1">

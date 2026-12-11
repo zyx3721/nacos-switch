@@ -241,6 +241,8 @@ definitions:
         type: string
       serverUrl:
         type: string
+      sortOrder:
+        type: integer
       updatedAt:
         type: string
       username:
@@ -910,6 +912,23 @@ definitions:
         example: ok
         type: string
     type: object
+  swagger.swaggerEnvironmentReorderData:
+    properties:
+      reordered:
+        example: true
+        type: boolean
+    type: object
+  swagger.swaggerEnvironmentReorderResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerEnvironmentReorderData'
+      message:
+        example: ok
+        type: string
+    type: object
   swagger.swaggerEnvironmentRequest:
     properties:
       accessToken:
@@ -1394,6 +1413,13 @@ definitions:
       platform:
         example: linux
         type: string
+    type: object
+  swagger.swaggerReorderEnvironmentsRequest:
+    properties:
+      ids:
+        items:
+          type: integer
+        type: array
     type: object
   swagger.swaggerTaskResultRequest:
     properties:
@@ -2179,6 +2205,31 @@ paths:
           schema:
             $ref: '#/definitions/swagger.swaggerErrorResponse'
       summary: 测试环境连通性
+      tags:
+      - 环境
+  /api/environments/reorder:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 启用环境 ID 顺序
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerReorderEnvironmentsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerEnvironmentReorderResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 调整环境展示顺序
       tags:
       - 环境
   /api/health:

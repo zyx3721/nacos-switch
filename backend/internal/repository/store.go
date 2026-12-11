@@ -69,6 +69,9 @@ func (s *Store) ensureSchema() error {
 	if err := s.ensureEnvironmentVerifyColumns(); err != nil {
 		return err
 	}
+	if err := s.ensureEnvironmentOrderColumns(); err != nil {
+		return err
+	}
 	if err := s.ensureLogCheckColumns(); err != nil {
 		return err
 	}

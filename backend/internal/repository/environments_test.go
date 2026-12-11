@@ -8,6 +8,48 @@ import (
 	"nacos-switch-backend/internal/domain"
 )
 
+func TestReorderEnvironments(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "environment-order.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+
+	create := func(name string, enabled bool) int64 {
+		id, err := store.CreateEnvironment(domain.Environment{
+			Name: name, Version: "2.x", ServerURL: "http://nacos:8848",
+			Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
+			Parallel: 8, Enabled: enabled,
+		})
+		if err != nil {
+			t.Fatalf("create environment %s: %v", name, err)
+		}
+		return id
+	}
+	first := create("a-env", true)
+	second := create("b-env", true)
+	disabled := create("c-env", false)
+
+	if err := store.ReorderEnvironments([]int64{second, first}); err != nil {
+		t.Fatalf("reorder environments: %v", err)
+	}
+	for id, want := range map[int64]int{second: 1, first: 2} {
+		env, err := store.GetEnvironment(id)
+		if err != nil {
+			t.Fatalf("get environment %d: %v", id, err)
+		}
+		if env.SortOrder != want {
+			t.Fatalf("environment %d sortOrder = %d, want %d", id, env.SortOrder, want)
+		}
+	}
+	if err := store.ReorderEnvironments([]int64{first, disabled}); err == nil {
+		t.Fatal("disabled environment should not be reordered")
+	}
+	if err := store.ReorderEnvironments([]int64{first, first}); err == nil {
+		t.Fatal("duplicate environment ids should fail")
+	}
+}
+
 func TestEnvironmentCRUD(t *testing.T) {
 	store, err := Open(filepath.Join(t.TempDir(), "environments.db"))
 	if err != nil {

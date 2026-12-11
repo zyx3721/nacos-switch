@@ -22,6 +22,7 @@ export type Environment = {
   nginxTargetId: number | null;
   nginxTargetIds: number[];
   enabled: boolean;
+  sortOrder?: number;
   remark: string;
   createdAt: string;
   updatedAt: string;

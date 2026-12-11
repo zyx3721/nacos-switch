@@ -3,6 +3,7 @@ package repository
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"nacos-switch-backend/internal/domain"
 )
@@ -13,7 +14,7 @@ var ErrNotFound = errors.New("记录不存在")
 // ListEnvironments 返回全部环境配置，按名称排序。
 func (s *Store) ListEnvironments() ([]domain.Environment, error) {
 	rows, err := s.db.Query(`SELECT id,name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,
-		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,remark,created_at,updated_at
+		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at
 		FROM nacos_env ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -40,10 +41,44 @@ func (s *Store) ListEnvironments() ([]domain.Environment, error) {
 	return result, nil
 }
 
+// ReorderEnvironments 按给定顺序更新启用环境的展示顺序。
+func (s *Store) ReorderEnvironments(ids []int64) error {
+	if len(ids) == 0 {
+		return errors.New("环境顺序不能为空")
+	}
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return errors.New("环境顺序包含无效或重复的 ID")
+		}
+		seen[id] = true
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for index, id := range ids {
+		result, err := tx.Exec(`UPDATE nacos_env SET sort_order=?,updated_at=? WHERE id=? AND enabled=1`,
+			index+1, Now(), id)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return fmt.Errorf("环境 #%d 不存在或已停用", id)
+		}
+	}
+	return tx.Commit()
+}
+
 // GetEnvironment 按 ID 读取环境配置，包含加密后的凭据。
 func (s *Store) GetEnvironment(id int64) (domain.Environment, error) {
 	row := s.db.QueryRow(`SELECT id,name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,
-		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,remark,created_at,updated_at
+		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at
 		FROM nacos_env WHERE id=?`, id)
 	env, err := scanEnvironment(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -67,15 +102,19 @@ func (s *Store) CreateEnvironment(env domain.Environment) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
+	sortOrder := 0
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(sort_order),0)+1 FROM nacos_env`).Scan(&sortOrder); err != nil {
+		return 0, err
+	}
 	result, err := tx.Exec(`INSERT INTO nacos_env
 		(name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,access_token_cipher,
-		 parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,remark,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		 parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		env.Name, env.Version, env.ServerURL, env.Namespace, env.Group, env.Cluster, env.Username,
 		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, env.OfflineVerifyBufferSec,
 		env.OfflineVerifyIntervalSec, env.OfflineVerifyMaxAttempts, env.OfflineVerifyMultiplier,
 		env.OnlineVerifyIntervalSec, env.OnlineVerifyMaxAttempts, domain.PrimaryNginxTargetID(ids),
-		BoolInt(env.Enabled), env.Remark, now, now)
+		BoolInt(env.Enabled), sortOrder, env.Remark, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -209,7 +248,7 @@ func scanEnvironment(row rowScanner) (domain.Environment, error) {
 		&env.OfflineVerifyBufferSec, &env.OfflineVerifyIntervalSec, &env.OfflineVerifyMaxAttempts,
 		&env.OfflineVerifyMultiplier, &env.OnlineVerifyIntervalSec, &env.OnlineVerifyMaxAttempts,
 		&env.NginxTargetID,
-		&enabled, &env.Remark, &env.CreatedAt, &env.UpdatedAt)
+		&enabled, &env.SortOrder, &env.Remark, &env.CreatedAt, &env.UpdatedAt)
 	if err != nil {
 		return domain.Environment{}, err
 	}

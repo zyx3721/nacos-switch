@@ -929,6 +929,45 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/environments/reorder": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "环境"
+                ],
+                "summary": "调整环境展示顺序",
+                "parameters": [
+                    {
+                        "description": "启用环境 ID 顺序",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/swagger.swaggerReorderEnvironmentsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/swagger.swaggerEnvironmentReorderResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/swagger.swaggerErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/environments/{id}": {
             "get": {
                 "produces": [
@@ -2198,6 +2237,9 @@ const docTemplate = `{
                 "serverUrl": {
                     "type": "string"
                 },
+                "sortOrder": {
+                    "type": "integer"
+                },
                 "updatedAt": {
                     "type": "string"
                 },
@@ -3183,6 +3225,31 @@ const docTemplate = `{
                 }
             }
         },
+        "swagger.swaggerEnvironmentReorderData": {
+            "type": "object",
+            "properties": {
+                "reordered": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "swagger.swaggerEnvironmentReorderResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "data": {
+                    "$ref": "#/definitions/swagger.swaggerEnvironmentReorderData"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "ok"
+                }
+            }
+        },
         "swagger.swaggerEnvironmentRequest": {
             "type": "object",
             "properties": {
@@ -3870,6 +3937,17 @@ const docTemplate = `{
                 "platform": {
                     "type": "string",
                     "example": "linux"
+                }
+            }
+        },
+        "swagger.swaggerReorderEnvironmentsRequest": {
+            "type": "object",
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
                 }
             }
         },

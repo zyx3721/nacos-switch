@@ -78,7 +78,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 ### Pages
 
 - **Overview**: six key metrics, a 14-day trend, batch status distribution, recent operations and recent audit entries.
-- **Instances**: environment switch, instance table, batch actions and live progress.
+- **Instances**: environment switch with drag-to-reorder, instance table, batch actions and live progress.
 - **Environments**: multiple Nacos environments and connectivity tests.
 - **nginx**: target maintenance, probe, scan, change history, restore by address/backup, test/reload.
 - **Agents**: agent list, registration token management, Linux amd64/arm64 binary hosting and batch update push; re-uploading the same architecture replaces its slot, and push selects the matching package per host architecture.
@@ -520,7 +520,7 @@ The console has **no login**. Anyone who can reach the port can take instances o
 | --- | --- |
 | Health | `GET /api/health` |
 | Dashboard | `GET /api/dashboard` |
-| Environments | `GET/POST /api/environments`, `GET/PUT/DELETE /api/environments/{id}`, `POST /{id}/test`, `POST /{id}/copy`, `GET /{id}/instances` |
+| Environments | `GET/POST /api/environments`, `GET/PUT/DELETE /api/environments/{id}`, `PUT /api/environments/reorder`, `POST /{id}/test`, `POST /{id}/copy`, `GET /{id}/instances` |
 | nginx targets | `GET/POST /api/nginx-targets`, `GET/PUT/DELETE /{id}`, `POST /{id}/probe`, `POST /{id}/scan`, `GET /{id}/changes`, `POST /{id}/restore`, `POST /{id}/test`, `POST /{id}/reload` |
 | Operations | `POST /api/operations`, `GET /api/operations/{id}`, `GET /api/operations/{id}/events` |
 | Audit | `GET /api/audit`, `POST /api/audit/clear` |

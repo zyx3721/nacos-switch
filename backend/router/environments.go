@@ -17,6 +17,10 @@ import (
 	"nacos-switch-backend/internal/service"
 )
 
+type reorderEnvironmentsRequest struct {
+	IDs []int64 `json:"ids"`
+}
+
 type environmentRequest struct {
 	Name                     string  `json:"name"`
 	Version                  string  `json:"version"`
@@ -50,6 +54,18 @@ func (a *App) listEnvironments(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeOK(w, items)
+}
+
+func (a *App) reorderEnvironments(w http.ResponseWriter, r *http.Request) {
+	var request reorderEnvironmentsRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if err := a.store.ReorderEnvironments(request.IDs); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeOK(w, map[string]bool{"reordered": true})
 }
 
 func (a *App) getEnvironment(w http.ResponseWriter, r *http.Request) {

@@ -29,6 +29,7 @@ var schemaStatements = []string{
 		online_verify_max_attempts INTEGER NOT NULL DEFAULT 4,
 		nginx_target_id INTEGER,
 		enabled INTEGER NOT NULL DEFAULT 1,
+		sort_order INTEGER NOT NULL DEFAULT 0,
 		remark TEXT NOT NULL DEFAULT '',
 		created_at TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL DEFAULT '',
@@ -285,6 +286,13 @@ func (s *Store) ensureEnvironmentVerifyColumns() error {
 		{"nacos_env", "offline_verify_multiplier", "INTEGER NOT NULL DEFAULT 3"},
 		{"nacos_env", "online_verify_interval_sec", "INTEGER NOT NULL DEFAULT 5"},
 		{"nacos_env", "online_verify_max_attempts", "INTEGER NOT NULL DEFAULT 4"},
+	})
+}
+
+// ensureEnvironmentOrderColumns 为旧库补充环境展示顺序字段。
+func (s *Store) ensureEnvironmentOrderColumns() error {
+	return s.ensureColumns([]columnSpec{
+		{"nacos_env", "sort_order", "INTEGER NOT NULL DEFAULT 0"},
 	})
 }
 

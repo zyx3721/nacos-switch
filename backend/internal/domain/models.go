@@ -32,6 +32,7 @@ type Environment struct {
 	OnlineVerifyIntervalSec  int     `json:"onlineVerifyIntervalSec"`
 	OnlineVerifyMaxAttempts  int     `json:"onlineVerifyMaxAttempts"`
 	Enabled                  bool    `json:"enabled"`
+	SortOrder                int     `json:"sortOrder"`
 	Remark                   string  `json:"remark"`
 	CreatedAt                string  `json:"createdAt"`
 	UpdatedAt                string  `json:"updatedAt"`

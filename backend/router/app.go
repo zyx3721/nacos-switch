@@ -70,6 +70,7 @@ func (a *App) Routes() http.Handler {
 		r.Route("/environments", func(r chi.Router) {
 			r.Get("/", a.listEnvironments)
 			r.Post("/", a.createEnvironment)
+			r.Put("/reorder", a.reorderEnvironments)
 			r.Get("/{id}", a.getEnvironment)
 			r.Put("/{id}", a.updateEnvironment)
 			r.Delete("/{id}", a.deleteEnvironment)

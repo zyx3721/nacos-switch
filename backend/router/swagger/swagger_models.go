@@ -97,6 +97,20 @@ type swaggerEnvironmentRequest struct {
 	Remark                   string  `json:"remark" example:"测试环境"`
 }
 
+type swaggerReorderEnvironmentsRequest struct {
+	IDs []int64 `json:"ids"`
+}
+
+type swaggerEnvironmentReorderData struct {
+	Reordered bool `json:"reordered" example:"true"`
+}
+
+type swaggerEnvironmentReorderResponse struct {
+	Code    int                           `json:"code" example:"0"`
+	Message string                        `json:"message" example:"ok"`
+	Data    swaggerEnvironmentReorderData `json:"data"`
+}
+
 type swaggerEnvironmentTestData struct {
 	OK        bool   `json:"ok" example:"true"`
 	Message   string `json:"message" example:"连接成功，版本 2.x，服务数 12"`

@@ -51,6 +51,17 @@ func swaggerListEnvironments() {}
 // @Router /api/environments [post]
 func swaggerCreateEnvironment() {}
 
+// swaggerReorderEnvironments documents PUT /api/environments/reorder.
+// @Summary 调整环境展示顺序
+// @Tags 环境
+// @Accept json
+// @Produce json
+// @Param body body swaggerReorderEnvironmentsRequest true "启用环境 ID 顺序"
+// @Success 200 {object} swaggerEnvironmentReorderResponse
+// @Failure 400 {object} swaggerErrorResponse
+// @Router /api/environments/reorder [put]
+func swaggerReorderEnvironments() {}
+
 // swaggerGetEnvironment documents GET /api/environments/{id}.
 // @Summary 获取环境详情
 // @Tags 环境

@@ -793,6 +793,14 @@ select.ns-control {
   color: #99f6e4;
 }
 
+.ns-select-item[data-dragging='true'] {
+  opacity: 0.5;
+}
+
+.ns-select-item[data-drag-over='true'] {
+  box-shadow: inset 0 2px 0 var(--ns-accent);
+}
+
 .ns-select-item[data-disabled] {
   cursor: not-allowed;
   opacity: 0.45;

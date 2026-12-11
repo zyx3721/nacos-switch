@@ -78,7 +78,7 @@
 ### 页面
 
 - **概览**：六项核心指标、近 14 天趋势与批次状态分布、最近操作与最近审计。
-- **实例管理**：环境切换、实例表格、批量上下线与实时进度。
+- **实例管理**：环境切换（支持拖动排序）、实例表格、批量上下线与实时进度。
 - **环境配置**：多套 Nacos 环境维护与测试。
 - **Nginx 配置**：目标维护、探测、解析、变更查看、按地址/备份恢复、test/reload。
 - **Agent 管理**：Agent 列表、注册令牌管理、Linux amd64/arm64 二进制托管与批量推送更新；同一架构重复上传直接覆盖槽位，推送时逐台按主机架构自动选包。
@@ -520,7 +520,7 @@ server {
 | --- | --- |
 | 健康检查 | `GET /api/health` |
 | 概览 | `GET /api/dashboard` |
-| 环境 | `GET/POST /api/environments`、`GET/PUT/DELETE /api/environments/{id}`、`POST /{id}/test`、`POST /{id}/copy`、`GET /{id}/instances` |
+| 环境 | `GET/POST /api/environments`、`GET/PUT/DELETE /api/environments/{id}`、`PUT /api/environments/reorder`、`POST /{id}/test`、`POST /{id}/copy`、`GET /{id}/instances` |
 | nginx 目标 | `GET/POST /api/nginx-targets`、`GET/PUT/DELETE /{id}`、`POST /{id}/probe`、`POST /{id}/scan`、`GET /{id}/changes`、`POST /{id}/restore`、`POST /{id}/test`、`POST /{id}/reload` |
 | 操作 | `POST /api/operations`、`GET /api/operations/{id}`、`GET /api/operations/{id}/events` |
 | 审计 | `GET /api/audit`、`POST /api/audit/clear` |
