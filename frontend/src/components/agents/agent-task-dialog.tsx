@@ -146,6 +146,7 @@ export function AgentTaskDialog({
                   placeholder="类型"
                   value={typeFilter}
                   clearable
+                  viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
                   onChange={event => setTypeFilter(event.target.value)}
                 >
                   {typeOptions.map(item => (

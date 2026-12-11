@@ -755,6 +755,33 @@ select.ns-control {
   padding: 0.2rem;
 }
 
+[data-radix-select-viewport].ns-select-scrollbar {
+  scrollbar-width: thin;
+  -ms-overflow-style: auto;
+  scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+}
+
+[data-radix-select-viewport].ns-select-scrollbar::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+}
+
+[data-radix-select-viewport].ns-select-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-radix-select-viewport].ns-select-scrollbar::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.55);
+  background-clip: content-box;
+}
+
+[data-radix-select-viewport].ns-select-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.78);
+  background-clip: content-box;
+}
+
 .ns-select-item {
   position: relative;
   display: flex;

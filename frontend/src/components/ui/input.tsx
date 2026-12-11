@@ -61,6 +61,7 @@ export function Select({
   placeholder = '请选择',
   clearable = false,
   onReorder,
+  viewportClassName,
   'aria-label': ariaLabel,
 }: {
   value?: string | number | null;
@@ -71,6 +72,7 @@ export function Select({
   placeholder?: string;
   clearable?: boolean;
   onReorder?: (values: string[]) => void;
+  viewportClassName?: string;
   'aria-label'?: string;
 }) {
   const options: SelectOption[] = [];
@@ -160,7 +162,7 @@ export function Select({
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content className="ns-select-content" position="popper" sideOffset={6}>
-          <SelectPrimitive.Viewport className="ns-select-viewport">
+          <SelectPrimitive.Viewport className={cn('ns-select-viewport', viewportClassName)}>
             {options.map(option => (
               <SelectPrimitive.Item
                 key={option.value}
