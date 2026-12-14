@@ -67,7 +67,8 @@
 | --- | --- |
 | 环境管理 | Nacos 1.x / 2.x / 3.x 环境的添加、编辑、复制、删除、启停与连通性测试 |
 | 实例加载 | 并发拉取服务与实例，空服务跳过，自动分页；展示健康、上下线、临时实例、权重与元数据 |
-| 批量上下线 | 跨服务多选/全选，按版本回传原属性；已达标实例跳过；上下线后按环境配置执行日志检查：下线先缓冲再连续 N 轮确认日志静默，上线仅对无 nginx 配置的实例轮询日志写入；支持失败项重试 |
+| 批量上下线 | 跨服务多选/全选，按版本回传原属性；已达标实例跳过；上下线后按环境配置执行日志检查：下线先缓冲再连续 N 轮确认日志静默，上线仅对无 nginx 配置的实例轮询日志写入；支持失败项重试；同一环境不同实例可并行，实例被其他批次占用时自动跳过并说明原因 |
+| 后台任务 | 顶栏常驻后台任务入口，秒级刷新运行中批次并在角标提示；卡片展示环境、动作、发起 IP、处理进度与日志检查阶段；点击重新打开全局执行进度弹窗；成功/跳过/失败摘要卡片可点击筛选结果表 |
 | nginx 联动 | 下线先注释本次批次绑定的全部 nginx 目标，再下线 Nacos；任一台失败回滚且不下线，Nacos 下线失败自动恢复已注释目标；上线先上线 Nacos，再立即恢复全部目标配置，恢复成功的实例跳过日志检查 |
 | 配置保护 | 修改前备份、临时文件原子替换、`nginx -t` 通过后 reload、失败自动回滚并校验；成功 reload 后删除本次备份，失败保留备份用于排查 |
 | Agent 管理 | 注册令牌、心跳、在线状态、版本、任务记录、Linux 二进制托管与推送更新 |
@@ -78,7 +79,7 @@
 ### 页面
 
 - **概览**：六项核心指标、近 14 天趋势与批次状态分布、最近操作与最近审计。
-- **实例管理**：环境切换（支持拖动排序）、实例表格、批量上下线与实时进度。
+- **实例管理**：环境切换（支持拖动排序）、实例表格、批量上下线与实时进度；关闭进度窗口后可从顶栏「后台任务」继续查看。
 - **环境配置**：多套 Nacos 环境维护与测试。
 - **Nginx 配置**：目标维护、探测、解析、变更查看、按地址/备份恢复、test/reload。
 - **Agent 管理**：Agent 列表、注册令牌管理、Linux amd64/arm64 二进制托管与批量推送更新；同一架构重复上传直接覆盖槽位，推送时逐台按主机架构自动选包。
@@ -127,7 +128,8 @@ flowchart LR
 3. 下线批次执行完成后进入下线缓冲，默认 10 秒，随后按环境配置的每轮间隔与最大轮数检查实例服务器日志；下线必须连续最大轮数每轮都无新写入才确认静默，中途任一轮有写入则连续计数归零并继续轮询，直到出现连续 N 轮静默或总检查轮数（最大轮数 × 总轮数倍数，默认 3）用尽；日志文件未找到或未找到 service Agent 的实例立即结束后续轮次并保留结果，不再无效空转；结果写入批次并推送前端。
 4. 批量上线时，服务端先调用 Nacos 上线，随后立即恢复 nginx；恢复成功的实例直接完成并跳过日志检查，只有未识别到 nginx 配置的实例才进入日志轮询，本轮有新写入即确认恢复。
 5. 每个实例结果写入批次记录；SSE 实时推送进度，结束后可重试失败项。
-6. Agent 通过心跳与 WebSocket 保持在线，服务端可推送二进制更新。
+6. 批次执行期间可关闭进度弹窗继续后台运行；顶栏「后台任务」秒级刷新运行中批次，完成后自动提示。同一环境允许不同实例并行操作，同一实例被其他批次占用时直接跳过并在结果中说明。
+7. Agent 通过心跳与 WebSocket 保持在线，服务端可推送二进制更新。
 
 ### Agent 协议摘要
 
@@ -522,7 +524,7 @@ server {
 | 概览 | `GET /api/dashboard` |
 | 环境 | `GET/POST /api/environments`、`GET/PUT/DELETE /api/environments/{id}`、`PUT /api/environments/reorder`、`POST /{id}/test`、`POST /{id}/copy`、`GET /{id}/instances` |
 | nginx 目标 | `GET/POST /api/nginx-targets`、`GET/PUT/DELETE /{id}`、`POST /{id}/probe`、`POST /{id}/scan`、`GET /{id}/changes`、`POST /{id}/restore`、`POST /{id}/test`、`POST /{id}/reload` |
-| 操作 | `POST /api/operations`、`GET /api/operations/{id}`、`GET /api/operations/{id}/events` |
+| 操作 | `POST /api/operations`、`GET /api/operations/active`、`GET /api/operations/{id}`、`GET /api/operations/{id}/events` |
 | 审计 | `GET /api/audit`、`POST /api/audit`、`POST /api/audit/clear` |
 | Agent | `GET /api/agents`（含 `online` 实时状态）、`GET/POST /api/agents/binaries`、`DELETE /api/agents/binaries/{id}`、`POST /api/agents/push`、`POST /api/agents/{id}/update` |
 | Agent 令牌 | `GET/POST /api/agent-tokens`、`PUT/DELETE /api/agent-tokens/{id}` |
@@ -531,6 +533,8 @@ server {
 在线接口文档：`/swagger/index.html`（OpenAPI JSON：`/swagger/doc.json`）。完整接口清单见 [docs/manual.md](docs/manual.md)。
 
 环境与批次请求支持 `nginxTargetIds` 数组，同时兼容旧的 `nginxTargetId` 单值；批次创建时会快照本次使用的目标列表，运行中修改环境绑定不影响当前批次。
+
+同一环境不再限制只能运行一个批次；服务端按环境内实例粒度登记占用，同一实例已被其他批次处理时自动跳过该实例，并在批次结果的说明列给出占用批次与来源 IP。后台任务入口按秒刷新，其他用户新发起的批次可在角标与任务面板中及时看到。
 
 ## 数据库
 
@@ -601,7 +605,7 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                文件路由与根文档
 │   │   ├── pages/                 六个页面组件
-│   │   ├── components/            布局、状态、弹窗、Nginx 操作列、Agent 面板与基础 UI
+│   │   ├── components/            布局、状态、弹窗、后台任务、Nginx 操作列、Agent 面板与基础 UI
 │   │   ├── lib/                   API、SSE、工具
 │   │   ├── router.tsx             getRouter 入口
 │   │   ├── routeTree.gen.ts       自动生成的路由树
