@@ -12,8 +12,7 @@ import (
 )
 
 // runOffline 执行下线批次，等待后检查实例日志。
-func (s *OperationService) runOffline(operationID int64, env domain.Environment, client *nacos.Client, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool) (int, int, int, VerifySummary) {
-	success, skipped, failed := 0, 0, 0
+func (s *OperationService) runOffline(operationID int64, env domain.Environment, client *nacos.Client, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool, counts *operationCounts) VerifySummary {
 	targets := make([]VerifyTarget, 0, len(instances))
 	for _, instance := range instances {
 		started := time.Now()
@@ -27,21 +26,21 @@ func (s *OperationService) runOffline(operationID int64, env domain.Environment,
 				if err != nil {
 					item.Result = "failed"
 					item.Message = "实例已下线，nginx 同步失败: " + err.Error()
-					failed++
+					counts.failed++
 				} else {
 					item.Result = "success"
 					item.Message = "实例已下线，nginx 已同步"
-					success++
+					counts.success++
 				}
 				item.DurationMS = time.Since(started).Milliseconds()
-				s.finishItem(operationID, item, success, skipped, failed, len(instances))
+				s.finishItem(operationID, item, counts)
 				continue
 			}
 			item.Result = "skipped"
 			item.Message = "实例已处于目标状态"
-			skipped++
+			counts.skipped++
 			item.DurationMS = time.Since(started).Milliseconds()
-			s.finishItem(operationID, item, success, skipped, failed, len(instances))
+			s.finishItem(operationID, item, counts)
 			continue
 		}
 		result, nginxResults, message := s.executeOffline(client, instance, nginxTargets, operationID)
@@ -52,13 +51,13 @@ func (s *OperationService) runOffline(operationID int64, env domain.Environment,
 		item.DurationMS = time.Since(started).Milliseconds()
 		switch result {
 		case "success":
-			success++
+			counts.success++
 		case "skipped":
-			skipped++
+			counts.skipped++
 		default:
-			failed++
+			counts.failed++
 		}
-		itemID := s.finishItem(operationID, item, success, skipped, failed, len(instances))
+		itemID := s.finishItem(operationID, item, counts)
 		if result == "success" {
 			targets = append(targets, VerifyTarget{
 				ItemID: itemID, ServiceName: instance.ServiceName, IP: instance.IP, Port: instance.Port, Cluster: instance.Cluster,
@@ -74,7 +73,7 @@ func (s *OperationService) runOffline(operationID int64, env domain.Environment,
 	if summary.Status != "skipped" {
 		s.publish(operationID, "operation_verified", summary)
 	}
-	return success, skipped, failed, summary
+	return summary
 }
 
 // executeOffline 先注释全部 nginx 目标，再调用 Nacos 下线。

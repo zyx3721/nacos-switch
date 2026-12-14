@@ -47,6 +47,33 @@ func TestOperationTrend(t *testing.T) {
 	}
 }
 
+func TestUpdateOperationProgress(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "operation-progress.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+
+	operationID, err := store.CreateOperation(domain.Operation{
+		EnvID:  1,
+		Action: "offline",
+		Total:  3,
+	})
+	if err != nil {
+		t.Fatalf("create operation: %v", err)
+	}
+	if err := store.UpdateOperationProgress(operationID, 1, 1, 1); err != nil {
+		t.Fatalf("update operation progress: %v", err)
+	}
+	operation, err := store.GetOperation(operationID)
+	if err != nil {
+		t.Fatalf("get operation: %v", err)
+	}
+	if operation.Success != 1 || operation.Skipped != 1 || operation.Failed != 1 {
+		t.Fatalf("progress = success %d skipped %d failed %d, want 1/1/1", operation.Success, operation.Skipped, operation.Failed)
+	}
+}
+
 func TestAddOperationItemReturnsID(t *testing.T) {
 	store, err := Open(filepath.Join(t.TempDir(), "operations.db"))
 	if err != nil {

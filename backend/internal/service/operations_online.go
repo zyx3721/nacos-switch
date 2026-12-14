@@ -21,8 +21,7 @@ func (p onlinePending) itemKey() string {
 }
 
 // runOnline 执行上线批次：Nacos 上线后立即恢复 nginx，仅无 nginx 配置的实例做日志检查。
-func (s *OperationService) runOnline(operationID int64, env domain.Environment, client *nacos.Client, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool) (int, int, int, VerifySummary) {
-	success, skipped, failed := 0, 0, 0
+func (s *OperationService) runOnline(operationID int64, env domain.Environment, client *nacos.Client, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool, counts *operationCounts) VerifySummary {
 	pending := make([]onlinePending, 0, len(instances))
 	for _, instance := range instances {
 		started := time.Now()
@@ -36,29 +35,29 @@ func (s *OperationService) runOnline(operationID int64, env domain.Environment, 
 				if err != nil {
 					item.Result = "failed"
 					item.Message = "实例已在线，nginx 同步失败: " + err.Error()
-					failed++
+					counts.failed++
 				} else {
 					item.Result = "success"
 					item.Message = "实例已在线，nginx 已同步"
-					success++
+					counts.success++
 				}
 				item.DurationMS = time.Since(started).Milliseconds()
-				s.finishItem(operationID, item, success, skipped, failed, len(instances))
+				s.finishItem(operationID, item, counts)
 				continue
 			}
 			item.Result = "skipped"
 			item.Message = "实例已处于目标状态"
-			skipped++
+			counts.skipped++
 			item.DurationMS = time.Since(started).Milliseconds()
-			s.finishItem(operationID, item, success, skipped, failed, len(instances))
+			s.finishItem(operationID, item, counts)
 			continue
 		}
 		if err := client.Toggle(context.Background(), instance, true); err != nil {
 			item.Result = "failed"
 			item.Message = "Nacos 上线失败: " + err.Error()
-			failed++
+			counts.failed++
 			item.DurationMS = time.Since(started).Milliseconds()
-			s.finishItem(operationID, item, success, skipped, failed, len(instances))
+			s.finishItem(operationID, item, counts)
 			continue
 		}
 		pending = append(pending, onlinePending{item: item, instance: instance, started: started})
@@ -76,9 +75,9 @@ func (s *OperationService) runOnline(operationID int64, env domain.Environment, 
 			if err != nil {
 				entry.item.Result = "failed"
 				entry.item.Message = "实例已上线，nginx 恢复失败: " + err.Error()
-				failed++
+				counts.failed++
 				entry.item.DurationMS = time.Since(entry.started).Milliseconds()
-				s.finishItem(operationID, entry.item, success, skipped, failed, len(instances))
+				s.finishItem(operationID, entry.item, counts)
 				continue
 			}
 			if nginxConfigMatched(results) {
@@ -86,9 +85,9 @@ func (s *OperationService) runOnline(operationID int64, env domain.Environment, 
 				entry.item.VerifyResult = "skipped"
 				entry.item.VerifyMessage = "已恢复 nginx，跳过日志检查"
 				entry.item.Message = "上线成功"
-				success++
+				counts.success++
 				entry.item.DurationMS = time.Since(entry.started).Milliseconds()
-				s.finishItem(operationID, entry.item, success, skipped, failed, len(instances))
+				s.finishItem(operationID, entry.item, counts)
 				continue
 			}
 		}
@@ -123,20 +122,20 @@ func (s *OperationService) runOnline(operationID int64, env domain.Environment, 
 		if verify.Result == "confirmed" {
 			item.Result = "success"
 			item.Message = "上线成功，日志已恢复写入"
-			success++
+			counts.success++
 		} else {
 			item.Result = "failed"
 			item.Message = "日志检查未通过: " + verify.Message
-			failed++
+			counts.failed++
 		}
 		item.DurationMS = time.Since(entry.started).Milliseconds()
-		itemID := s.finishItem(operationID, item, success, skipped, failed, len(instances))
+		itemID := s.finishItem(operationID, item, counts)
 		verify.ItemID = itemID
 	}
 	if len(logCheckTargets) > 0 {
 		s.publish(operationID, "operation_verified", summary)
 	}
-	return success, skipped, failed, summary
+	return summary
 }
 
 // nginxConfigMatched 判断实例地址是否在任一 nginx 目标中被识别到。

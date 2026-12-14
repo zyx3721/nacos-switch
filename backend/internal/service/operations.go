@@ -35,12 +35,21 @@ type NginxTaskResult struct {
 	Message         string                `json:"message"`
 }
 
+// operationCounts 记录批次累计结果。
+type operationCounts struct {
+	success int
+	skipped int
+	failed  int
+	total   int
+}
+
 // OperationService 负责批次创建与逐实例编排。
 type OperationService struct {
 	store      *repository.Store
 	agents     *AgentService
 	events     *EventHub
 	backupKeep int
+	claims     *claimRegistry
 	nginxCall  func(target domain.NginxTarget, taskType, address string, operationID int64) domain.NginxTargetResult
 }
 
@@ -51,6 +60,7 @@ func NewOperationService(store *repository.Store, agents *AgentService, events *
 		agents:     agents,
 		events:     events,
 		backupKeep: backupKeep,
+		claims:     newClaimRegistry(),
 	}
 }
 
@@ -68,12 +78,9 @@ func (s *OperationService) Start(env domain.Environment, request ToggleRequest, 
 			return 0, errors.New("实例参数不完整")
 		}
 	}
-	running, err := s.store.HasRunningOperation(env.ID)
-	if err != nil {
-		return 0, err
-	}
-	if running {
-		return 0, errors.New("该环境还有运行中的批次，请等待完成")
+	instances := normalizeInstances(request.Instances)
+	if len(instances) == 0 {
+		return 0, errors.New("请选择至少一个实例")
 	}
 
 	ids := domain.NormalizeNginxTargetIDs(request.NginxTargetIDs, request.NginxTargetID)
@@ -95,13 +102,28 @@ func (s *OperationService) Start(env domain.Environment, request ToggleRequest, 
 		NginxTargets:  refs,
 		SourceIP:      sourceIP,
 		Note:          request.Note,
-		Total:         len(request.Instances),
+		Total:         len(instances),
 	})
 	if err != nil {
 		return 0, err
 	}
-	go s.run(operationID, env, action, request.Instances, targets, request.ForceNginx, sourceIP, request.Note)
+	go s.run(operationID, env, action, instances, targets, request.ForceNginx, sourceIP, request.Note)
 	return operationID, nil
+}
+
+// normalizeInstances 按服务与地址去重，避免同一批次重复处理同一实例。
+func normalizeInstances(instances []nacos.Instance) []nacos.Instance {
+	result := make([]nacos.Instance, 0, len(instances))
+	seen := make(map[string]bool, len(instances))
+	for _, instance := range instances {
+		key := verifyItemKey(instance.ServiceName, instance.IP, instance.Port, instance.Cluster)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		result = append(result, instance)
+	}
+	return result
 }
 
 func (s *OperationService) run(operationID int64, env domain.Environment, action string, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool, sourceIP string, note string) {
@@ -110,15 +132,26 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 	s.publish(operationID, "operation_started", map[string]any{
 		"operationId": operationID, "total": len(instances), "status": "running",
 	})
+	claimed, conflicts := s.claims.claim(operationID, env, action, sourceIP, instances)
+	defer s.claims.release(operationID)
 
-	success, skipped, failed := 0, 0, 0
-	verifySummary := VerifySummary{}
-	if action == "offline" {
-		success, skipped, failed, verifySummary = s.runOffline(operationID, env, client, instances, nginxTargets, forceNginx)
-	} else {
-		success, skipped, failed, verifySummary = s.runOnline(operationID, env, client, instances, nginxTargets, forceNginx)
+	counts := &operationCounts{total: len(instances)}
+	for _, conflict := range conflicts {
+		item := newOperationItem(operationID, conflict.Instance)
+		item.Result = "skipped"
+		item.Message = conflictMessage(conflict)
+		counts.skipped++
+		s.finishItem(operationID, item, counts)
 	}
 
+	verifySummary := VerifySummary{}
+	if action == "offline" {
+		verifySummary = s.runOffline(operationID, env, client, claimed, nginxTargets, forceNginx, counts)
+	} else {
+		verifySummary = s.runOnline(operationID, env, client, claimed, nginxTargets, forceNginx, counts)
+	}
+
+	success, skipped, failed := counts.success, counts.skipped, counts.failed
 	status := "success"
 	if failed > 0 && success == 0 {
 		status = "failed"
@@ -173,15 +206,18 @@ func newOperationItem(operationID int64, instance nacos.Instance) domain.Operati
 }
 
 // finishItem 保存并推送单实例结果，返回明细 ID。
-func (s *OperationService) finishItem(operationID int64, item domain.OperationItem, success, skipped, failed, total int) int64 {
+func (s *OperationService) finishItem(operationID int64, item domain.OperationItem, counts *operationCounts) int64 {
 	var itemID int64
 	if id, err := s.store.AddOperationItem(item); err == nil {
 		item.ID = id
 		itemID = id
 	}
+	if err := s.store.UpdateOperationProgress(operationID, counts.success, counts.skipped, counts.failed); err != nil {
+		log.Printf("update operation progress failed: %v", err)
+	}
 	s.publish(operationID, "item_finished", map[string]any{
-		"operationId": operationID, "item": item, "success": success, "skipped": skipped,
-		"failed": failed, "total": total,
+		"operationId": operationID, "item": item, "success": counts.success, "skipped": counts.skipped,
+		"failed": counts.failed, "total": counts.total,
 	})
 	return itemID
 }

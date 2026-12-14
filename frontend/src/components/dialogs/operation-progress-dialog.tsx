@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { Activity, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
@@ -19,9 +19,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { NginxResultBadge, ResultBadge, VerifyResultBadge } from '@/components/status';
-import { AppTooltip } from '@/components/feedback/app-tooltip';
-import { verifyTooltip } from '@/lib/operation';
+import { Badge } from '@/components/ui/primitives';
+import { OperationStatusBadge } from '@/components/status';
+import { OperationProgressTable } from '@/components/operations/operation-progress-table';
 
 const emptyVerify = {
   status: '',
@@ -314,10 +314,6 @@ export function OperationProgressDialog({
     onError: error => toast.error((error as Error).message),
   });
 
-  const showVerify = operation?.action === 'offline' || verify.status !== '' || !finished;
-  const columnWidths = showVerify
-    ? ['w-[17%]', 'w-[18%]', 'w-[10%]', 'w-[15%]', 'w-[14%]', 'w-[26%]']
-    : ['w-[18%]', 'w-[20%]', 'w-[11%]', 'w-[18%]', 'w-[33%]'];
   const totalRounds = verify.totalAttempts > 0 ? verify.totalAttempts : verify.maxAttempts;
   const roundLabel =
     totalRounds > 0 ? `第 ${Math.max(verify.round, 1)}/${totalRounds} 轮` : '日志检查';
@@ -331,202 +327,87 @@ export function OperationProgressDialog({
       : verify.remaining > 0
         ? `${operation?.action === 'online' ? '实例已上线，' : ''}${roundLabel}，等待 ${verify.remaining} 秒后检查日志${silenceHint}`
         : `正在检查日志（${roundLabel}${silenceHint}）`;
+  const offline = operation?.action === 'offline';
 
   return (
     <Dialog open={operationId !== null} onOpenChange={open => !open && onClose()}>
-      <DialogContent wide className="max-w-[1200px]">
+      <DialogContent wide className="max-w-[1160px]">
         <DialogHeader>
-          <DialogTitle>执行进度</DialogTitle>
+          <div className="flex flex-wrap items-center gap-2 pr-2">
+            <DialogTitle>{finished ? '执行结果' : '执行进度'}</DialogTitle>
+            {operation ? (
+              <Badge tone={offline ? 'yellow' : 'green'} dot>
+                {offline ? '批量下线' : '批量上线'}
+              </Badge>
+            ) : null}
+            {operation ? <OperationStatusBadge status={operation.status} /> : null}
+          </div>
           <DialogDescription>
             {operation
-              ? `${operation.envName} · ${operation.action === 'offline' ? '下线' : '上线'}`
+              ? `${operation.envName} · 批次 #${operation.id} · 发起 ${operation.sourceIp || '-'}`
               : '正在创建批次'}
+            {operation?.note ? ` · 备注 ${operation.note}` : ''}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <SummaryTile label="实例总数" value={counts.total || '?'} color="var(--ns-info)" />
+            <SummaryTile label="成功" value={counts.success} color="var(--ns-success)" />
+            <SummaryTile label="跳过" value={counts.skipped} color="var(--ns-warning)" />
+            <SummaryTile label="失败" value={counts.failed} color="var(--ns-danger)" />
+          </div>
           <div>
-            <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
+            <div className="mb-2 flex items-center justify-between text-xs text-[var(--ns-text-muted)]">
               <span>
                 已处理 {processed} / {counts.total || '?'}
               </span>
-              <span>
-                成功 {counts.success} · 跳过 {counts.skipped} · 失败 {counts.failed}
-              </span>
+              <span>{percent}%</span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+            <div className="h-2.5 overflow-hidden rounded-full bg-[var(--ns-control-bg)]">
               <div
-                className="h-full rounded-full bg-blue-500/60 transition-all"
+                className="h-full rounded-full bg-[linear-gradient(90deg,#3b82f6,#06b6d4)] transition-all duration-500"
                 style={{ width: `${percent}%` }}
               />
             </div>
           </div>
           {operation?.message && finished ? (
             <div
-              className={`rounded-lg border px-3 py-2 text-sm ${
+              className={
                 operation.status === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                  ? 'ns-operation-banner ns-operation-banner-success'
                   : operation.status === 'failed'
-                    ? 'border-red-500/30 bg-red-500/10 text-red-200'
-                    : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-              }`}
+                    ? 'ns-operation-banner ns-operation-banner-danger'
+                    : 'ns-operation-banner ns-operation-banner-warning'
+              }
             >
               {operation.message}
             </div>
           ) : null}
           {verify.status === 'pending' ? (
-            <div className="rounded-lg border border-[var(--ns-border)] bg-[var(--ns-accent-soft)] px-3 py-2 text-sm text-[var(--ns-info)]">
-              {verifyHint}
-            </div>
+            <div className="ns-operation-banner ns-operation-banner-info">{verifyHint}</div>
           ) : null}
           {verify.status && verify.status !== 'pending' && verify.message ? (
             <div
-              className={`rounded-lg border px-3 py-2 text-sm ${
+              className={
                 verify.status === 'passed'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                  ? 'ns-operation-banner ns-operation-banner-success'
                   : verify.status === 'failed'
-                    ? 'border-red-500/30 bg-red-500/10 text-red-200'
+                    ? 'ns-operation-banner ns-operation-banner-danger'
                     : verify.status === 'skipped'
-                      ? 'border-sky-500/30 bg-sky-500/10 text-slate-300'
-                      : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-              }`}
+                      ? 'ns-operation-banner ns-operation-banner-info'
+                      : 'ns-operation-banner ns-operation-banner-warning'
+              }
             >
               {verify.message}
             </div>
           ) : null}
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-800">
-            <div className="bg-[var(--ns-table-head-bg)] pr-2.5">
-              <table className="ns-progress-table w-full table-fixed text-center text-sm">
-                <colgroup>
-                  {columnWidths.map((width, index) => (
-                    <col key={index} className={width} />
-                  ))}
-                </colgroup>
-                <thead className="text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-4 py-2 font-medium">服务</th>
-                    <th className="px-4 py-2 font-medium">地址</th>
-                    <th className="px-4 py-2 font-medium">结果</th>
-                    <th className="px-4 py-2 font-medium">nginx</th>
-                    {showVerify ? <th className="px-4 py-2 font-medium">日志检查</th> : null}
-                    <th className="px-4 py-2 font-medium">说明</th>
-                  </tr>
-                </thead>
-              </table>
-            </div>
-            <div className="ns-scroll-visible min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-              <table className="ns-progress-table w-full table-fixed text-center text-sm">
-                <colgroup>
-                  {columnWidths.map((width, index) => (
-                    <col key={index} className={width} />
-                  ))}
-                </colgroup>
-                <tbody className="divide-y divide-slate-800/70">
-                  {items.map(item => (
-                    <tr key={item.id}>
-                      <td className="px-4 py-2">
-                        <AppTooltip
-                          label={item.serviceName}
-                          wrap
-                          wrapAlign="center"
-                          alignText="center"
-                          maxWidth={360}
-                          className="block"
-                        >
-                          <span className="mono mx-auto block max-w-full truncate text-sm text-[var(--ns-text)]">
-                            {item.serviceName}
-                          </span>
-                        </AppTooltip>
-                      </td>
-                      <td className="px-4 py-2">
-                        <AppTooltip
-                          label={`${item.ip}:${item.port}`}
-                          wrap
-                          wrapAlign="center"
-                          alignText="center"
-                          maxWidth={260}
-                          className="block"
-                        >
-                          <span className="mono mx-auto block max-w-full truncate text-sm text-[var(--ns-text)]">
-                            {item.ip}:{item.port}
-                          </span>
-                        </AppTooltip>
-                      </td>
-                      <td className="px-4 py-2">
-                        <ResultBadge result={item.result} />
-                      </td>
-                      <td className="px-4 py-2">
-                        {item.nginxResults?.length > 1 ? (
-                          <div className="mx-auto flex max-w-full flex-col items-center gap-1">
-                            {item.nginxResults.map(result => (
-                              <div
-                                key={result.targetId}
-                                className="flex max-w-full items-center gap-1.5"
-                              >
-                                <span className="truncate text-[11px] text-[var(--ns-text-muted)]">
-                                  {result.targetName}
-                                </span>
-                                <NginxResultBadge result={result.result} shape="rect" />
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <NginxResultBadge result={item.nginxResult} shape="rect" />
-                        )}
-                      </td>
-                      {showVerify ? (
-                        <td className="px-4 py-2">
-                          {item.verifyResult || item.result === 'success' ? (
-                            <AppTooltip
-                              label={verifyTooltip(item)}
-                              wrap
-                              wrapAlign="center"
-                              alignText="center"
-                              maxWidth={360}
-                              maxHeight={200}
-                              className="block"
-                            >
-                              <span className="inline-flex justify-center">
-                                <VerifyResultBadge result={item.verifyResult ?? ''} shape="rect" />
-                              </span>
-                            </AppTooltip>
-                          ) : (
-                            <span className="text-sm text-slate-500">-</span>
-                          )}
-                        </td>
-                      ) : null}
-                      <td className="px-4 py-2">
-                        <AppTooltip
-                          label={item.message || '-'}
-                          wrap
-                          wrapAlign="center"
-                          alignText="center"
-                          maxWidth={420}
-                          maxHeight={200}
-                          className="block"
-                        >
-                          <span className="mx-auto block max-w-full truncate text-sm text-[var(--ns-text)]">
-                            {item.message || '-'}
-                          </span>
-                        </AppTooltip>
-                      </td>
-                    </tr>
-                  ))}
-                  {items.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={showVerify ? 6 : 5}
-                        className="px-4 py-8 text-center text-sm text-slate-500"
-                      >
-                        等待执行结果...
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <OperationProgressTable items={items} />
         </DialogBody>
-        <DialogFooter>
+        <DialogFooter className="flex-wrap">
+          <span className="mr-auto flex items-center gap-1.5 text-xs text-[var(--ns-text-muted)]">
+            <Activity className="h-3.5 w-3.5" />
+            关闭后可在顶栏「后台任务」继续查看
+          </span>
           {finished && counts.failed > 0 ? (
             <Button
               variant="danger"
@@ -540,14 +421,29 @@ export function OperationProgressDialog({
             variant={finished ? 'primary' : verify.status === 'pending' ? 'warning' : 'outline'}
             onClick={onClose}
           >
-            {finished
-              ? '完成'
-              : verify.status === 'pending'
-                ? '关闭窗口（后台继续检查日志）'
-                : '关闭窗口（后台继续执行）'}
+            {finished ? '完成' : verify.status === 'pending' ? '后台继续检查' : '后台继续执行'}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SummaryTile({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: number | string;
+  color: string;
+}) {
+  return (
+    <div className="ns-operation-stat">
+      <span className="text-[11px] text-[var(--ns-text-muted)]">{label}</span>
+      <strong className="text-xl font-semibold leading-none" style={{ color }}>
+        {value}
+      </strong>
+    </div>
   );
 }

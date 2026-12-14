@@ -93,6 +93,7 @@ func (a *App) Routes() http.Handler {
 		})
 		r.Route("/operations", func(r chi.Router) {
 			r.Post("/", a.createOperation)
+			r.Get("/active", a.listActiveOperations)
 			r.Get("/{id}", a.getOperation)
 			r.Get("/{id}/events", a.operationEvents)
 		})

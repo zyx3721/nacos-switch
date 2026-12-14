@@ -62,8 +62,8 @@ export function InstanceActionDialog({
             }
           >
             {offline
-              ? '下线将先注释 nginx 目标中对应地址，再调用 Nacos 下线；已处于下线状态的实例会跳过。'
-              : '上线将先调用 Nacos 上线，再恢复 nginx 中该地址的注释；已处于上线状态的实例会跳过。'}
+              ? '下线将先注释 nginx 目标中对应地址，再调用 Nacos 下线；已处于下线状态的实例会跳过。若实例正被其他批次操作，本次会自动跳过该实例。'
+              : '上线将先调用 Nacos 上线，再恢复 nginx 中该地址的注释；已处于上线状态的实例会跳过。若实例正被其他批次操作，本次会自动跳过该实例。'}
           </div>
           <Field label="联动 nginx 目标">
             <MultiSelect

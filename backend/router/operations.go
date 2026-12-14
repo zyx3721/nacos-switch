@@ -55,6 +55,19 @@ func (a *App) createOperation(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, map[string]any{"operationId": operationID})
 }
 
+// listActiveOperations 返回全部运行中的批次。
+func (a *App) listActiveOperations(w http.ResponseWriter, _ *http.Request) {
+	items, err := a.store.ListOperations(0, "running", "", 50, 0)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	for index := range items {
+		a.applyVerifyRemaining(&items[index])
+	}
+	writeOK(w, map[string]any{"items": items})
+}
+
 // getOperation 返回批次详情与实例明细。
 func (a *App) getOperation(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(w, r)

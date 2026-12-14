@@ -90,6 +90,13 @@ func (s *Store) AddOperationItem(item domain.OperationItem) (int64, error) {
 	return result.LastInsertId()
 }
 
+// UpdateOperationProgress 保存批次当前的累计结果。
+func (s *Store) UpdateOperationProgress(id int64, success, skipped, failed int) error {
+	_, err := s.db.Exec(`UPDATE operation SET success=?,skipped=?,failed=? WHERE id=?`,
+		success, skipped, failed, id)
+	return err
+}
+
 // FinishOperation 保存批次汇总。
 func (s *Store) FinishOperation(id int64, success, skipped, failed int, status, message string) error {
 	_, err := s.db.Exec(`UPDATE operation SET success=?,skipped=?,failed=?,status=?,message=?,finished_at=? WHERE id=?`,

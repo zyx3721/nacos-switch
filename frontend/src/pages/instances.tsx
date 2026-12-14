@@ -22,7 +22,7 @@ import { SortableHeader } from '@/components/ui/sortable-header';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { ExportDialog } from '@/components/dialogs/export-dialog';
 import { InstanceActionDialog } from '@/components/dialogs/instance-action-dialog';
-import { OperationProgressDialog } from '@/components/dialogs/operation-progress-dialog';
+import { useOperationProgress } from '@/components/operations/operation-progress-provider';
 import { EnvironmentSelect } from '@/components/instances/environment-select';
 
 function displayMetadata(metadata: Record<string, string> | undefined): string {
@@ -49,6 +49,7 @@ const instanceExportColumns: ExportColumn<Instance>[] = [
 
 export function InstancesPage() {
   const queryClient = useQueryClient();
+  const { openOperation } = useOperationProgress();
   const [selectedEnvId, setSelectedEnvId] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [health, setHealth] = useState('');
@@ -61,7 +62,6 @@ export function InstancesPage() {
   const [action, setAction] = useState<'online' | 'offline' | null>(null);
   const [nginxTargetIds, setNginxTargetIds] = useState<number[]>([]);
   const [note, setNote] = useState('');
-  const [progressId, setProgressId] = useState<number | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
 
   const environments = useQuery({
@@ -189,10 +189,14 @@ export function InstancesPage() {
         note,
       }),
     onSuccess: (result, nextAction) => {
-      toast.success(nextAction === 'online' ? '执行批量上线操作成功' : '执行批量下线操作成功');
+      toast.success(
+        nextAction === 'online'
+          ? '已提交批量上线操作，可在顶栏查看后台进度'
+          : '已提交批量下线操作，可在顶栏查看后台进度'
+      );
       setAction(null);
       setNote('');
-      setProgressId(result.operationId);
+      openOperation(result.operationId);
       setSelected(new Set());
       void queryClient.invalidateQueries({ queryKey: ['operations'] });
     },
@@ -541,19 +545,6 @@ export function InstancesPage() {
         onNoteChange={setNote}
         onConfirm={() => {
           if (action) createOperation.mutate(action);
-        }}
-      />
-
-      <OperationProgressDialog
-        operationId={progressId}
-        onRetry={nextId => setProgressId(nextId)}
-        onVerified={() => {
-          void queryClient.invalidateQueries({ queryKey: ['instances', selectedEnvId] });
-        }}
-        onClose={() => {
-          setProgressId(null);
-          void queryClient.invalidateQueries({ queryKey: ['instances', selectedEnvId] });
-          void queryClient.invalidateQueries({ queryKey: ['operations'] });
         }}
       />
 

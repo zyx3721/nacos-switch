@@ -1,0 +1,264 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Activity, ChevronRight, Radio, RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
+import { api, type Operation } from '@/lib/api';
+import { cn, formatTime } from '@/lib/utils';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
+import { Badge, EmptyState, Spinner } from '@/components/ui/primitives';
+import { useOperationProgress } from '@/components/operations/operation-progress-provider';
+
+type ActiveOperationsResponse = { items: Operation[] };
+type OperationDetailResponse = { operation: Operation };
+
+function progressOf(operation: Operation) {
+  const processed = operation.success + operation.skipped + operation.failed;
+  const percent =
+    operation.total > 0 ? Math.min(100, Math.round((processed / operation.total) * 100)) : 0;
+  return { processed, percent };
+}
+
+function phaseOf(operation: Operation): string {
+  const { processed } = progressOf(operation);
+  if (operation.verifyStatus === 'pending') {
+    const total = operation.verifyTotalAttempts || operation.verifyMaxAttempts;
+    const round = Math.max(operation.verifyRound, 1);
+    const roundText = total > 0 ? `第 ${round}/${total} 轮` : '检查中';
+    const remainingText = operation.remainingSec > 0 ? ` · 剩余 ${operation.remainingSec} 秒` : '';
+    return `日志检查 · ${roundText}${remainingText}`;
+  }
+  return `执行中 · 已处理 ${processed}/${operation.total}`;
+}
+
+export function BackgroundOperationsButton() {
+  const queryClient = useQueryClient();
+  const { openOperation } = useOperationProgress();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const previousRef = useRef<Map<number, Operation> | null>(null);
+  const notifiedRef = useRef<Set<number>>(new Set());
+
+  const activeQuery = useQuery({
+    queryKey: ['active-operations'],
+    queryFn: () => api.get<ActiveOperationsResponse>('/api/operations/active'),
+    refetchInterval: 3000,
+    refetchIntervalInBackground: false,
+  });
+
+  const items = activeQuery.data?.items ?? [];
+  const runningCount = items.length;
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!activeQuery.data) return;
+    const current = new Map(items.map(item => [item.id, item]));
+    const previous = previousRef.current;
+    if (previous) {
+      for (const operationId of previous.keys()) {
+        if (current.has(operationId) || notifiedRef.current.has(operationId)) continue;
+        notifiedRef.current.add(operationId);
+        void api
+          .get<OperationDetailResponse>(`/api/operations/${operationId}`)
+          .then(detail => {
+            const operation = detail.operation;
+            const message = `批次 #${operation.id} 已结束：成功 ${operation.success} · 跳过 ${operation.skipped} · 失败 ${operation.failed}`;
+            if (operation.status === 'failed') toast.error(message);
+            else if (operation.status === 'partial') toast.warning(message);
+            else toast.success(message);
+            void queryClient.invalidateQueries({ queryKey: ['instances'] });
+            void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+            void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+            void queryClient.invalidateQueries({ queryKey: ['active-operations'] });
+          })
+          .catch(() => undefined);
+      }
+    }
+    previousRef.current = current;
+  }, [activeQuery.data, items, queryClient]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <AppTooltip label="后台任务" placement="bottom">
+        <button
+          type="button"
+          onClick={() => setOpen(value => !value)}
+          className={cn('ns-btn ns-btn-outline ns-btn-icon relative', open && 'ns-btn-active')}
+          aria-label="后台任务"
+          aria-expanded={open}
+        >
+          <Activity />
+          {runningCount > 0 ? (
+            <span className="ns-task-count" aria-label={`${runningCount} 个后台任务`}>
+              {runningCount > 9 ? '9+' : runningCount}
+            </span>
+          ) : null}
+        </button>
+      </AppTooltip>
+
+      {open ? (
+        <div className="ns-task-popover" role="dialog" aria-label="后台任务">
+          <div
+            className="flex items-center justify-between gap-3 border-b px-4 py-3"
+            style={{ borderColor: 'var(--ns-border)' }}
+          >
+            <div>
+              <p className="flex items-center gap-2 text-sm font-semibold text-[var(--ns-text)]">
+                <Radio className="h-4 w-4 text-[var(--ns-accent)]" />
+                后台任务
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--ns-text-muted)]">
+                关闭执行窗口后仍会持续运行
+              </p>
+            </div>
+            <Badge tone={runningCount > 0 ? 'blue' : 'slate'} dot>
+              {runningCount > 0 ? `${runningCount} 个执行中` : '空闲'}
+            </Badge>
+          </div>
+
+          <div className="ns-scroll-visible min-h-0 flex-1 overflow-y-auto p-3">
+            {activeQuery.isLoading ? (
+              <div className="flex items-center justify-center gap-2 py-12 text-sm text-[var(--ns-text-muted)]">
+                <Spinner /> 加载后台任务
+              </div>
+            ) : activeQuery.error ? (
+              <div className="flex flex-col items-center gap-3 py-10">
+                <p className="text-sm text-[var(--ns-danger)]">后台任务加载失败</p>
+                <button
+                  type="button"
+                  onClick={() => void activeQuery.refetch()}
+                  className="ns-btn ns-btn-outline ns-btn-sm"
+                >
+                  <RefreshCw /> 重新加载
+                </button>
+              </div>
+            ) : items.length === 0 ? (
+              <EmptyState
+                title="暂无后台任务"
+                description="发起批量上下线后，可在这里继续查看执行进度"
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {items.map(operation => (
+                  <OperationCard
+                    key={operation.id}
+                    operation={operation}
+                    onOpen={() => {
+                      openOperation(operation.id);
+                      setOpen(false);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div
+            className="border-t px-4 py-2.5 text-[11px] text-[var(--ns-text-muted)]"
+            style={{ borderColor: 'var(--ns-border)' }}
+          >
+            任务完成后会自动提示，执行明细仍保留在审计日志
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function OperationCard({ operation, onOpen }: { operation: Operation; onOpen: () => void }) {
+  const { processed, percent } = progressOf(operation);
+  const offline = operation.action === 'offline';
+  const accent = offline ? '#f59e0b' : '#10b981';
+  const note = operation.note?.trim();
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        'ns-task-card group w-full rounded-xl p-3 text-left',
+        offline && 'ns-task-card-offline'
+      )}
+      style={{ '--ns-task-accent': accent } as CSSProperties}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Badge tone={offline ? 'yellow' : 'green'} dot>
+            {offline ? '下线' : '上线'}
+          </Badge>
+          <span className="truncate text-sm font-semibold text-[var(--ns-text)]">
+            {operation.envName || '-'}
+          </span>
+        </div>
+        <span className="mono shrink-0 text-[11px] text-[var(--ns-text-muted)]">
+          #{operation.id}
+        </span>
+      </div>
+
+      <div className="mt-2.5 flex items-end justify-between gap-2">
+        <div>
+          <p className="text-[11px] text-[var(--ns-text-muted)]">
+            已处理 {processed} / {operation.total}
+          </p>
+          <p className="mt-0.5 text-lg font-semibold leading-none text-[var(--ns-text)]">
+            {percent}
+            <span className="ml-0.5 text-xs font-medium text-[var(--ns-text-muted)]">%</span>
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 text-[11px]">
+          <span className="text-[var(--ns-success)]">成功 {operation.success}</span>
+          <span className="text-[var(--ns-warning)]">跳过 {operation.skipped}</span>
+          <span className="text-[var(--ns-danger)]">失败 {operation.failed}</span>
+        </div>
+      </div>
+
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--ns-control-bg)]">
+        <div
+          className="h-full rounded-full transition-all duration-500"
+          style={{
+            width: `${percent}%`,
+            background: `linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 55%, #3b82f6))`,
+          }}
+        />
+      </div>
+
+      <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[var(--ns-text-muted)]">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span
+            className="ns-task-pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+            style={{ background: accent }}
+          />
+          <span className="truncate">{phaseOf(operation)}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1">
+          <span className="truncate">{operation.sourceIp || '-'}</span>
+          <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </div>
+
+      {note ? (
+        <p className="mt-2 truncate rounded-md bg-[var(--ns-control-bg)] px-2 py-1 text-[11px] text-[var(--ns-text-muted)]">
+          备注：{note}
+        </p>
+      ) : null}
+
+      <p className="mt-1.5 text-[10px] text-[var(--ns-text-muted)]">
+        发起于 {formatTime(operation.startedAt)}
+      </p>
+    </button>
+  );
+}
