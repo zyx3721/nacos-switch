@@ -9,6 +9,19 @@ type PlanInfo = {
   totalGroups: number;
 };
 
+export function batchPlanStateLabel(state: BatchPlanGroup['state']): string {
+  switch (state) {
+    case 'available':
+      return '可操作：当前批次可执行上下线';
+    case 'pending_online':
+      return '待上线：该批次已下线，完成上线后解锁下一批';
+    case 'completed':
+      return '已完成：该批次本轮已完成';
+    default:
+      return '已锁定：请先完成前一批上线';
+  }
+}
+
 export function useBatchPlanSelection({
   plans,
   instances,
@@ -165,7 +178,7 @@ export function useBatchPlanSelection({
     return lines;
   };
 
-  const badgeTone = (state: BatchPlanGroup['state']): 'blue' | 'green' | 'yellow' | 'slate' => {
+  const badgeTone = (state: BatchPlanGroup['state']): 'blue' | 'green' | 'yellow' | 'purple' => {
     switch (state) {
       case 'available':
         return 'blue';
@@ -174,7 +187,7 @@ export function useBatchPlanSelection({
       case 'pending_online':
         return 'yellow';
       default:
-        return 'slate';
+        return 'purple';
     }
   };
 

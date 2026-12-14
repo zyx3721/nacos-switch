@@ -12,7 +12,7 @@ import {
 import { cn, instanceKey } from '@/lib/utils';
 import { formatErrorMessage } from '@/lib/error-message';
 import { type ExportColumn } from '@/lib/export-data';
-import { useBatchPlanSelection } from '@/lib/use-batch-plan-selection';
+import { useBatchPlanSelection, batchPlanStateLabel } from '@/lib/use-batch-plan-selection';
 import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -476,9 +476,11 @@ export function InstancesPage() {
                               {instance.serviceName}
                             </span>
                             {plan ? (
-                              <Badge tone={planSelection.badgeTone(plan.group.state)}>
-                                {plan.group.label}
-                              </Badge>
+                              <AppTooltip label={batchPlanStateLabel(plan.group.state)}>
+                                <Badge tone={planSelection.badgeTone(plan.group.state)}>
+                                  {plan.group.label}
+                                </Badge>
+                              </AppTooltip>
                             ) : null}
                           </div>
                         </td>
