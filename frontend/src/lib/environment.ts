@@ -52,19 +52,6 @@ export function targetNames(targets: NginxTarget[], ids: number[] | undefined): 
   return names.length ? names.join('、') : '-';
 }
 
-export function environmentConnectionKey(form: EnvironmentForm): string {
-  return [
-    form.version,
-    form.serverUrl.trim(),
-    form.namespace.trim(),
-    form.group.trim(),
-    form.cluster.trim(),
-    form.username.trim(),
-    form.password,
-    form.accessToken,
-  ].join('\u0000');
-}
-
 export function environmentBatchPlanCount(plan: BatchPlan | undefined): number {
   return Object.keys(plan ?? {}).length;
 }

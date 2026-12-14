@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,7 +6,6 @@ import { api, type Environment, type NginxTarget } from '@/lib/api';
 import {
   enabledPayload,
   environmentBatchPlanCount,
-  environmentConnectionKey,
   environmentExportColumns,
   environmentToForm,
   nextCopyName,
@@ -42,21 +41,9 @@ export function EnvironmentsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [sort, setSort] = useState<SortState<EnvironmentSortKey>>(null);
   const [exportOpen, setExportOpen] = useState(false);
-  const [testedKey, setTestedKey] = useState('');
-  const [testMessage, setTestMessage] = useState('');
   const [batchPlanOpen, setBatchPlanOpen] = useState(false);
   const [copyPlanSource, setCopyPlanSource] = useState<Environment | null>(null);
   const [copyPlanSelected, setCopyPlanSelected] = useState(false);
-
-  const connectionKey = environmentConnectionKey(form);
-  const tested = testedKey !== '' && testedKey === connectionKey;
-
-  useEffect(() => {
-    if (!dialogOpen) return;
-    if (testedKey && testedKey !== connectionKey) {
-      setTestMessage('连接参数已修改，请重新测试连接');
-    }
-  }, [connectionKey, dialogOpen, testedKey]);
 
   const environments = useQuery({
     queryKey: ['environments'],
@@ -95,8 +82,6 @@ export function EnvironmentsPage() {
       setEditing(null);
       setCopySource(null);
       setCopyPlanSelected(false);
-      setTestedKey('');
-      setTestMessage('');
       void queryClient.invalidateQueries({ queryKey: ['environments'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -114,29 +99,20 @@ export function EnvironmentsPage() {
     onError: error => toast.error((error as Error).message),
   });
 
-  const formTestMutation = useMutation({
+  const batchPlanCheckMutation = useMutation({
     mutationFn: ({ payload, envId }: { payload: EnvironmentForm; envId: number | null }) =>
       api.post<{ ok: boolean; message: string; elapsedMs: number }>('/api/environments/test', {
         ...payload,
         envId,
       }),
-    onSuccess: (result, variables) => {
-      const key = environmentConnectionKey(variables.payload);
-      if (result.ok) {
-        setTestedKey(key);
-        setTestMessage(`${result.message}（${result.elapsedMs} ms）`);
-        toast.success('环境连接测试成功');
+    onSuccess: result => {
+      if (!result.ok) {
+        toast.error(result.message);
         return;
       }
-      setTestedKey('');
-      setTestMessage(result.message);
-      toast.error(result.message);
+      setBatchPlanOpen(true);
     },
-    onError: error => {
-      setTestedKey('');
-      setTestMessage((error as Error).message);
-      toast.error((error as Error).message);
-    },
+    onError: error => toast.error((error as Error).message),
   });
 
   const toggleMutation = useMutation({
@@ -168,8 +144,6 @@ export function EnvironmentsPage() {
   });
 
   const resetTestState = () => {
-    setTestedKey('');
-    setTestMessage('');
     setBatchPlanOpen(false);
   };
 
@@ -391,19 +365,20 @@ export function EnvironmentsPage() {
         form={form}
         targets={targets.data ?? []}
         saving={saveMutation.isPending}
-        testing={formTestMutation.isPending}
-        tested={tested}
-        testMessage={testMessage}
+        testing={batchPlanCheckMutation.isPending}
         batchPlanCount={environmentBatchPlanCount(form.batchPlan)}
         onOpenChange={open => (open ? setDialogOpen(true) : closeDialog())}
         onChange={update}
-        onTest={() =>
-          formTestMutation.mutate({
+        onOpenBatchPlan={() => {
+          if (!form.serverUrl.trim()) {
+            toast.error('请先填写服务地址');
+            return;
+          }
+          batchPlanCheckMutation.mutate({
             payload: form,
             envId: editing?.id ?? null,
-          })
-        }
-        onOpenBatchPlan={() => setBatchPlanOpen(true)}
+          });
+        }}
         onSave={() => saveMutation.mutate()}
       />
 

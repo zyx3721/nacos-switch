@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Copy, Layers, Pencil, PlugZap, Plus } from 'lucide-react';
+import { Copy, Layers, Pencil, Plus } from 'lucide-react';
 import type { BatchPlan, Environment, NginxTarget } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -33,7 +33,7 @@ export type EnvironmentForm = {
 export const emptyEnvironmentForm: EnvironmentForm = {
   name: '',
   version: '1.x',
-  serverUrl: 'http://127.0.0.1:8848',
+  serverUrl: '',
   namespace: 'public',
   group: 'DEFAULT_GROUP',
   cluster: 'DEFAULT',
@@ -61,12 +61,9 @@ export function EnvironmentDialog({
   targets,
   saving,
   testing,
-  tested,
-  testMessage,
   batchPlanCount,
   onOpenChange,
   onChange,
-  onTest,
   onOpenBatchPlan,
   onSave,
 }: {
@@ -77,12 +74,9 @@ export function EnvironmentDialog({
   targets: NginxTarget[];
   saving: boolean;
   testing: boolean;
-  tested: boolean;
-  testMessage: string;
   batchPlanCount: number;
   onOpenChange: (open: boolean) => void;
   onChange: <K extends keyof EnvironmentForm>(key: K, value: EnvironmentForm[K]) => void;
-  onTest: () => void;
   onOpenBatchPlan: () => void;
   onSave: () => void;
 }) {
@@ -289,10 +283,7 @@ export function EnvironmentDialog({
               }
             />
           </FormRow>
-          <FormRow
-            label="实例分批计划"
-            hint="测试连接成功后可配置；不配置时实例管理仍按原有方式手动选择"
-          >
+          <FormRow label="实例分批计划">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm text-[var(--ns-text-muted)]">
                 {batchPlanCount > 0 ? `已配置 ${batchPlanCount} 个服务` : '未配置'}
@@ -301,20 +292,17 @@ export function EnvironmentDialog({
                 variant="outline"
                 size="sm"
                 onClick={onOpenBatchPlan}
-                disabled={!tested || saving || testing}
+                disabled={!form.serverUrl.trim() || saving || testing}
               >
-                <Layers /> 配置分批
+                {testing ? <Spinner /> : <Layers />}
+                配置分批
               </Button>
+              <span className="text-xs text-[var(--ns-text-muted)]">
+                {form.serverUrl.trim()
+                  ? '可选：为多实例服务固定分组，配置后点击实例自动选中同组'
+                  : '配置服务地址后可配置分批'}
+              </span>
             </div>
-            {testMessage ? (
-              <p
-                className={`mt-1.5 text-xs leading-5 ${
-                  tested ? 'text-[var(--ns-success)]' : 'text-[var(--ns-danger)]'
-                }`}
-              >
-                {testMessage}
-              </p>
-            ) : null}
           </FormRow>
           <FormRow
             label="nginx 目标"
@@ -350,10 +338,6 @@ export function EnvironmentDialog({
         <div className="flex justify-end gap-2 border-t border-[var(--ns-border)] px-6 py-4">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             取消
-          </Button>
-          <Button variant="outline" onClick={onTest} disabled={testing || saving}>
-            {testing ? <Spinner /> : <PlugZap />}
-            测试连接
           </Button>
           <Button onClick={onSave} disabled={saving}>
             {saving ? <Spinner /> : null}

@@ -322,18 +322,10 @@ func (a *App) probeEnvironment(w http.ResponseWriter, r *http.Request, env domai
 	defer cancel()
 	message, probeErr := nacos.New(env, 15*time.Second).Probe(ctx)
 	elapsed := time.Since(started).Milliseconds()
-	target := env.Name
-	if target == "" {
-		target = env.ServerURL
-	}
 	if probeErr != nil {
-		a.recordAudit(r, service.AuditModuleEnvironments, "测试环境连接", target,
-			probeErr.Error(), service.AuditResultFailure)
 		writeOK(w, map[string]any{"ok": false, "message": probeErr.Error(), "elapsedMs": elapsed})
 		return
 	}
-	a.recordAudit(r, service.AuditModuleEnvironments, "测试环境连接", target,
-		message, service.AuditResultSuccess)
 	writeOK(w, map[string]any{"ok": true, "message": message, "elapsedMs": elapsed})
 }
 

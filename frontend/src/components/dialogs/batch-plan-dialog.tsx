@@ -248,7 +248,12 @@ export function BatchPlanDialog({
                         >
                           <RefreshCw /> 默认分组
                         </Button>
-                        <Button variant="outline" size="sm" onClick={() => addGroup(serviceName)}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="ns-btn-accent-outline"
+                          onClick={() => addGroup(serviceName)}
+                        >
                           <Plus /> 新增分组
                         </Button>
                       </div>
