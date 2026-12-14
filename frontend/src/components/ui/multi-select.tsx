@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
 
 export type MultiSelectOption = {
   value: number;
@@ -110,9 +111,13 @@ export function MultiSelect({
                             disabled={disabled || option.disabled}
                             onChange={() => toggle(option.value)}
                           />
-                          <span className="min-w-0 flex-1 truncate" title={option.label}>
-                            {option.label}
-                          </span>
+                          <AppTooltip
+                            label={option.label}
+                            placement="top"
+                            className="block min-w-0 flex-1"
+                          >
+                            <span className="block truncate">{option.label}</span>
+                          </AppTooltip>
                           {checked ? (
                             <span className="ns-select-indicator">
                               <Check className="h-3.5 w-3.5" />

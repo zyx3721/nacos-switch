@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/input';
 import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
 import type { EnvironmentForm } from '@/components/dialogs/environment-dialog';
 
 type ServiceDraft = {
@@ -385,24 +386,25 @@ export function BatchPlanDialog({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                draggable
-                                aria-label={`拖动调整第 ${groupIndex + 1} 批顺序`}
-                                title="拖动调整批次顺序"
-                                className="cursor-grab rounded p-0.5 text-[var(--ns-text-muted)] transition hover:bg-[var(--ns-accent-soft)] hover:text-[var(--ns-accent)] active:cursor-grabbing"
-                                onDragStart={event => {
-                                  event.dataTransfer.effectAllowed = 'move';
-                                  event.dataTransfer.setData(
-                                    'text/plain',
-                                    `${serviceName}:${groupIndex}`
-                                  );
-                                  setDragItem({ serviceName, index: groupIndex });
-                                }}
-                                onDragEnd={clearDragState}
-                              >
-                                <GripVertical className="h-3.5 w-3.5" />
-                              </button>
+                              <AppTooltip label="拖动调整批次顺序" placement="top">
+                                <button
+                                  type="button"
+                                  draggable
+                                  aria-label={`拖动调整第 ${groupIndex + 1} 批顺序`}
+                                  className="cursor-grab rounded p-0.5 text-[var(--ns-text-muted)] transition hover:bg-[var(--ns-accent-soft)] hover:text-[var(--ns-accent)] active:cursor-grabbing"
+                                  onDragStart={event => {
+                                    event.dataTransfer.effectAllowed = 'move';
+                                    event.dataTransfer.setData(
+                                      'text/plain',
+                                      `${serviceName}:${groupIndex}`
+                                    );
+                                    setDragItem({ serviceName, index: groupIndex });
+                                  }}
+                                  onDragEnd={clearDragState}
+                                >
+                                  <GripVertical className="h-3.5 w-3.5" />
+                                </button>
+                              </AppTooltip>
                               <span className="text-xs font-semibold text-[var(--ns-text)]">
                                 第 {groupIndex + 1} 批
                               </span>
@@ -550,7 +552,6 @@ function AddressRow({
   return (
     <div
       draggable
-      title="按住拖动到其他批次"
       onMouseDown={event => {
         selectDragBlocked.current = Boolean(
           (event.target as HTMLElement).closest('[data-address-select]')
@@ -576,10 +577,12 @@ function AddressRow({
           : 'cursor-grab hover:border-[var(--ns-accent)]'
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <GripVertical className="h-3.5 w-3.5 shrink-0 text-[var(--ns-text-muted)] transition group-hover:text-[var(--ns-accent)]" />
-        <span className="mono min-w-0 truncate text-[11px] text-[var(--ns-text)]">{address}</span>
-      </div>
+      <AppTooltip label="按住拖动到其他批次" placement="top" className="block min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <GripVertical className="h-3.5 w-3.5 shrink-0 text-[var(--ns-text-muted)] transition group-hover:text-[var(--ns-accent)]" />
+          <span className="mono min-w-0 truncate text-[11px] text-[var(--ns-text)]">{address}</span>
+        </div>
+      </AppTooltip>
       <div
         data-address-select
         className="w-[108px] shrink-0 cursor-default"
