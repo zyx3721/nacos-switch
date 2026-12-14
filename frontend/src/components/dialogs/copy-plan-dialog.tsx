@@ -40,7 +40,7 @@ export function CopyPlanDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button variant="outline" onClick={() => onChoose(false)}>
+          <Button variant="success" onClick={() => onChoose(false)}>
             仅复制环境
           </Button>
           <Button onClick={() => onChoose(true)}>

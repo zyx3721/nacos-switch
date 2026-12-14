@@ -33,7 +33,7 @@ export type EnvironmentForm = {
 export const emptyEnvironmentForm: EnvironmentForm = {
   name: '',
   version: '1.x',
-  serverUrl: '',
+  serverUrl: 'http://127.0.0.1:8848',
   namespace: 'public',
   group: 'DEFAULT_GROUP',
   cluster: 'DEFAULT',
