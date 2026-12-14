@@ -37,6 +37,7 @@ export function ExportDialog<T>({
   items,
   columns,
   successText,
+  onExported,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -46,6 +47,7 @@ export function ExportDialog<T>({
   items: T[];
   columns: ExportColumn<T>[];
   successText: string;
+  onExported?: (count: number) => void | Promise<void>;
 }) {
   const [format, setFormat] = useState<ExportFormat>('xlsx');
   const [filename, setFilename] = useState(`${filenamePrefix}-${localTimestamp()}`);
@@ -67,12 +69,17 @@ export function ExportDialog<T>({
   const previewName = `${sanitizeExportFileName(filename || `${filenamePrefix}-${localTimestamp()}`)}.${format}`;
   const allSelected = selectedColumns.length === columns.length;
 
-  function handleExport() {
+  async function handleExport() {
     if (selectedColumns.length === 0) {
       toast.warning('请选择至少一个导出字段');
       return;
     }
     exportRows(items, selectedColumns, format, filename);
+    try {
+      await onExported?.(items.length);
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
     toast.success(successText);
     onOpenChange(false);
   }

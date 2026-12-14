@@ -72,7 +72,7 @@
 | 配置保护 | 修改前备份、临时文件原子替换、`nginx -t` 通过后 reload、失败自动回滚并校验；成功 reload 后删除本次备份，失败保留备份用于排查 |
 | Agent 管理 | 注册令牌、心跳、在线状态、版本、任务记录、Linux 二进制托管与推送更新 |
 | 批量执行 | 批次、实例明细、nginx 变更、来源 IP、耗时、错误与 CSV 导出 |
-| 审计日志 | 实例、环境、nginx 与 Agent 管理操作留痕，支持模块/结果/时间筛选、详情、导出与清空；上下线详情可展开实例执行结果 |
+| 审计日志 | 实例、环境、nginx、Agent 与审计管理操作留痕，支持模块/结果/时间筛选、详情、导出与清空；上下线详情可展开实例执行结果，各模块导出与清空操作同样留痕 |
 | 界面 | 浅色/深色主题，侧边栏、卡片、表格、弹窗、分页与下拉控件统一风格 |
 
 ### 页面
@@ -82,7 +82,7 @@
 - **环境配置**：多套 Nacos 环境维护与测试。
 - **Nginx 配置**：目标维护、探测、解析、变更查看、按地址/备份恢复、test/reload。
 - **Agent 管理**：Agent 列表、注册令牌管理、Linux amd64/arm64 二进制托管与批量推送更新；同一架构重复上传直接覆盖槽位，推送时逐台按主机架构自动选包。
-- **审计日志**：实例、环境、nginx 与 Agent 管理操作留痕，支持筛选、详情、导出与清空。
+- **审计日志**：实例、环境、nginx、Agent 与审计管理操作留痕，支持筛选、详情、导出与清空，导出与清空操作同样写入审计。
 
 ## 怎么工作
 
@@ -523,7 +523,7 @@ server {
 | 环境 | `GET/POST /api/environments`、`GET/PUT/DELETE /api/environments/{id}`、`PUT /api/environments/reorder`、`POST /{id}/test`、`POST /{id}/copy`、`GET /{id}/instances` |
 | nginx 目标 | `GET/POST /api/nginx-targets`、`GET/PUT/DELETE /{id}`、`POST /{id}/probe`、`POST /{id}/scan`、`GET /{id}/changes`、`POST /{id}/restore`、`POST /{id}/test`、`POST /{id}/reload` |
 | 操作 | `POST /api/operations`、`GET /api/operations/{id}`、`GET /api/operations/{id}/events` |
-| 审计 | `GET /api/audit`、`POST /api/audit/clear` |
+| 审计 | `GET /api/audit`、`POST /api/audit`、`POST /api/audit/clear` |
 | Agent | `GET /api/agents`（含 `online` 实时状态）、`GET/POST /api/agents/binaries`、`DELETE /api/agents/binaries/{id}`、`POST /api/agents/push`、`POST /api/agents/{id}/update` |
 | Agent 令牌 | `GET/POST /api/agent-tokens`、`PUT/DELETE /api/agent-tokens/{id}` |
 | Agent 通道 | `/api/agent/heartbeat`、`/api/agent/ws`、`/api/agent/download` |

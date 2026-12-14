@@ -566,6 +566,14 @@ export function InstancesPage() {
         items={sortedRows}
         columns={instanceExportColumns}
         successText={`已导出 ${sortedRows.length} 条实例`}
+        onExported={async count => {
+          await api.post('/api/audit', {
+            module: 'instances',
+            action: '导出实例服务',
+            target: environment?.name ?? '',
+            detail: `环境 ${environment?.name ?? '-'} 的所有实例服务（${count} 条）已导出`,
+          });
+        }}
       />
     </div>
   );

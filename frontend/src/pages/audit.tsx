@@ -206,6 +206,7 @@ export function AuditPage() {
               <option value="environments">环境配置</option>
               <option value="nginx">Nginx 配置</option>
               <option value="agents">Agent 管理</option>
+              <option value="audit">审计日志</option>
             </Select>
           </div>
           <div className="w-32 shrink-0">
@@ -353,6 +354,14 @@ export function AuditPage() {
         items={exportItems}
         columns={auditExportColumns}
         successText={`已导出 ${exportItems.length} 条审计日志`}
+        onExported={async count => {
+          await api.post('/api/audit', {
+            module: 'audit',
+            action: '导出审计日志',
+            target: `${count} 条`,
+            detail: '所有审计日志已导出',
+          });
+        }}
       />
       <ConfirmDialog
         open={clearOpen}

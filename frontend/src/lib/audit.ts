@@ -19,6 +19,7 @@ export const auditModuleLabels: Record<string, string> = {
   environments: '环境配置',
   nginx: 'Nginx 配置',
   agents: 'Agent 管理',
+  audit: '审计日志',
 };
 
 export const auditModuleTones: Record<string, 'blue' | 'green' | 'yellow' | 'purple'> = {
@@ -26,6 +27,7 @@ export const auditModuleTones: Record<string, 'blue' | 'green' | 'yellow' | 'pur
   environments: 'green',
   nginx: 'yellow',
   agents: 'purple',
+  audit: 'purple',
 };
 
 export function auditModuleLabel(module: string): string {

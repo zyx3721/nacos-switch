@@ -114,6 +114,7 @@ func (a *App) Routes() http.Handler {
 			r.Delete("/{id}", a.deleteAgentToken)
 		})
 		r.Get("/audit", a.listAudit)
+		r.Post("/audit", a.createAudit)
 		r.Post("/audit/clear", a.clearAudit)
 
 		r.Route("/agent", func(r chi.Router) {

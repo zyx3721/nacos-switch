@@ -72,7 +72,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 | Config safety | Backup before change, atomic replacement, `nginx -t`, reload and automatic rollback with verification; the backup is removed after a successful reload and kept only for failed changes |
 | Agent management | Registration tokens, heartbeat, online state, version, task records, Linux binary hosting and update push |
 | Batch execution | Batches, instance results, nginx changes, source IP, duration, errors and CSV export |
-| Audit trail | Instance, environment, nginx and agent management activity with module/result/time filters, details, export and clear; batch details can expand per-instance results |
+| Audit trail | Instance, environment, nginx, agent and audit management activity with module/result/time filters, details, export and clear; batch details can expand per-instance results, and exports and clears are audited as well |
 | UI | Light/dark themes with a consistent sidebar, cards, tables, dialogs, pagination and selects |
 
 ### Pages
@@ -82,7 +82,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 - **Environments**: multiple Nacos environments and connectivity tests.
 - **nginx**: target maintenance, probe, scan, change history, restore by address/backup, test/reload.
 - **Agents**: agent list, registration token management, Linux amd64/arm64 binary hosting and batch update push; re-uploading the same architecture replaces its slot, and push selects the matching package per host architecture.
-- **Audit trail**: instance, environment, nginx and agent management activity with filters, details, export and clear.
+- **Audit trail**: instance, environment, nginx, agent and audit management activity with filters, details, export and clear; exports and clears are audited as well.
 
 ## How it works
 
@@ -523,7 +523,7 @@ The console has **no login**. Anyone who can reach the port can take instances o
 | Environments | `GET/POST /api/environments`, `GET/PUT/DELETE /api/environments/{id}`, `PUT /api/environments/reorder`, `POST /{id}/test`, `POST /{id}/copy`, `GET /{id}/instances` |
 | nginx targets | `GET/POST /api/nginx-targets`, `GET/PUT/DELETE /{id}`, `POST /{id}/probe`, `POST /{id}/scan`, `GET /{id}/changes`, `POST /{id}/restore`, `POST /{id}/test`, `POST /{id}/reload` |
 | Operations | `POST /api/operations`, `GET /api/operations/{id}`, `GET /api/operations/{id}/events` |
-| Audit | `GET /api/audit`, `POST /api/audit/clear` |
+| Audit | `GET /api/audit`, `POST /api/audit`, `POST /api/audit/clear` |
 | Agents | `GET /api/agents` (with live `online` state), `GET/POST /api/agents/binaries`, `DELETE /api/agents/binaries/{id}`, `POST /api/agents/push`, `POST /api/agents/{id}/update` |
 | Agent tokens | `GET/POST /api/agent-tokens`, `PUT/DELETE /api/agent-tokens/{id}` |
 | Agent channel | `/api/agent/heartbeat`, `/api/agent/ws`, `/api/agent/download` |

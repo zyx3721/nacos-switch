@@ -403,6 +403,24 @@ type swaggerClearAuditRequest struct {
 	IDs []int64 `json:"ids" example:"1,2,3"`
 }
 
+type swaggerCreateAuditRequest struct {
+	Module string `json:"module" example:"instances"`
+	Action string `json:"action" example:"导出实例服务"`
+	Target string `json:"target" example:"生产环境"`
+	Detail string `json:"detail" example:"环境 生产环境 的所有实例服务（12 条）已导出"`
+	Result string `json:"result" example:"success"`
+}
+
+type swaggerRecordedData struct {
+	Recorded bool `json:"recorded" example:"true"`
+}
+
+type swaggerRecordedResponse struct {
+	Code    int                 `json:"code" example:"0"`
+	Message string              `json:"message" example:"ok"`
+	Data    swaggerRecordedData `json:"data"`
+}
+
 type swaggerAuditData struct {
 	Items    []auditLog `json:"items"`
 	Total    int        `json:"total" example:"50"`

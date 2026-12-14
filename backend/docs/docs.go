@@ -757,7 +757,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "模块：instances、environments、nginx 或 agents",
+                        "description": "模块：instances、environments、nginx、agents 或 audit",
                         "name": "module",
                         "in": "query"
                     },
@@ -797,6 +797,44 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/swagger.swaggerAuditResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/swagger.swaggerErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "供前端导出等客户端操作写入审计记录，模块须为 instances、environments、nginx、agents 或 audit",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "审计"
+                ],
+                "summary": "记录审计日志",
+                "parameters": [
+                    {
+                        "description": "审计记录",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/swagger.swaggerCreateAuditRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/swagger.swaggerRecordedResponse"
                         }
                     },
                     "400": {
@@ -3060,6 +3098,31 @@ const docTemplate = `{
                 }
             }
         },
+        "swagger.swaggerCreateAuditRequest": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "example": "导出实例服务"
+                },
+                "detail": {
+                    "type": "string",
+                    "example": "环境 生产环境 的所有实例服务（12 条）已导出"
+                },
+                "module": {
+                    "type": "string",
+                    "example": "instances"
+                },
+                "result": {
+                    "type": "string",
+                    "example": "success"
+                },
+                "target": {
+                    "type": "string",
+                    "example": "生产环境"
+                }
+            }
+        },
         "swagger.swaggerCreateOperationRequest": {
             "type": "object",
             "properties": {
@@ -3937,6 +4000,31 @@ const docTemplate = `{
                 "platform": {
                     "type": "string",
                     "example": "linux"
+                }
+            }
+        },
+        "swagger.swaggerRecordedData": {
+            "type": "object",
+            "properties": {
+                "recorded": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "swagger.swaggerRecordedResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "data": {
+                    "$ref": "#/definitions/swagger.swaggerRecordedData"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "ok"
                 }
             }
         },

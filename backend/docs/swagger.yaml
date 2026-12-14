@@ -799,6 +799,24 @@ definitions:
         example: token-value-1234567890
         type: string
     type: object
+  swagger.swaggerCreateAuditRequest:
+    properties:
+      action:
+        example: 导出实例服务
+        type: string
+      detail:
+        example: 环境 生产环境 的所有实例服务（12 条）已导出
+        type: string
+      module:
+        example: instances
+        type: string
+      result:
+        example: success
+        type: string
+      target:
+        example: 生产环境
+        type: string
+    type: object
   swagger.swaggerCreateOperationRequest:
     properties:
       action:
@@ -1414,6 +1432,23 @@ definitions:
         example: linux
         type: string
     type: object
+  swagger.swaggerRecordedData:
+    properties:
+      recorded:
+        example: true
+        type: boolean
+    type: object
+  swagger.swaggerRecordedResponse:
+    properties:
+      code:
+        example: 0
+        type: integer
+      data:
+        $ref: '#/definitions/swagger.swaggerRecordedData'
+      message:
+        example: ok
+        type: string
+    type: object
   swagger.swaggerReorderEnvironmentsRequest:
     properties:
       ids:
@@ -1929,7 +1964,7 @@ paths:
         in: query
         name: q
         type: string
-      - description: 模块：instances、environments、nginx 或 agents
+      - description: 模块：instances、environments、nginx、agents 或 audit
         in: query
         name: module
         type: string
@@ -1965,6 +2000,31 @@ paths:
           schema:
             $ref: '#/definitions/swagger.swaggerErrorResponse'
       summary: 获取审计日志
+      tags:
+      - 审计
+    post:
+      consumes:
+      - application/json
+      description: 供前端导出等客户端操作写入审计记录，模块须为 instances、environments、nginx、agents 或 audit
+      parameters:
+      - description: 审计记录
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/swagger.swaggerCreateAuditRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/swagger.swaggerRecordedResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/swagger.swaggerErrorResponse'
+      summary: 记录审计日志
       tags:
       - 审计
   /api/audit/clear:

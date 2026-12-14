@@ -12,6 +12,7 @@ const (
 	AuditModuleEnvironments = "environments"
 	AuditModuleNginx        = "nginx"
 	AuditModuleAgents       = "agents"
+	AuditModuleAudit        = "audit"
 
 	AuditResultSuccess = "success"
 	AuditResultFailure = "failure"

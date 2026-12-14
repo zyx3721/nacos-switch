@@ -438,7 +438,7 @@ func swaggerDeleteAgentToken() {}
 // @Tags 审计
 // @Produce json
 // @Param q query string false "操作、目标、详情或 IP 搜索关键字"
-// @Param module query string false "模块：instances、environments、nginx 或 agents"
+// @Param module query string false "模块：instances、environments、nginx、agents 或 audit"
 // @Param result query string false "结果：success 或 failure"
 // @Param start query string false "开始时间，RFC3339 格式"
 // @Param end query string false "结束时间，RFC3339 格式"
@@ -448,6 +448,18 @@ func swaggerDeleteAgentToken() {}
 // @Failure 400 {object} swaggerErrorResponse
 // @Router /api/audit [get]
 func swaggerListAudit() {}
+
+// swaggerCreateAudit documents POST /api/audit.
+// @Summary 记录审计日志
+// @Description 供前端导出等客户端操作写入审计记录，模块须为 instances、environments、nginx、agents 或 audit
+// @Tags 审计
+// @Accept json
+// @Produce json
+// @Param body body swaggerCreateAuditRequest true "审计记录"
+// @Success 200 {object} swaggerRecordedResponse
+// @Failure 400 {object} swaggerErrorResponse
+// @Router /api/audit [post]
+func swaggerCreateAudit() {}
 
 // swaggerClearAudit documents POST /api/audit/clear.
 // @Summary 清空审计日志

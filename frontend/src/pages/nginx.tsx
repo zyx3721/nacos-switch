@@ -629,6 +629,14 @@ export function NginxPage() {
         items={sortedRows}
         columns={nginxTargetExportColumns}
         successText={`已导出 ${sortedRows.length} 条 nginx 目标`}
+        onExported={async count => {
+          await api.post('/api/audit', {
+            module: 'nginx',
+            action: '导出 nginx 目标',
+            target: `${count} 条`,
+            detail: '所有 nginx 目标配置已导出',
+          });
+        }}
       />
     </div>
   );

@@ -622,6 +622,14 @@ export function EnvironmentsPage() {
         items={sortedRows}
         columns={environmentExportColumns}
         successText={`已导出 ${sortedRows.length} 条环境`}
+        onExported={async count => {
+          await api.post('/api/audit', {
+            module: 'environments',
+            action: '导出 nacos 环境',
+            target: `${count} 条`,
+            detail: '所有 nacos 环境已导出',
+          });
+        }}
       />
     </div>
   );
