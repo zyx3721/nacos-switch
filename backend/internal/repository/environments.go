@@ -2,6 +2,7 @@ package repository
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -14,7 +15,7 @@ var ErrNotFound = errors.New("记录不存在")
 // ListEnvironments 返回全部环境配置，按名称排序。
 func (s *Store) ListEnvironments() ([]domain.Environment, error) {
 	rows, err := s.db.Query(`SELECT id,name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,
-		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at
+		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at,batch_plan_json,batch_plan_state_json
 		FROM nacos_env ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -78,7 +79,7 @@ func (s *Store) ReorderEnvironments(ids []int64) error {
 // GetEnvironment 按 ID 读取环境配置，包含加密后的凭据。
 func (s *Store) GetEnvironment(id int64) (domain.Environment, error) {
 	row := s.db.QueryRow(`SELECT id,name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,
-		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at
+		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at,batch_plan_json,batch_plan_state_json
 		FROM nacos_env WHERE id=?`, id)
 	env, err := scanEnvironment(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -108,13 +109,13 @@ func (s *Store) CreateEnvironment(env domain.Environment) (int64, error) {
 	}
 	result, err := tx.Exec(`INSERT INTO nacos_env
 		(name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,access_token_cipher,
-		 parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		 parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at,batch_plan_json,batch_plan_state_json)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		env.Name, env.Version, env.ServerURL, env.Namespace, env.Group, env.Cluster, env.Username,
 		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, env.OfflineVerifyBufferSec,
 		env.OfflineVerifyIntervalSec, env.OfflineVerifyMaxAttempts, env.OfflineVerifyMultiplier,
 		env.OnlineVerifyIntervalSec, env.OnlineVerifyMaxAttempts, domain.PrimaryNginxTargetID(ids),
-		BoolInt(env.Enabled), sortOrder, env.Remark, now, now)
+		BoolInt(env.Enabled), sortOrder, env.Remark, now, now, marshalBatchPlan(env.BatchPlan), marshalBatchPlanState(env.BatchPlanState))
 	if err != nil {
 		return 0, err
 	}
@@ -143,13 +144,13 @@ func (s *Store) UpdateEnvironment(env domain.Environment) error {
 		name=?,version=?,server_url=?,namespace_id=?,group_name=?,cluster_name=?,username=?,
 		password_cipher=?,access_token_cipher=?,parallel=?,verify_buffer_sec=?,verify_interval_sec=?,verify_max_attempts=?,
 		offline_verify_multiplier=?,online_verify_interval_sec=?,online_verify_max_attempts=?,
-		nginx_target_id=?,enabled=?,remark=?,updated_at=?
+		nginx_target_id=?,enabled=?,remark=?,updated_at=?,batch_plan_json=?,batch_plan_state_json=?
 		WHERE id=?`,
 		env.Name, env.Version, env.ServerURL, env.Namespace, env.Group, env.Cluster, env.Username,
 		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, env.OfflineVerifyBufferSec,
 		env.OfflineVerifyIntervalSec, env.OfflineVerifyMaxAttempts, env.OfflineVerifyMultiplier,
 		env.OnlineVerifyIntervalSec, env.OnlineVerifyMaxAttempts, domain.PrimaryNginxTargetID(ids),
-		BoolInt(env.Enabled), env.Remark, Now(), env.ID)
+		BoolInt(env.Enabled), env.Remark, Now(), marshalBatchPlan(env.BatchPlan), marshalBatchPlanState(env.BatchPlanState), env.ID)
 	if err != nil {
 		return err
 	}
@@ -240,18 +241,73 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
+// UpdateEnvironmentBatchGroupState 只更新指定服务的分批进度，避免并发覆盖其他服务。
+func (s *Store) UpdateEnvironmentBatchGroupState(id int64, serviceName string, state domain.BatchGroupState) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var raw string
+	if err := tx.QueryRow(`SELECT batch_plan_state_json FROM nacos_env WHERE id=?`, id).Scan(&raw); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	current, err := parseBatchPlanState(raw)
+	if err != nil {
+		return err
+	}
+	current[serviceName] = state
+	if _, err := tx.Exec(`UPDATE nacos_env SET batch_plan_state_json=?,updated_at=? WHERE id=?`,
+		marshalBatchPlanState(current), Now(), id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UpdateEnvironmentBatchPlanState 保存环境的分批进度状态。
+func (s *Store) UpdateEnvironmentBatchPlanState(id int64, state domain.BatchPlanState) error {
+	result, err := s.db.Exec(`UPDATE nacos_env SET batch_plan_state_json=?,updated_at=? WHERE id=?`,
+		marshalBatchPlanState(state), Now(), id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func scanEnvironment(row rowScanner) (domain.Environment, error) {
 	var env domain.Environment
 	var enabled int
+	var planJSON, stateJSON string
 	err := row.Scan(&env.ID, &env.Name, &env.Version, &env.ServerURL, &env.Namespace, &env.Group, &env.Cluster,
 		&env.Username, &env.PasswordCipher, &env.AccessTokenCipher, &env.Parallel,
 		&env.OfflineVerifyBufferSec, &env.OfflineVerifyIntervalSec, &env.OfflineVerifyMaxAttempts,
 		&env.OfflineVerifyMultiplier, &env.OnlineVerifyIntervalSec, &env.OnlineVerifyMaxAttempts,
 		&env.NginxTargetID,
-		&enabled, &env.SortOrder, &env.Remark, &env.CreatedAt, &env.UpdatedAt)
+		&enabled, &env.SortOrder, &env.Remark, &env.CreatedAt, &env.UpdatedAt, &planJSON, &stateJSON)
 	if err != nil {
 		return domain.Environment{}, err
 	}
+	plan, err := parseBatchPlan(planJSON)
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	state, err := parseBatchPlanState(stateJSON)
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	env.BatchPlan = plan
+	env.BatchPlanState = state
+	env.HasBatchPlan = len(plan) > 0
 	env.VerifyBufferSec = env.OfflineVerifyBufferSec
 	env.VerifyIntervalSec = env.OfflineVerifyIntervalSec
 	env.VerifyMaxAttempts = env.OfflineVerifyMaxAttempts
@@ -259,4 +315,48 @@ func scanEnvironment(row rowScanner) (domain.Environment, error) {
 	env.HasPassword = env.PasswordCipher != ""
 	env.HasToken = env.AccessTokenCipher != ""
 	return env, nil
+}
+
+func marshalBatchPlan(plan domain.BatchPlan) string {
+	if len(plan) == 0 {
+		return "{}"
+	}
+	raw, err := json.Marshal(plan)
+	if err != nil {
+		return "{}"
+	}
+	return string(raw)
+}
+
+func marshalBatchPlanState(state domain.BatchPlanState) string {
+	if len(state) == 0 {
+		return "{}"
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return "{}"
+	}
+	return string(raw)
+}
+
+func parseBatchPlan(raw string) (domain.BatchPlan, error) {
+	plan := domain.BatchPlan{}
+	if raw == "" || raw == "{}" {
+		return plan, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &plan); err != nil {
+		return nil, fmt.Errorf("解析环境分批计划失败: %w", err)
+	}
+	return plan, nil
+}
+
+func parseBatchPlanState(raw string) (domain.BatchPlanState, error) {
+	state := domain.BatchPlanState{}
+	if raw == "" || raw == "{}" {
+		return state, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &state); err != nil {
+		return nil, fmt.Errorf("解析环境分批进度失败: %w", err)
+	}
+	return state, nil
 }

@@ -48,17 +48,19 @@ type OperationService struct {
 	store      *repository.Store
 	agents     *AgentService
 	events     *EventHub
+	instances  *InstanceService
 	backupKeep int
 	claims     *claimRegistry
 	nginxCall  func(target domain.NginxTarget, taskType, address string, operationID int64) domain.NginxTargetResult
 }
 
 // NewOperationService 创建编排服务。
-func NewOperationService(store *repository.Store, agents *AgentService, events *EventHub, backupKeep int) *OperationService {
+func NewOperationService(store *repository.Store, agents *AgentService, events *EventHub, backupKeep int, instances *InstanceService) *OperationService {
 	return &OperationService{
 		store:      store,
 		agents:     agents,
 		events:     events,
+		instances:  instances,
 		backupKeep: backupKeep,
 		claims:     newClaimRegistry(),
 	}
@@ -81,6 +83,10 @@ func (s *OperationService) Start(env domain.Environment, request ToggleRequest, 
 	instances := normalizeInstances(request.Instances)
 	if len(instances) == 0 {
 		return 0, errors.New("请选择至少一个实例")
+	}
+	planSelections, err := ValidateOperationSelection(env.BatchPlan, env.BatchPlanState, action, instances)
+	if err != nil {
+		return 0, err
 	}
 
 	ids := domain.NormalizeNginxTargetIDs(request.NginxTargetIDs, request.NginxTargetID)
@@ -107,7 +113,7 @@ func (s *OperationService) Start(env domain.Environment, request ToggleRequest, 
 	if err != nil {
 		return 0, err
 	}
-	go s.run(operationID, env, action, instances, targets, request.ForceNginx, sourceIP, request.Note)
+	go s.run(operationID, env, action, instances, targets, request.ForceNginx, sourceIP, request.Note, planSelections)
 	return operationID, nil
 }
 
@@ -126,7 +132,7 @@ func normalizeInstances(instances []nacos.Instance) []nacos.Instance {
 	return result
 }
 
-func (s *OperationService) run(operationID int64, env domain.Environment, action string, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool, sourceIP string, note string) {
+func (s *OperationService) run(operationID int64, env domain.Environment, action string, instances []nacos.Instance, nginxTargets []domain.NginxTarget, forceNginx bool, sourceIP string, note string, planSelections map[string]int) {
 	client := nacos.New(env, 30*time.Second)
 
 	s.publish(operationID, "operation_started", map[string]any{
@@ -186,11 +192,78 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 	}); err != nil {
 		log.Printf("write operation audit failed: %v", err)
 	}
+	s.updateBatchPlanState(env.ID, action, planSelections)
 	s.publish(operationID, "operation_finished", map[string]any{
 		"operationId": operationID, "status": status, "message": message,
 		"success": success, "skipped": skipped, "failed": failed, "total": len(instances),
 		"verifyStatus": verifySummary.Status, "verifyMessage": verifySummary.Message,
 	})
+}
+
+// updateBatchPlanState 在操作完成后按实际实例状态推进分批进度。
+func (s *OperationService) updateBatchPlanState(envID int64, action string, selections map[string]int) {
+	if len(selections) == 0 {
+		return
+	}
+	env, err := s.store.GetEnvironment(envID)
+	if err != nil {
+		log.Printf("load environment for batch plan state failed: %v", err)
+		return
+	}
+	if len(env.BatchPlan) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	client := nacos.New(env, 30*time.Second)
+	for serviceName, groupIndex := range selections {
+		groups := env.BatchPlan[serviceName]
+		if groupIndex < 1 || groupIndex > len(groups) {
+			continue
+		}
+		current := env.BatchPlanState[serviceName]
+		currentGroup := current.CurrentGroup
+		if currentGroup < 1 || currentGroup > len(groups) {
+			currentGroup = 1
+		}
+		if currentGroup != groupIndex {
+			continue
+		}
+		instances, err := client.ListInstances(ctx, serviceName)
+		if err != nil {
+			log.Printf("load instances for batch plan state failed, service=%s: %v", serviceName, err)
+			continue
+		}
+		if action == "offline" {
+			if current.Phase == batchPhaseOfflined {
+				continue
+			}
+			if !BatchGroupAllOffline(env.BatchPlan, serviceName, groupIndex, instances) {
+				continue
+			}
+			next := domain.BatchGroupState{CurrentGroup: groupIndex, Phase: batchPhaseOfflined}
+			if err := s.store.UpdateEnvironmentBatchGroupState(envID, serviceName, next); err != nil {
+				log.Printf("update batch plan state failed, service=%s: %v", serviceName, err)
+			}
+			continue
+		}
+		if action == "online" {
+			if current.Phase != batchPhaseOfflined {
+				continue
+			}
+			if !BatchGroupAllOnline(env.BatchPlan, serviceName, groupIndex, instances) {
+				continue
+			}
+			nextGroup := groupIndex + 1
+			if nextGroup > len(groups) {
+				nextGroup = 1
+			}
+			next := domain.BatchGroupState{CurrentGroup: nextGroup, Phase: batchPhaseIdle}
+			if err := s.store.UpdateEnvironmentBatchGroupState(envID, serviceName, next); err != nil {
+				log.Printf("update batch plan state failed, service=%s: %v", serviceName, err)
+			}
+		}
+	}
 }
 
 // newOperationItem 构造批次实例明细。

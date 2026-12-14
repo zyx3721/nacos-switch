@@ -3,39 +3,54 @@ package domain
 
 import "strings"
 
+// BatchPlan 描述某个环境下每个服务的固定分批地址。
+type BatchPlan map[string][][]string
+
+// BatchGroupState 描述某个服务当前允许操作的批次。
+type BatchGroupState struct {
+	CurrentGroup int    `json:"currentGroup"`
+	Phase        string `json:"phase"`
+}
+
+// BatchPlanState 保存某个环境各服务的批次进度。
+type BatchPlanState map[string]BatchGroupState
+
 // Environment 是保存到 SQLite 的 Nacos 环境配置。
 type Environment struct {
-	ID                       int64   `json:"id"`
-	Name                     string  `json:"name"`
-	Version                  string  `json:"version"`
-	ServerURL                string  `json:"serverUrl"`
-	Namespace                string  `json:"namespace"`
-	Group                    string  `json:"group"`
-	Cluster                  string  `json:"cluster"`
-	Username                 string  `json:"username"`
-	Password                 string  `json:"password,omitempty"`
-	PasswordCipher           string  `json:"-"`
-	HasPassword              bool    `json:"hasPassword"`
-	AccessToken              string  `json:"accessToken,omitempty"`
-	AccessTokenCipher        string  `json:"-"`
-	HasToken                 bool    `json:"hasToken"`
-	Parallel                 int     `json:"parallel"`
-	NginxTargetID            *int64  `json:"nginxTargetId"`
-	NginxTargetIDs           []int64 `json:"nginxTargetIds"`
-	VerifyBufferSec          int     `json:"verifyBufferSec,omitempty"`
-	VerifyIntervalSec        int     `json:"verifyIntervalSec,omitempty"`
-	VerifyMaxAttempts        int     `json:"verifyMaxAttempts,omitempty"`
-	OfflineVerifyBufferSec   int     `json:"offlineVerifyBufferSec"`
-	OfflineVerifyIntervalSec int     `json:"offlineVerifyIntervalSec"`
-	OfflineVerifyMaxAttempts int     `json:"offlineVerifyMaxAttempts"`
-	OfflineVerifyMultiplier  int     `json:"offlineVerifyMultiplier"`
-	OnlineVerifyIntervalSec  int     `json:"onlineVerifyIntervalSec"`
-	OnlineVerifyMaxAttempts  int     `json:"onlineVerifyMaxAttempts"`
-	Enabled                  bool    `json:"enabled"`
-	SortOrder                int     `json:"sortOrder"`
-	Remark                   string  `json:"remark"`
-	CreatedAt                string  `json:"createdAt"`
-	UpdatedAt                string  `json:"updatedAt"`
+	ID                       int64          `json:"id"`
+	Name                     string         `json:"name"`
+	Version                  string         `json:"version"`
+	ServerURL                string         `json:"serverUrl"`
+	Namespace                string         `json:"namespace"`
+	Group                    string         `json:"group"`
+	Cluster                  string         `json:"cluster"`
+	Username                 string         `json:"username"`
+	Password                 string         `json:"password,omitempty"`
+	PasswordCipher           string         `json:"-"`
+	HasPassword              bool           `json:"hasPassword"`
+	AccessToken              string         `json:"accessToken,omitempty"`
+	AccessTokenCipher        string         `json:"-"`
+	HasToken                 bool           `json:"hasToken"`
+	Parallel                 int            `json:"parallel"`
+	NginxTargetID            *int64         `json:"nginxTargetId"`
+	NginxTargetIDs           []int64        `json:"nginxTargetIds"`
+	VerifyBufferSec          int            `json:"verifyBufferSec,omitempty"`
+	VerifyIntervalSec        int            `json:"verifyIntervalSec,omitempty"`
+	VerifyMaxAttempts        int            `json:"verifyMaxAttempts,omitempty"`
+	OfflineVerifyBufferSec   int            `json:"offlineVerifyBufferSec"`
+	OfflineVerifyIntervalSec int            `json:"offlineVerifyIntervalSec"`
+	OfflineVerifyMaxAttempts int            `json:"offlineVerifyMaxAttempts"`
+	OfflineVerifyMultiplier  int            `json:"offlineVerifyMultiplier"`
+	OnlineVerifyIntervalSec  int            `json:"onlineVerifyIntervalSec"`
+	OnlineVerifyMaxAttempts  int            `json:"onlineVerifyMaxAttempts"`
+	BatchPlan                BatchPlan      `json:"batchPlan,omitempty"`
+	BatchPlanState           BatchPlanState `json:"-"`
+	HasBatchPlan             bool           `json:"hasBatchPlan"`
+	Enabled                  bool           `json:"enabled"`
+	SortOrder                int            `json:"sortOrder"`
+	Remark                   string         `json:"remark"`
+	CreatedAt                string         `json:"createdAt"`
+	UpdatedAt                string         `json:"updatedAt"`
 }
 
 // NginxTarget 是某个 Agent 上的一份 nginx 配置目标。

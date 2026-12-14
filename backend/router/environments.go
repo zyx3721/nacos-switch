@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -21,30 +22,47 @@ type reorderEnvironmentsRequest struct {
 	IDs []int64 `json:"ids"`
 }
 
+type copyEnvironmentRequest struct {
+	CopyBatchPlan bool `json:"copyBatchPlan"`
+}
+
+type environmentProbeRequest struct {
+	EnvID       int64  `json:"envId"`
+	Version     string `json:"version"`
+	ServerURL   string `json:"serverUrl"`
+	Namespace   string `json:"namespace"`
+	Group       string `json:"group"`
+	Cluster     string `json:"cluster"`
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	AccessToken string `json:"accessToken"`
+}
+
 type environmentRequest struct {
-	Name                     string  `json:"name"`
-	Version                  string  `json:"version"`
-	ServerURL                string  `json:"serverUrl"`
-	Namespace                string  `json:"namespace"`
-	Group                    string  `json:"group"`
-	Cluster                  string  `json:"cluster"`
-	Username                 string  `json:"username"`
-	Password                 string  `json:"password"`
-	AccessToken              string  `json:"accessToken"`
-	Parallel                 int     `json:"parallel"`
-	VerifyBufferSec          *int    `json:"verifyBufferSec"`
-	VerifyIntervalSec        *int    `json:"verifyIntervalSec"`
-	VerifyMaxAttempts        *int    `json:"verifyMaxAttempts"`
-	OfflineVerifyBufferSec   *int    `json:"offlineVerifyBufferSec"`
-	OfflineVerifyIntervalSec *int    `json:"offlineVerifyIntervalSec"`
-	OfflineVerifyMaxAttempts *int    `json:"offlineVerifyMaxAttempts"`
-	OfflineVerifyMultiplier  *int    `json:"offlineVerifyMultiplier"`
-	OnlineVerifyIntervalSec  *int    `json:"onlineVerifyIntervalSec"`
-	OnlineVerifyMaxAttempts  *int    `json:"onlineVerifyMaxAttempts"`
-	NginxTargetID            *int64  `json:"nginxTargetId"`
-	NginxTargetIDs           []int64 `json:"nginxTargetIds"`
-	Enabled                  *bool   `json:"enabled"`
-	Remark                   string  `json:"remark"`
+	Name                     string            `json:"name"`
+	Version                  string            `json:"version"`
+	ServerURL                string            `json:"serverUrl"`
+	Namespace                string            `json:"namespace"`
+	Group                    string            `json:"group"`
+	Cluster                  string            `json:"cluster"`
+	Username                 string            `json:"username"`
+	Password                 string            `json:"password"`
+	AccessToken              string            `json:"accessToken"`
+	Parallel                 int               `json:"parallel"`
+	VerifyBufferSec          *int              `json:"verifyBufferSec"`
+	VerifyIntervalSec        *int              `json:"verifyIntervalSec"`
+	VerifyMaxAttempts        *int              `json:"verifyMaxAttempts"`
+	OfflineVerifyBufferSec   *int              `json:"offlineVerifyBufferSec"`
+	OfflineVerifyIntervalSec *int              `json:"offlineVerifyIntervalSec"`
+	OfflineVerifyMaxAttempts *int              `json:"offlineVerifyMaxAttempts"`
+	OfflineVerifyMultiplier  *int              `json:"offlineVerifyMultiplier"`
+	OnlineVerifyIntervalSec  *int              `json:"onlineVerifyIntervalSec"`
+	OnlineVerifyMaxAttempts  *int              `json:"onlineVerifyMaxAttempts"`
+	NginxTargetID            *int64            `json:"nginxTargetId"`
+	NginxTargetIDs           []int64           `json:"nginxTargetIds"`
+	BatchPlan                *domain.BatchPlan `json:"batchPlan"`
+	Enabled                  *bool             `json:"enabled"`
+	Remark                   string            `json:"remark"`
 }
 
 func (a *App) listEnvironments(w http.ResponseWriter, _ *http.Request) {
@@ -177,6 +195,8 @@ func (a *App) copyEnvironment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var request copyEnvironmentRequest
+	_ = json.NewDecoder(r.Body).Decode(&request)
 	source, err := a.store.GetEnvironment(id)
 	if err != nil {
 		writeStoreError(w, err)
@@ -200,13 +220,24 @@ func (a *App) copyEnvironment(w http.ResponseWriter, r *http.Request) {
 	copied.ID = 0
 	copied.Name = name
 	copied.Enabled = false
+	copied.BatchPlan = domain.BatchPlan{}
+	copied.BatchPlanState = domain.BatchPlanState{}
+	if request.CopyBatchPlan && source.HasBatchPlan {
+		copied.BatchPlan = source.BatchPlan
+		copied.BatchPlanState = service.InitializeBatchPlanState(source.BatchPlan)
+	}
+	copied.HasBatchPlan = len(copied.BatchPlan) > 0
 	newID, err := a.store.CreateEnvironment(copied)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	auditDetail := "环境 " + source.Name + " 已复制为 " + name
+	if copied.HasBatchPlan {
+		auditDetail += "；已复制分批计划"
+	}
 	a.recordAudit(r, service.AuditModuleEnvironments, "复制环境", source.Name,
-		"环境 "+source.Name+" 已复制为 "+name, service.AuditResultSuccess)
+		auditDetail, service.AuditResultSuccess)
 	created, _ := a.store.GetEnvironment(newID)
 	writeOK(w, created)
 }
@@ -226,20 +257,145 @@ func (a *App) testEnvironment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "读取环境凭据失败: "+err.Error())
 		return
 	}
+	a.probeEnvironment(w, r, env)
+}
+
+// testEnvironmentForm 使用当前表单值测试连接，不保存环境。
+func (a *App) testEnvironmentForm(w http.ResponseWriter, r *http.Request) {
+	var request environmentProbeRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	env, err := a.environmentForProbe(request)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a.probeEnvironment(w, r, env)
+}
+
+// previewEnvironmentInstances 使用当前表单值加载实例，不保存环境。
+func (a *App) previewEnvironmentInstances(w http.ResponseWriter, r *http.Request) {
+	var request environmentProbeRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	env, err := a.environmentForProbe(request)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	result, err := a.instances.Load(ctx, env, 30*time.Second)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeOK(w, result)
+}
+
+// resetEnvironmentBatchPlan 将环境分批进度重置到第 1 批。
+func (a *App) resetEnvironmentBatchPlan(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	env, err := a.store.GetEnvironment(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	state := service.InitializeBatchPlanState(env.BatchPlan)
+	if err := a.store.UpdateEnvironmentBatchPlanState(id, state); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	a.recordAudit(r, service.AuditModuleEnvironments, "重置分批进度", env.Name,
+		"环境 "+env.Name+" 的分批进度已重置", service.AuditResultSuccess)
+	writeOK(w, map[string]bool{"reset": true})
+}
+
+func (a *App) probeEnvironment(w http.ResponseWriter, r *http.Request, env domain.Environment) {
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	message, probeErr := nacos.New(env, 15*time.Second).Probe(ctx)
 	elapsed := time.Since(started).Milliseconds()
+	target := env.Name
+	if target == "" {
+		target = env.ServerURL
+	}
 	if probeErr != nil {
-		a.recordAudit(r, service.AuditModuleEnvironments, "测试环境连接", env.Name,
+		a.recordAudit(r, service.AuditModuleEnvironments, "测试环境连接", target,
 			probeErr.Error(), service.AuditResultFailure)
 		writeOK(w, map[string]any{"ok": false, "message": probeErr.Error(), "elapsedMs": elapsed})
 		return
 	}
-	a.recordAudit(r, service.AuditModuleEnvironments, "测试环境连接", env.Name,
+	a.recordAudit(r, service.AuditModuleEnvironments, "测试环境连接", target,
 		message, service.AuditResultSuccess)
 	writeOK(w, map[string]any{"ok": true, "message": message, "elapsedMs": elapsed})
+}
+
+func (a *App) environmentForProbe(request environmentProbeRequest) (domain.Environment, error) {
+	version := strings.TrimSpace(request.Version)
+	if version == "" {
+		version = "2.x"
+	}
+	normalized, err := normalizeVersion(version)
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	serverURL := strings.TrimRight(strings.TrimSpace(request.ServerURL), "/")
+	if serverURL == "" {
+		return domain.Environment{}, errors.New("Nacos 地址不能为空")
+	}
+	if !strings.HasPrefix(serverURL, "http://") && !strings.HasPrefix(serverURL, "https://") {
+		return domain.Environment{}, errors.New("Nacos 地址必须以 http:// 或 https:// 开头")
+	}
+	namespace := strings.TrimSpace(request.Namespace)
+	if namespace == "" {
+		namespace = "public"
+	}
+	group := strings.TrimSpace(request.Group)
+	if group == "" {
+		group = "DEFAULT_GROUP"
+	}
+	cluster := strings.TrimSpace(request.Cluster)
+	if cluster == "" {
+		cluster = "DEFAULT"
+	}
+	env := domain.Environment{
+		Version:     normalized,
+		ServerURL:   serverURL,
+		Namespace:   namespace,
+		Group:       group,
+		Cluster:     cluster,
+		Username:    strings.TrimSpace(request.Username),
+		Password:    request.Password,
+		AccessToken: request.AccessToken,
+	}
+	if request.EnvID > 0 {
+		existing, err := a.store.GetEnvironment(request.EnvID)
+		if err != nil {
+			return domain.Environment{}, err
+		}
+		existing, err = a.decryptEnvironment(existing)
+		if err != nil {
+			return domain.Environment{}, err
+		}
+		env.Name = existing.Name
+		if env.Password == "" {
+			env.Password = existing.Password
+		}
+		if env.AccessToken == "" {
+			env.AccessToken = existing.AccessToken
+		}
+		if env.Username == "" {
+			env.Username = existing.Username
+		}
+	}
+	return env, nil
 }
 
 func (a *App) loadInstances(w http.ResponseWriter, r *http.Request) {
@@ -292,7 +448,15 @@ func (a *App) loadInstances(w http.ResponseWriter, r *http.Request) {
 		filtered = append(filtered, instance)
 	}
 	result.Instances = filtered
-	writeOK(w, result)
+	batchPlans, batchWarnings := service.ResolveBatchPlan(env.BatchPlan, env.BatchPlanState, result.Instances)
+	writeOK(w, map[string]any{
+		"instances":     result.Instances,
+		"services":      result.Services,
+		"warnings":      result.Warnings,
+		"elapsedMs":     result.ElapsedMS,
+		"batchPlans":    batchPlans,
+		"batchWarnings": batchWarnings,
+	})
 }
 
 func (a *App) environmentFromRequest(request environmentRequest, existing *domain.Environment) (domain.Environment, error) {
@@ -414,6 +578,20 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		tokenCipher = encrypted
 	}
 
+	batchPlan := domain.BatchPlan{}
+	if request.BatchPlan != nil {
+		batchPlan = *request.BatchPlan
+	} else if existing != nil {
+		batchPlan = existing.BatchPlan
+	}
+	if err := service.ValidateBatchPlan(batchPlan); err != nil {
+		return domain.Environment{}, err
+	}
+	batchPlanState := service.InitializeBatchPlanState(batchPlan)
+	if existing != nil {
+		batchPlanState = service.MergeBatchPlanState(existing.BatchPlan, batchPlan, existing.BatchPlanState)
+	}
+
 	return domain.Environment{
 		Name:                     name,
 		Version:                  version,
@@ -434,6 +612,9 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		OfflineVerifyMultiplier:  offlineVerifyMultiplier,
 		OnlineVerifyIntervalSec:  onlineVerifyIntervalSec,
 		OnlineVerifyMaxAttempts:  onlineVerifyMaxAttempts,
+		BatchPlan:                batchPlan,
+		BatchPlanState:           batchPlanState,
+		HasBatchPlan:             len(batchPlan) > 0,
 		NginxTargetID:            domain.PrimaryNginxTargetID(nginxTargetIDs),
 		NginxTargetIDs:           nginxTargetIDs,
 		Enabled:                  enabled,

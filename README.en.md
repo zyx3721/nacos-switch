@@ -68,6 +68,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 | Environments | Nacos 1.x / 2.x / 3.x add, edit, copy, delete, enable/disable and connectivity test |
 | Instance loading | Concurrent service and instance loading, empty services skipped, pagination, health/state/weight/metadata |
 | Batch actions | Multi-select across services, select the current page, attribute preservation per Nacos version, skip already-targeted instances, environment-level log checks after batches; offline buffers then confirms log silence for N consecutive rounds, retry failures; different instances in one environment can run concurrently, while a conflicting instance is skipped with an explanation |
+| Instance batch plan | After a successful environment test, configure fixed groups for multi-instance services; clicking an instance selects its whole group, each service handles one complete group at a time, and batches advance from group 1 to the next in order |
 | Background tasks | A persistent header entry refreshes running batches every second and shows a count badge; cards show environment, action, source IP, progress and log-check phase; click to reopen the global progress dialog; success/skipped/failed summary cards filter the result table |
 | nginx orchestration | Offline: comment every nginx target bound to the batch, reload, then call Nacos; if any target fails, roll back and skip Nacos, and if Nacos fails, restore the targets commented in this run; online: call Nacos, immediately restore all bound targets, and instances restored successfully skip log checks |
 | Config safety | Backup before change, atomic replacement, `nginx -t`, reload and automatic rollback with verification; the backup is removed after a successful reload and kept only for failed changes |
@@ -79,8 +80,8 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 ### Pages
 
 - **Overview**: six key metrics, a 14-day trend, batch status distribution, recent operations and recent audit entries.
-- **Instances**: environment switch with drag-to-reorder, instance table, batch actions and live progress; a closed progress dialog can be reopened from the header background tasks.
-- **Environments**: multiple Nacos environments and connectivity tests.
+- **Instances**: environment switch with drag-to-reorder, instance table, batch-plan group selection, batch actions and live progress; a closed progress dialog can be reopened from the header background tasks.
+- **Environments**: multiple Nacos environments, connectivity tests and instance batch plans.
 - **nginx**: target maintenance, probe, scan, change history, restore by address/backup, test/reload.
 - **Agents**: agent list, registration token management, Linux amd64/arm64 binary hosting and batch update push; re-uploading the same architecture replaces its slot, and push selects the matching package per host architecture.
 - **Audit trail**: instance, environment, nginx, agent and audit management activity with filters, details, export and clear; exports and clears are audited as well.
@@ -128,8 +129,9 @@ flowchart LR
 3. After an offline batch completes, it enters the offline buffer (10 seconds by default), then checks instance server logs using the environment's interval and maximum attempts. Offline requires every round up to the maximum to have no new writes; any write resets the consecutive count and polling continues until N consecutive silent rounds appear or the total check rounds (maximum attempts multiplied by the configured multiplier, 3 by default) are exhausted. Instances whose log file is missing or whose service agent cannot be found stop immediately and keep that result instead of polling further. The result is stored and streamed.
 4. For online, the server calls Nacos and then immediately restores nginx; restored instances complete and skip log checks, and only instances without detected nginx configuration enter log polling. New writes in the current window confirm recovery.
 5. Every instance result is stored in the batch record; SSE streams progress and failed items can be retried.
-6. A running batch can continue in the background after its progress dialog is closed; the header background tasks refresh every second and report completion. Different instances in the same environment can run concurrently, while an instance already held by another batch is skipped with an explanation in its result.
-7. The agent stays online through heartbeat and WebSocket; the server can push binary updates.
+6. An environment can store a fixed instance batch plan: clicking an instance selects its whole group, one service handles one complete group at a time, and batch 1 must be fully online before the next batch; after the last batch, progress returns to batch 1.
+7. A running batch can continue in the background after its progress dialog is closed; the header background tasks refresh every second and report completion. Different instances in the same environment can run concurrently, while an instance already held by another batch is skipped with an explanation in its result.
+8. The agent stays online through heartbeat and WebSocket; the server can push binary updates.
 
 ### Agent protocol at a glance
 
@@ -522,7 +524,7 @@ The console has **no login**. Anyone who can reach the port can take instances o
 | --- | --- |
 | Health | `GET /api/health` |
 | Dashboard | `GET /api/dashboard` |
-| Environments | `GET/POST /api/environments`, `GET/PUT/DELETE /api/environments/{id}`, `PUT /api/environments/reorder`, `POST /{id}/test`, `POST /{id}/copy`, `GET /{id}/instances` |
+| Environments | `GET/POST /api/environments`, `GET/PUT/DELETE /api/environments/{id}`, `PUT /api/environments/reorder`, `POST /api/environments/test`, `POST /api/environments/preview-instances`, `POST /{id}/test`, `POST /{id}/copy`, `POST /{id}/batch-plan/reset`, `GET /{id}/instances` |
 | nginx targets | `GET/POST /api/nginx-targets`, `GET/PUT/DELETE /{id}`, `POST /{id}/probe`, `POST /{id}/scan`, `GET /{id}/changes`, `POST /{id}/restore`, `POST /{id}/test`, `POST /{id}/reload` |
 | Operations | `POST /api/operations`, `GET /api/operations/active`, `GET /api/operations/{id}`, `GET /api/operations/{id}/events` |
 | Audit | `GET /api/audit`, `POST /api/audit`, `POST /api/audit/clear` |
@@ -536,11 +538,13 @@ Environment and batch requests accept a `nginxTargetIds` array while remaining c
 
 An environment is no longer limited to one running batch. The server tracks instance-level claims within each environment; an instance already handled by another batch is skipped with the holding batch and source IP shown in the result message. The background-task entry refreshes every second so batches started by other users appear in the badge and panel promptly.
 
+An environment can store a fixed instance batch plan: offline and online operations must select one complete group, and the server maintains batch progress so a later batch is rejected until the previous batch is fully online. Services without a plan keep the original manual selection. When copying an environment, the batch plan can be copied optionally.
+
 ## Database
 
 | Table | Purpose |
 | --- | --- |
-| `nacos_env` | Nacos environments and encrypted credentials |
+| `nacos_env` | Nacos environments, encrypted credentials, instance batch plans and batch progress |
 | `environment_nginx_target` | Bindings between an environment and multiple nginx targets |
 | `nginx_target` | nginx targets bound to agents |
 | `agent` | Agent registration, heartbeat and version |
@@ -605,8 +609,8 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                File routes and root document
 │   │   ├── pages/                 Six page components
-│   │   ├── components/            Layout, status, dialogs, background tasks, nginx actions, agent panels and base UI
-│   │   ├── lib/                   API, SSE, utilities
+│   │   ├── components/            Layout, status, dialogs, background tasks, batch plans, nginx actions, agent panels and base UI
+│   │   ├── lib/                   API, SSE, batch selection, utilities
 │   │   ├── router.tsx             getRouter entry
 │   │   ├── routeTree.gen.ts       Generated route tree
 │   │   ├── server.ts              TanStack Start server entry

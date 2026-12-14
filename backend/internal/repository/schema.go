@@ -27,6 +27,8 @@ var schemaStatements = []string{
 		offline_verify_multiplier INTEGER NOT NULL DEFAULT 3,
 		online_verify_interval_sec INTEGER NOT NULL DEFAULT 5,
 		online_verify_max_attempts INTEGER NOT NULL DEFAULT 4,
+		batch_plan_json TEXT NOT NULL DEFAULT '{}',
+		batch_plan_state_json TEXT NOT NULL DEFAULT '{}',
 		nginx_target_id INTEGER,
 		enabled INTEGER NOT NULL DEFAULT 1,
 		sort_order INTEGER NOT NULL DEFAULT 0,
@@ -287,6 +289,14 @@ func (s *Store) ensureEnvironmentVerifyColumns() error {
 		{"nacos_env", "offline_verify_multiplier", "INTEGER NOT NULL DEFAULT 3"},
 		{"nacos_env", "online_verify_interval_sec", "INTEGER NOT NULL DEFAULT 5"},
 		{"nacos_env", "online_verify_max_attempts", "INTEGER NOT NULL DEFAULT 4"},
+	})
+}
+
+// ensureEnvironmentBatchColumns 为旧库补充分批计划与批次进度字段。
+func (s *Store) ensureEnvironmentBatchColumns() error {
+	return s.ensureColumns([]columnSpec{
+		{"nacos_env", "batch_plan_json", "TEXT NOT NULL DEFAULT '{}'"},
+		{"nacos_env", "batch_plan_state_json", "TEXT NOT NULL DEFAULT '{}'"},
 	})
 }
 

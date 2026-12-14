@@ -1,3 +1,20 @@
+export type BatchPlan = Record<string, string[][]>;
+
+export type BatchPlanGroup = {
+  index: number;
+  label: string;
+  addresses: string[];
+  state: 'available' | 'pending_online' | 'completed' | 'locked';
+};
+
+export type BatchPlanService = {
+  groups: BatchPlanGroup[];
+  currentGroup: number;
+  phase: string;
+};
+
+export type BatchPlanView = Record<string, BatchPlanService>;
+
 export type Environment = {
   id: number;
   name: string;
@@ -21,6 +38,8 @@ export type Environment = {
   verifyMaxAttempts?: number;
   nginxTargetId: number | null;
   nginxTargetIds: number[];
+  batchPlan?: BatchPlan;
+  hasBatchPlan?: boolean;
   enabled: boolean;
   sortOrder?: number;
   remark: string;
@@ -142,6 +161,8 @@ export type InstanceLoadResult = {
   services: number;
   warnings: string[];
   elapsedMs: number;
+  batchPlans?: BatchPlanView;
+  batchWarnings?: string[];
 };
 
 export type NginxTargetRef = {

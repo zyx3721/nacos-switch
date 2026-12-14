@@ -118,8 +118,8 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                文件路由与根文档
 │   │   ├── pages/                 六个页面组件
-│   │   ├── components/            布局、状态、弹窗、后台任务、Nginx 操作列、Agent 面板与基础 UI
-│   │   ├── lib/                   API、SSE、工具
+│   │   ├── components/            布局、状态、弹窗、后台任务、分批计划、Nginx 操作列、Agent 面板与基础 UI
+│   │   ├── lib/                   API、SSE、分批选组、工具
 │   │   ├── router.tsx             getRouter 入口
 │   │   ├── routeTree.gen.ts       自动生成的路由树
 │   │   ├── server.ts              TanStack Start 服务端入口
@@ -1064,9 +1064,12 @@ server {
 | 上线每轮等待秒数 | 1-60，默认 5；上线每轮日志检查前的等待窗口 |
 | 上线最大检查轮数 | 1-20，默认 4；上线最多轮询次数 |
 | 默认 nginx 目标 | 可多选，执行时可覆盖；一个环境可绑定多台 nginx |
+| 实例分批计划 | 测试连接成功后配置；列出实例数大于 1 的服务并设置固定分组，未配置时保持原手动选择 |
 | 启用 | 停用后不出现在执行页 |
 
-操作：添加、编辑、复制、启用/停用、删除、测试连通性。复制会打开表单预填副本，删除前会检查是否有运行中的批次。
+操作：添加、编辑、复制、启用/停用、删除、测试连通性。复制会打开表单预填副本；源环境配置了分批计划时会弹窗询问是否复制。删除前会检查是否有运行中的批次。
+
+环境弹窗底部的「测试连接」测试当前表单值，不要求先保存；测试成功后才允许打开「配置分批」。修改版本、地址、命名空间、分组、集群、用户名、密码或 Token 后需要重新测试。不需要分批计划的环境可以直接保存，不要求测试。
 
 ## 5.2 实例管理
 
@@ -1078,6 +1081,8 @@ server {
 6. 上线批次在 Nacos 上线后立即恢复 nginx；恢复成功的实例直接完成并跳过日志检查，只有未识别到 nginx 配置的实例进入日志轮询，本轮有新写入即确认恢复。
 7. 执行窗口可随时关闭，批次继续在后台运行；顶栏「后台任务」每秒刷新运行中批次，以卡片展示环境、动作、发起 IP、进度与日志检查阶段，点击卡片重新打开执行窗口，批次完成后自动提示。
 8. 执行进度弹窗的实例总数、成功、跳过、失败四个摘要卡片可点击筛选下方结果表：点击成功/跳过/失败只显示对应实例，再次点击同一卡片取消筛选并恢复全部；点击实例总数始终显示全部。卡片悬浮显示手势、边框高亮并缓慢上移。
+9. 环境配置了实例分批计划后，点击计划实例会自动选中同组全部地址；再次点击取消该组，点击同服务另一个可用分组会切换分组。全选本页对计划服务自动选择第 1 批。
+10. 同一服务一次只能操作一个完整分组，下线与上线都必须在同一分组内执行；第 1 批未全部上线前不能选择第 2 批，最后一批上线后批次进度回到第 1 批。确认弹窗会显示本次批次与保留在线实例数。
 
 同一环境允许不同实例的批次并行执行。服务端在批次开始时按环境与实例登记占用，同一实例已被其他批次处理时，本次直接跳过该实例：结果列显示「跳过」，nginx 列显示「未启用」，日志检查列显示「-」，说明列给出占用批次、来源 IP 与动作。占用持续到该批次日志检查结束或批次退出。
 
@@ -1173,11 +1178,16 @@ server {
 | GET | `/api/environments/{id}` | 获取环境详情 |
 | PUT | `/api/environments/{id}` | 更新环境 |
 | DELETE | `/api/environments/{id}` | 删除环境 |
-| POST | `/api/environments/{id}/copy` | 复制环境 |
-| POST | `/api/environments/{id}/test` | 测试环境连通性 |
-| GET | `/api/environments/{id}/instances` | 加载环境实例 |
+| POST | `/api/environments/test` | 使用当前表单测试连接，不保存环境 |
+| POST | `/api/environments/preview-instances` | 使用当前表单加载实例，不保存环境 |
+| POST | `/api/environments/{id}/copy` | 复制环境；请求体 `{"copyBatchPlan": true}` 时同时复制分批计划 |
+| POST | `/api/environments/{id}/test` | 测试已保存环境连通性 |
+| POST | `/api/environments/{id}/batch-plan/reset` | 将环境分批进度重置到第 1 批 |
+| GET | `/api/environments/{id}/instances` | 加载环境实例，同时返回 `batchPlans` 与 `batchWarnings` |
 
 环境新增/更新请求支持 `nginxTargetIds` 数组；旧的 `nginxTargetId` 单值继续兼容，列表为空时按单值处理。
+
+环境新增/更新请求支持 `batchPlan` 对象，结构为 `{"服务名": [["ip:port", ...], ["ip:port", ...]]}`。同一服务至少 2 个分组，每个分组不能为空，同一服务地址不能跨组重复。环境列表返回 `hasBatchPlan`，详情返回完整 `batchPlan`；分批进度由服务端单独保存。
 
 环境新增/更新请求支持下线字段 `offlineVerifyBufferSec`、`offlineVerifyIntervalSec`、`offlineVerifyMaxAttempts`、`offlineVerifyMultiplier` 与上线字段 `onlineVerifyIntervalSec`、`onlineVerifyMaxAttempts`，默认 10 / 5 / 4 / 3 / 5 / 4；旧的 `verifyBufferSec`、`verifyIntervalSec`、`verifyMaxAttempts` 继续作为下线配置兼容输入。下线最大轮数是连续静默轮数，总检查轮数 = 最大轮数 × `offlineVerifyMultiplier`，倍数至少 2。
 
@@ -1209,6 +1219,8 @@ server {
 创建批次请求支持 `nginxTargetIds` 数组；批次会快照目标列表，并在实例明细中返回每个目标的 `nginxResults`。
 
 同一环境允许并行创建多个批次；服务端按实例粒度登记占用。若实例已被其他批次处理，本次批次仍会创建，该实例以 `skipped` 结果写入明细，`nginxResult` 为空（界面显示未启用），`verifyResult` 为空（界面显示 `-`），`message` 给出占用批次、动作与来源 IP。后台任务面板按秒轮询 `GET /api/operations/active`，`operation` 表使用 `status + id` 索引降低轮询查询成本。
+
+配置了分批计划的服务，下线与上线都必须精确选择一个完整分组，且只能操作当前批次；前一批次未全部上线时拒绝后一批次。多组、部分组、计划外地址都会返回明确错误。单实例服务不进入分批配置，保持普通操作。
 
 ### 6.2.6 Agent 管理
 
@@ -1255,7 +1267,7 @@ server {
 
 | 表 | 主要字段 |
 | --- | --- |
-| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个） |
+| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个）、分批计划 `batch_plan_json` 与批次进度 `batch_plan_state_json` |
 | `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | 名称、Agent、配置文件、启用、备注 |
 | `agent` | UUID、主机、平台/架构、版本、IP、主角色、角色集合、日志路径、本机 IP、状态、自动更新、心跳 |

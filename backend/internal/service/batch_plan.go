@@ -1,0 +1,316 @@
+package service
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+
+	"nacos-switch-backend/internal/domain"
+	"nacos-switch-backend/internal/nacos"
+)
+
+// BatchPlanGroupView 是返回给前端的单个批次分组。
+type BatchPlanGroupView struct {
+	Index     int      `json:"index"`
+	Label     string   `json:"label"`
+	Addresses []string `json:"addresses"`
+	State     string   `json:"state"`
+}
+
+// BatchPlanServiceView 是单个服务的分批计划视图。
+type BatchPlanServiceView struct {
+	Groups       []BatchPlanGroupView `json:"groups"`
+	CurrentGroup int                  `json:"currentGroup"`
+	Phase        string               `json:"phase"`
+}
+
+// BatchPlanView 是环境内全部服务的分批计划视图。
+type BatchPlanView map[string]BatchPlanServiceView
+
+const (
+	batchPhaseIdle      = "idle"
+	batchPhaseOfflined  = "offlined"
+	groupStateAvailable = "available"
+	groupStatePending   = "pending_online"
+	groupStateComplete  = "completed"
+	groupStateLocked    = "locked"
+)
+
+// ValidateBatchPlan 校验分批计划的结构与固定分组约束。
+func ValidateBatchPlan(plan domain.BatchPlan) error {
+	for serviceName, groups := range plan {
+		serviceName = strings.TrimSpace(serviceName)
+		if serviceName == "" {
+			return fmt.Errorf("分批计划包含空服务名")
+		}
+		if len(groups) < 2 {
+			return fmt.Errorf("服务 %s 的分批计划至少需要 2 个分组", serviceName)
+		}
+		seen := make(map[string]bool)
+		for index, group := range groups {
+			if len(group) == 0 {
+				return fmt.Errorf("服务 %s 的第 %d 批为空", serviceName, index+1)
+			}
+			for _, address := range group {
+				address = strings.TrimSpace(address)
+				if address == "" {
+					return fmt.Errorf("服务 %s 的第 %d 批包含空地址", serviceName, index+1)
+				}
+				if !strings.Contains(address, ":") {
+					return fmt.Errorf("服务 %s 的地址 %s 格式无效", serviceName, address)
+				}
+				if seen[address] {
+					return fmt.Errorf("服务 %s 的地址 %s 重复出现在多个分组", serviceName, address)
+				}
+				seen[address] = true
+			}
+		}
+	}
+	return nil
+}
+
+// InitializeBatchPlanState 为新建或重置的分批计划生成初始进度。
+func InitializeBatchPlanState(plan domain.BatchPlan) domain.BatchPlanState {
+	state := make(domain.BatchPlanState, len(plan))
+	for serviceName := range plan {
+		state[serviceName] = domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}
+	}
+	return state
+}
+
+// MergeBatchPlanState 保留未变化服务的进度，重置新增或已修改服务的进度。
+func MergeBatchPlanState(oldPlan, newPlan domain.BatchPlan, oldState domain.BatchPlanState) domain.BatchPlanState {
+	state := make(domain.BatchPlanState, len(newPlan))
+	for serviceName, groups := range newPlan {
+		if existing, ok := oldState[serviceName]; ok && reflect.DeepEqual(oldPlan[serviceName], groups) {
+			state[serviceName] = existing
+			continue
+		}
+		state[serviceName] = domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}
+	}
+	return state
+}
+
+// ResolveBatchPlan 将配置分组与实际实例匹配，返回分组视图与告警。
+func ResolveBatchPlan(plan domain.BatchPlan, state domain.BatchPlanState, instances []nacos.Instance) (BatchPlanView, []string) {
+	view := make(BatchPlanView, len(plan))
+	warnings := make([]string, 0)
+	instancesByService := make(map[string]map[string]bool, len(plan))
+	for _, instance := range instances {
+		serviceName := instance.ServiceName
+		if instancesByService[serviceName] == nil {
+			instancesByService[serviceName] = make(map[string]bool)
+		}
+		instancesByService[serviceName][instanceAddress(instance.IP, instance.Port)] = true
+	}
+
+	for serviceName, groups := range plan {
+		actual := instancesByService[serviceName]
+		if len(actual) == 0 {
+			warnings = append(warnings, fmt.Sprintf("服务 %s 在实例列表中不存在", serviceName))
+			continue
+		}
+		seenPlan := make(map[string]bool)
+		groupViews := make([]BatchPlanGroupView, 0, len(groups))
+		for index, group := range groups {
+			addresses := make([]string, 0, len(group))
+			for _, address := range group {
+				address = strings.TrimSpace(address)
+				if !actual[address] {
+					warnings = append(warnings, fmt.Sprintf("服务 %s 的计划地址 %s 未找到", serviceName, address))
+					continue
+				}
+				seenPlan[address] = true
+				addresses = append(addresses, address)
+			}
+			groupViews = append(groupViews, BatchPlanGroupView{
+				Index:     index + 1,
+				Label:     fmt.Sprintf("第 %d/%d 批", index+1, len(groups)),
+				Addresses: addresses,
+				State:     batchGroupState(state[serviceName], index+1, len(groups)),
+			})
+		}
+		for address := range actual {
+			if !seenPlan[address] {
+				warnings = append(warnings, fmt.Sprintf("服务 %s 的实例 %s 不在分批计划中", serviceName, address))
+			}
+		}
+		if len(actual) > 1 && len(groups) < 2 {
+			warnings = append(warnings, fmt.Sprintf("服务 %s 配置了多个实例但只有一个分组", serviceName))
+		}
+		for index, group := range groups {
+			if len(group) >= len(actual) && len(actual) > 1 {
+				warnings = append(warnings, fmt.Sprintf("服务 %s 的第 %d 批包含全部实例", serviceName, index+1))
+			}
+		}
+		current := currentGroup(state[serviceName], len(groups))
+		phase := state[serviceName].Phase
+		if phase == "" {
+			phase = batchPhaseIdle
+		}
+		view[serviceName] = BatchPlanServiceView{
+			Groups:       groupViews,
+			CurrentGroup: current,
+			Phase:        phase,
+		}
+	}
+	return view, warnings
+}
+
+// ValidateOperationSelection 校验批次操作是否按固定分组与顺序执行。
+func ValidateOperationSelection(plan domain.BatchPlan, state domain.BatchPlanState, action string, selected []nacos.Instance) (map[string]int, error) {
+	selections := make(map[string]int)
+	if len(plan) == 0 {
+		return selections, nil
+	}
+	selectedByService := make(map[string]map[string]bool)
+	for _, instance := range selected {
+		if selectedByService[instance.ServiceName] == nil {
+			selectedByService[instance.ServiceName] = make(map[string]bool)
+		}
+		selectedByService[instance.ServiceName][instanceAddress(instance.IP, instance.Port)] = true
+	}
+	for serviceName, groups := range plan {
+		selectedAddresses := selectedByService[serviceName]
+		if len(selectedAddresses) == 0 {
+			continue
+		}
+		groupIndex := -1
+		for index, group := range groups {
+			matches := len(group) == len(selectedAddresses)
+			for _, address := range group {
+				if !selectedAddresses[strings.TrimSpace(address)] {
+					matches = false
+					break
+				}
+			}
+			if matches {
+				if groupIndex >= 0 {
+					return nil, fmt.Errorf("服务 %s 本次选中了多个分组，操作每次只能选择一个批次", serviceName)
+				}
+				groupIndex = index + 1
+			}
+		}
+		if groupIndex < 0 {
+			if !batchSelectionWithinGroup(groups, selectedAddresses) {
+				return nil, fmt.Errorf("服务 %s 本次选中的实例与分批计划不匹配，请按分组完整选择", serviceName)
+			}
+			return nil, fmt.Errorf("服务 %s 本次只选中了一个分组中的部分实例，请按分组完整选择", serviceName)
+		}
+		current := currentGroup(state[serviceName], len(groups))
+		if groupIndex != current {
+			return nil, fmt.Errorf("服务 %s 当前只能操作第 %d 批，不能操作第 %d 批", serviceName, current, groupIndex)
+		}
+		phase := state[serviceName].Phase
+		if action == "offline" && phase == batchPhaseOfflined {
+			return nil, fmt.Errorf("服务 %s 的第 %d 批已经下线，请先完成上线", serviceName, groupIndex)
+		}
+		if action == "online" && phase != batchPhaseOfflined {
+			return nil, fmt.Errorf("服务 %s 的第 %d 批尚未下线，不能直接上线", serviceName, groupIndex)
+		}
+		selections[serviceName] = groupIndex
+	}
+	return selections, nil
+}
+
+// BatchGroupInstances 返回某服务某批次的配置地址。
+func BatchGroupInstances(plan domain.BatchPlan, serviceName string, groupIndex int) []string {
+	groups := plan[serviceName]
+	if groupIndex < 1 || groupIndex > len(groups) {
+		return nil
+	}
+	return groups[groupIndex-1]
+}
+
+// BatchGroupAllOffline 判断分组实例是否全部下线。
+func BatchGroupAllOffline(plan domain.BatchPlan, serviceName string, groupIndex int, instances []nacos.Instance) bool {
+	return batchGroupAllState(plan, serviceName, groupIndex, instances, false)
+}
+
+// BatchGroupAllOnline 判断分组实例是否全部上线。
+func BatchGroupAllOnline(plan domain.BatchPlan, serviceName string, groupIndex int, instances []nacos.Instance) bool {
+	return batchGroupAllState(plan, serviceName, groupIndex, instances, true)
+}
+
+// NextBatchPlanState 根据操作结果推进某个服务的批次进度。
+func NextBatchPlanState(plan domain.BatchPlan, state domain.BatchPlanState, serviceName string, groupIndex int, online bool) domain.BatchPlanState {
+	if state == nil {
+		state = make(domain.BatchPlanState)
+	}
+	result := make(domain.BatchPlanState, len(state)+1)
+	for key, value := range state {
+		result[key] = value
+	}
+	groups := plan[serviceName]
+	if !online {
+		result[serviceName] = domain.BatchGroupState{CurrentGroup: groupIndex, Phase: batchPhaseOfflined}
+		return result
+	}
+	next := groupIndex + 1
+	if next > len(groups) {
+		next = 1
+	}
+	result[serviceName] = domain.BatchGroupState{CurrentGroup: next, Phase: batchPhaseIdle}
+	return result
+}
+
+func batchGroupState(state domain.BatchGroupState, groupIndex, total int) string {
+	current := currentGroup(state, total)
+	if groupIndex < current {
+		return groupStateComplete
+	}
+	if groupIndex > current {
+		return groupStateLocked
+	}
+	if state.Phase == batchPhaseOfflined {
+		return groupStatePending
+	}
+	return groupStateAvailable
+}
+
+func currentGroup(state domain.BatchGroupState, total int) int {
+	if state.CurrentGroup < 1 || state.CurrentGroup > total {
+		return 1
+	}
+	return state.CurrentGroup
+}
+
+func batchSelectionWithinGroup(groups [][]string, selected map[string]bool) bool {
+	for _, group := range groups {
+		matches := 0
+		for _, address := range group {
+			if selected[strings.TrimSpace(address)] {
+				matches++
+			}
+		}
+		if matches == len(selected) && matches > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func batchGroupAllState(plan domain.BatchPlan, serviceName string, groupIndex int, instances []nacos.Instance, online bool) bool {
+	addresses := BatchGroupInstances(plan, serviceName, groupIndex)
+	if len(addresses) == 0 {
+		return false
+	}
+	enabledByAddress := make(map[string]bool, len(instances))
+	for _, instance := range instances {
+		if instance.ServiceName != serviceName {
+			continue
+		}
+		enabledByAddress[instanceAddress(instance.IP, instance.Port)] = instance.Enabled
+	}
+	for _, address := range addresses {
+		enabled, ok := enabledByAddress[strings.TrimSpace(address)]
+		if !ok || enabled != online {
+			return false
+		}
+	}
+	return true
+}
+
+func instanceAddress(ip string, port int) string {
+	return fmt.Sprintf("%s:%d", ip, port)
+}

@@ -12,6 +12,7 @@ import {
 import { cn, instanceKey } from '@/lib/utils';
 import { formatErrorMessage } from '@/lib/error-message';
 import { type ExportColumn } from '@/lib/export-data';
+import { useBatchPlanSelection } from '@/lib/use-batch-plan-selection';
 import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -166,8 +167,15 @@ export function InstancesPage() {
   };
   const indexDescending = sort?.key === 'index' && sort.direction === 'desc';
 
-  const allPagedSelected =
-    paged.length > 0 && paged.every(instance => selected.has(instanceKey(instance)));
+  const batchPlans = instancesQuery.data?.batchPlans ?? {};
+  const planSelection = useBatchPlanSelection({
+    plans: batchPlans,
+    instances: instancesQuery.data?.instances ?? [],
+    paged,
+    selected,
+    setSelected,
+  });
+  const { allPagedSelected, toggleAll, toggleOne } = planSelection;
 
   useEffect(() => {
     const maxPage = Math.max(1, Math.ceil(filtered.length / effectivePageSize));
@@ -178,6 +186,7 @@ export function InstancesPage() {
     () => filtered.filter(instance => selected.has(instanceKey(instance))),
     [filtered, selected]
   );
+  const batchPlanSummary = planSelection.planSummary(selectedInstances);
 
   const createOperation = useMutation({
     mutationFn: (nextAction: 'online' | 'offline') =>
@@ -202,28 +211,6 @@ export function InstancesPage() {
     },
     onError: error => toast.error(`执行失败：${(error as Error).message}`),
   });
-
-  const toggleAll = () => {
-    setSelected(previous => {
-      const next = new Set(previous);
-      if (allPagedSelected) {
-        paged.forEach(instance => next.delete(instanceKey(instance)));
-      } else {
-        paged.forEach(instance => next.add(instanceKey(instance)));
-      }
-      return next;
-    });
-  };
-
-  const toggleOne = (instance: Instance) => {
-    const key = instanceKey(instance);
-    setSelected(previous => {
-      const next = new Set(previous);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
 
   const openAction = (nextAction: 'online' | 'offline') => {
     if (!selectedInstances.length) {
@@ -362,10 +349,13 @@ export function InstancesPage() {
           </div>
         </div>
 
-        {instancesQuery.data?.warnings?.length ? (
+        {instancesQuery.data?.warnings?.length || instancesQuery.data?.batchWarnings?.length ? (
           <div className="space-y-1 border-b px-3 py-2" style={{ borderColor: 'var(--ns-border)' }}>
-            {instancesQuery.data.warnings.map(warning => (
-              <p key={warning} className="text-xs text-[var(--ns-warning)]">
+            {[
+              ...(instancesQuery.data?.warnings ?? []),
+              ...(instancesQuery.data?.batchWarnings ?? []),
+            ].map((warning, index) => (
+              <p key={`${warning}-${index}`} className="text-xs text-[var(--ns-warning)]">
                 {warning}
               </p>
             ))}
@@ -453,6 +443,7 @@ export function InstancesPage() {
                     const key = instanceKey(instance);
                     const checked = selected.has(key);
                     const metadata = displayMetadata(instance.metadata);
+                    const plan = planSelection.planInfo(instance);
                     return (
                       <tr
                         key={key}
@@ -479,10 +470,17 @@ export function InstancesPage() {
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--ns-control-bg)] px-2.5 py-1.5 text-sm font-medium text-[var(--ns-accent-strong)] transition hover:bg-[var(--ns-accent-soft)]">
-                            <Server className="h-3.5 w-3.5 opacity-70" />
-                            {instance.serviceName}
-                          </span>
+                          <div className="flex flex-wrap items-center justify-center gap-1.5">
+                            <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--ns-control-bg)] px-2.5 py-1.5 text-sm font-medium text-[var(--ns-accent-strong)] transition hover:bg-[var(--ns-accent-soft)]">
+                              <Server className="h-3.5 w-3.5 opacity-70" />
+                              {instance.serviceName}
+                            </span>
+                            {plan ? (
+                              <Badge tone={planSelection.badgeTone(plan.group.state)}>
+                                {plan.group.label}
+                              </Badge>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-[var(--ns-text-muted)]">
                           {instance.cluster}
@@ -539,6 +537,7 @@ export function InstancesPage() {
         targets={targets.data ?? []}
         nginxTargetIds={nginxTargetIds}
         note={note}
+        batchPlanSummary={batchPlanSummary}
         pending={createOperation.isPending}
         onOpenChange={open => !open && setAction(null)}
         onNginxTargetsChange={setNginxTargetIds}

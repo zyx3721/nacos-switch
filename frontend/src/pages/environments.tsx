@@ -1,27 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CheckCircle2,
-  Copy,
-  Download,
-  Pencil,
-  PlugZap,
-  Plus,
-  Search,
-  Trash2,
-  XCircle,
-} from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type Environment, type NginxTarget } from '@/lib/api';
-import { type ExportColumn } from '@/lib/export-data';
-import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
+import {
+  enabledPayload,
+  environmentBatchPlanCount,
+  environmentConnectionKey,
+  environmentExportColumns,
+  environmentToForm,
+  nextCopyName,
+  type EnvironmentSortKey,
+} from '@/lib/environment';
+import { nextSortState, sortRows, type SortState } from '@/lib/table-sort';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Card, EmptyState, ErrorBox, PageHeader, Spinner } from '@/components/ui/primitives';
-import { Pagination } from '@/components/ui/pagination';
 import { defaultTablePageSize, tableEffectivePageSize } from '@/components/ui/pagination-constants';
-import { SortableHeader } from '@/components/ui/sortable-header';
-import { BindingTag, EnabledTag } from '@/components/status';
+import { EnvironmentTable } from '@/components/environments/environment-table';
 import {
   EnvironmentDialog,
   emptyEnvironmentForm,
@@ -29,101 +25,8 @@ import {
 } from '@/components/dialogs/environment-dialog';
 import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
 import { ExportDialog } from '@/components/dialogs/export-dialog';
-import { AppTooltip } from '@/components/feedback/app-tooltip';
-
-function environmentTargetIDs(environment: Environment): number[] {
-  if (environment.nginxTargetIds?.length) return environment.nginxTargetIds;
-  return environment.nginxTargetId ? [environment.nginxTargetId] : [];
-}
-
-function environmentToForm(environment: Environment): EnvironmentForm {
-  return {
-    name: environment.name,
-    version: environment.version,
-    serverUrl: environment.serverUrl,
-    namespace: environment.namespace,
-    group: environment.group,
-    cluster: environment.cluster,
-    username: environment.username,
-    password: '',
-    accessToken: '',
-    parallel: environment.parallel,
-    offlineVerifyBufferSec: environment.offlineVerifyBufferSec ?? environment.verifyBufferSec ?? 10,
-    offlineVerifyIntervalSec:
-      environment.offlineVerifyIntervalSec ?? environment.verifyIntervalSec ?? 5,
-    offlineVerifyMaxAttempts:
-      environment.offlineVerifyMaxAttempts ?? environment.verifyMaxAttempts ?? 4,
-    offlineVerifyMultiplier: environment.offlineVerifyMultiplier ?? 3,
-    onlineVerifyIntervalSec: environment.onlineVerifyIntervalSec ?? 5,
-    onlineVerifyMaxAttempts: environment.onlineVerifyMaxAttempts ?? 4,
-    nginxTargetIds: environmentTargetIDs(environment),
-    enabled: environment.enabled,
-    remark: environment.remark,
-  };
-}
-
-function nextCopyName(source: Environment, all: Environment[]): string {
-  const base = `${source.name} 副本`;
-  const names = new Set(all.map(item => item.name));
-  if (!names.has(base)) return base;
-  for (let index = 2; ; index += 1) {
-    const candidate = `${base} ${index}`;
-    if (!names.has(candidate)) return candidate;
-  }
-}
-
-function targetNames(targets: NginxTarget[], ids: number[] | undefined): string {
-  const names = (ids ?? []).map(id => targets.find(item => item.id === id)?.name ?? `#${id}`);
-  return names.length ? names.join('、') : '-';
-}
-
-type EnvironmentSortKey =
-  'index' | 'name' | 'version' | 'serverUrl' | 'namespace' | 'group' | 'cluster' | 'remark';
-
-const environmentExportColumns: ExportColumn<Environment>[] = [
-  { id: 'index', header: '序号', value: (_item, index) => index + 1 },
-  { id: 'name', header: '名称', value: item => item.name },
-  { id: 'version', header: '版本', value: item => item.version },
-  { id: 'serverUrl', header: '地址', value: item => item.serverUrl },
-  { id: 'namespace', header: '命名空间', value: item => item.namespace },
-  { id: 'group', header: '分组', value: item => item.group },
-  { id: 'cluster', header: '集群', value: item => item.cluster },
-  {
-    id: 'nginxTarget',
-    header: 'nginx 目标',
-    value: item => {
-      const count = environmentTargetIDs(item).length;
-      return count ? `已绑定 ${count} 个` : '未绑定';
-    },
-  },
-  { id: 'enabled', header: '状态', value: item => (item.enabled ? '启用' : '停用') },
-  { id: 'remark', header: '备注', value: item => item.remark || '-' },
-];
-
-function enabledPayload(environment: Environment, enabled: boolean) {
-  return {
-    name: environment.name,
-    version: environment.version,
-    serverUrl: environment.serverUrl,
-    namespace: environment.namespace,
-    group: environment.group,
-    cluster: environment.cluster,
-    username: environment.username,
-    parallel: environment.parallel,
-    offlineVerifyBufferSec: environment.offlineVerifyBufferSec ?? environment.verifyBufferSec ?? 10,
-    offlineVerifyIntervalSec:
-      environment.offlineVerifyIntervalSec ?? environment.verifyIntervalSec ?? 5,
-    offlineVerifyMaxAttempts:
-      environment.offlineVerifyMaxAttempts ?? environment.verifyMaxAttempts ?? 4,
-    offlineVerifyMultiplier: environment.offlineVerifyMultiplier ?? 3,
-    onlineVerifyIntervalSec: environment.onlineVerifyIntervalSec ?? 5,
-    onlineVerifyMaxAttempts: environment.onlineVerifyMaxAttempts ?? 4,
-    nginxTargetId: environment.nginxTargetId,
-    nginxTargetIds: environmentTargetIDs(environment),
-    enabled,
-    remark: environment.remark,
-  };
-}
+import { BatchPlanDialog } from '@/components/dialogs/batch-plan-dialog';
+import { CopyPlanDialog } from '@/components/dialogs/copy-plan-dialog';
 
 export function EnvironmentsPage() {
   const queryClient = useQueryClient();
@@ -139,6 +42,21 @@ export function EnvironmentsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [sort, setSort] = useState<SortState<EnvironmentSortKey>>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [testedKey, setTestedKey] = useState('');
+  const [testMessage, setTestMessage] = useState('');
+  const [batchPlanOpen, setBatchPlanOpen] = useState(false);
+  const [copyPlanSource, setCopyPlanSource] = useState<Environment | null>(null);
+  const [copyPlanSelected, setCopyPlanSelected] = useState(false);
+
+  const connectionKey = environmentConnectionKey(form);
+  const tested = testedKey !== '' && testedKey === connectionKey;
+
+  useEffect(() => {
+    if (!dialogOpen) return;
+    if (testedKey && testedKey !== connectionKey) {
+      setTestMessage('连接参数已修改，请重新测试连接');
+    }
+  }, [connectionKey, dialogOpen, testedKey]);
 
   const environments = useQuery({
     queryKey: ['environments'],
@@ -159,7 +77,9 @@ export function EnvironmentsPage() {
         return api.put<Environment>(`/api/environments/${editing.id}`, payload);
       }
       if (copySource) {
-        const created = await api.post<Environment>(`/api/environments/${copySource.id}/copy`);
+        const created = await api.post<Environment>(`/api/environments/${copySource.id}/copy`, {
+          copyBatchPlan: copyPlanSelected,
+        });
         try {
           return await api.put<Environment>(`/api/environments/${created.id}`, payload);
         } catch (error) {
@@ -174,6 +94,9 @@ export function EnvironmentsPage() {
       setDialogOpen(false);
       setEditing(null);
       setCopySource(null);
+      setCopyPlanSelected(false);
+      setTestedKey('');
+      setTestMessage('');
       void queryClient.invalidateQueries({ queryKey: ['environments'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -189,6 +112,31 @@ export function EnvironmentsPage() {
       void queryClient.invalidateQueries({ queryKey: ['environments'] });
     },
     onError: error => toast.error((error as Error).message),
+  });
+
+  const formTestMutation = useMutation({
+    mutationFn: ({ payload, envId }: { payload: EnvironmentForm; envId: number | null }) =>
+      api.post<{ ok: boolean; message: string; elapsedMs: number }>('/api/environments/test', {
+        ...payload,
+        envId,
+      }),
+    onSuccess: (result, variables) => {
+      const key = environmentConnectionKey(variables.payload);
+      if (result.ok) {
+        setTestedKey(key);
+        setTestMessage(`${result.message}（${result.elapsedMs} ms）`);
+        toast.success('环境连接测试成功');
+        return;
+      }
+      setTestedKey('');
+      setTestMessage(result.message);
+      toast.error(result.message);
+    },
+    onError: error => {
+      setTestedKey('');
+      setTestMessage((error as Error).message);
+      toast.error((error as Error).message);
+    },
   });
 
   const toggleMutation = useMutation({
@@ -219,35 +167,58 @@ export function EnvironmentsPage() {
     onError: error => toast.error((error as Error).message),
   });
 
+  const resetTestState = () => {
+    setTestedKey('');
+    setTestMessage('');
+    setBatchPlanOpen(false);
+  };
+
   const openCreate = () => {
     setEditing(null);
     setCopySource(null);
+    setCopyPlanSelected(false);
     setForm({ ...emptyEnvironmentForm });
+    resetTestState();
     setDialogOpen(true);
   };
 
   const openEdit = (environment: Environment) => {
     setEditing(environment);
     setCopySource(null);
+    setCopyPlanSelected(false);
     setForm(environmentToForm(environment));
+    resetTestState();
+    setDialogOpen(true);
+  };
+
+  const openCopyWithPlan = (environment: Environment, copyBatchPlan: boolean) => {
+    setEditing(null);
+    setCopySource(environment);
+    setCopyPlanSelected(copyBatchPlan);
+    setForm({
+      ...environmentToForm(environment),
+      name: nextCopyName(environment, environments.data ?? []),
+      batchPlan: copyBatchPlan ? (environment.batchPlan ?? {}) : {},
+      enabled: false,
+    });
+    resetTestState();
     setDialogOpen(true);
   };
 
   const openCopy = (environment: Environment) => {
-    setEditing(null);
-    setCopySource(environment);
-    setForm({
-      ...environmentToForm(environment),
-      name: nextCopyName(environment, environments.data ?? []),
-      enabled: false,
-    });
-    setDialogOpen(true);
+    if (environmentBatchPlanCount(environment.batchPlan) > 0) {
+      setCopyPlanSource(environment);
+      return;
+    }
+    openCopyWithPlan(environment, false);
   };
 
   const closeDialog = () => {
     setDialogOpen(false);
     setEditing(null);
     setCopySource(null);
+    setCopyPlanSelected(false);
+    resetTestState();
   };
 
   const update = <K extends keyof EnvironmentForm>(key: K, value: EnvironmentForm[K]) =>
@@ -388,206 +359,28 @@ export function EnvironmentsPage() {
             }
           />
         ) : (
-          <>
-            <div className="ns-table-scroll">
-              <table className="ns-data-table w-full min-w-[1280px] text-center text-sm">
-                <thead className="sticky top-0 z-10 bg-[var(--ns-table-head-bg)] text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
-                  <tr>
-                    <SortableHeader
-                      label="序号"
-                      column="index"
-                      sort={sort}
-                      onSort={changeSort}
-                      className="w-14 px-4 py-3 font-semibold"
-                    />
-                    <SortableHeader
-                      label="名称"
-                      column="name"
-                      sort={sort}
-                      onSort={changeSort}
-                      className="px-4 py-3 font-semibold"
-                    />
-                    <SortableHeader
-                      label="版本"
-                      column="version"
-                      sort={sort}
-                      onSort={changeSort}
-                      className="px-4 py-3 font-semibold"
-                    />
-                    <SortableHeader
-                      label="地址"
-                      column="serverUrl"
-                      sort={sort}
-                      onSort={changeSort}
-                      className="px-4 py-3 font-semibold"
-                    />
-                    <SortableHeader
-                      label="命名空间"
-                      column="namespace"
-                      sort={sort}
-                      onSort={changeSort}
-                      className="px-4 py-3 font-semibold"
-                    />
-                    <SortableHeader
-                      label="分组"
-                      column="group"
-                      sort={sort}
-                      onSort={changeSort}
-                      className="px-4 py-3 font-semibold"
-                    />
-                    <SortableHeader
-                      label="集群"
-                      column="cluster"
-                      sort={sort}
-                      onSort={changeSort}
-                      className="px-4 py-3 font-semibold"
-                    />
-                    <th className="px-4 py-3 font-semibold">nginx 目标</th>
-                    <th className="w-28 px-4 py-3 font-semibold">状态</th>
-                    <SortableHeader
-                      label="备注"
-                      column="remark"
-                      sort={sort}
-                      onSort={changeSort}
-                      className="px-4 py-3 font-semibold"
-                    />
-                    <th className="w-[236px] px-4 py-3 font-semibold">操作</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--ns-border)]">
-                  {pagedEnvironments.map((environment, index) => (
-                    <tr key={environment.id} className="ns-table-row-hover">
-                      <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                        {rowNumberForDisplay(
-                          (currentPage - 1) * effectivePageSize + index,
-                          sortedRows.length,
-                          indexDescending
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                        {environment.name}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                        {environment.version}
-                      </td>
-                      <td className="mono whitespace-nowrap px-4 py-3 text-xs text-[var(--ns-text)]">
-                        {environment.serverUrl}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                        {environment.namespace}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                        {environment.group}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                        {environment.cluster}
-                      </td>
-                      <td className="px-4 py-3">
-                        <AppTooltip
-                          label={
-                            environmentTargetIDs(environment).length
-                              ? targetNames(targets.data ?? [], environmentTargetIDs(environment))
-                              : undefined
-                          }
-                        >
-                          <BindingTag bound={environmentTargetIDs(environment).length > 0} />
-                        </AppTooltip>
-                      </td>
-                      <td className="px-4 py-3">
-                        <EnabledTag enabled={environment.enabled} />
-                      </td>
-                      <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                        <AppTooltip label={environment.remark || undefined} wrap className="block">
-                          <span className="mx-auto block max-w-[240px] truncate">
-                            {environment.remark || '-'}
-                          </span>
-                        </AppTooltip>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-center gap-2">
-                          <AppTooltip label="编辑">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="编辑环境"
-                              className="ns-row-action ns-row-action-edit"
-                              onClick={() => openEdit(environment)}
-                            >
-                              <Pencil />
-                            </Button>
-                          </AppTooltip>
-                          <AppTooltip label="复制">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="复制环境"
-                              className="ns-row-action ns-row-action-copy"
-                              onClick={() => openCopy(environment)}
-                            >
-                              <Copy />
-                            </Button>
-                          </AppTooltip>
-                          <AppTooltip label="测试">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="测试环境"
-                              className="ns-row-action ns-row-action-test"
-                              onClick={() => testMutation.mutate(environment.id)}
-                              disabled={testMutation.isPending}
-                            >
-                              <PlugZap />
-                            </Button>
-                          </AppTooltip>
-                          <AppTooltip
-                            label={
-                              environment.enabled ? '已启用（点击停用）' : '已停用（点击启用）'
-                            }
-                          >
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={environment.enabled ? '停用环境' : '启用环境'}
-                              className={`ns-row-action ${
-                                environment.enabled
-                                  ? 'ns-row-action-success'
-                                  : 'ns-row-action-warning'
-                              }`}
-                              onClick={() => toggleMutation.mutate(environment)}
-                              disabled={toggleMutation.isPending}
-                            >
-                              {environment.enabled ? <CheckCircle2 /> : <XCircle />}
-                            </Button>
-                          </AppTooltip>
-                          <AppTooltip label="删除">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="删除环境"
-                              className="ns-row-action ns-row-action-delete"
-                              onClick={() => setDeleting(environment)}
-                            >
-                              <Trash2 />
-                            </Button>
-                          </AppTooltip>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pagination
-              page={currentPage}
-              pageSize={pageSize}
-              total={rows.length}
-              onPageChange={setPage}
-              onPageSizeChange={size => {
-                setPageSize(size);
-                setPage(1);
-              }}
-            />
-          </>
+          <EnvironmentTable
+            environments={pagedEnvironments}
+            targets={targets.data ?? []}
+            sort={sort}
+            page={currentPage}
+            pageSize={pageSize}
+            total={rows.length}
+            indexDescending={indexDescending}
+            testPending={testMutation.isPending}
+            togglePending={toggleMutation.isPending}
+            onSort={changeSort}
+            onPageChange={setPage}
+            onPageSizeChange={size => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            onEdit={openEdit}
+            onCopy={openCopy}
+            onTest={environment => testMutation.mutate(environment.id)}
+            onToggle={environment => toggleMutation.mutate(environment)}
+            onDelete={setDeleting}
+          />
         )}
       </Card>
 
@@ -598,9 +391,43 @@ export function EnvironmentsPage() {
         form={form}
         targets={targets.data ?? []}
         saving={saveMutation.isPending}
+        testing={formTestMutation.isPending}
+        tested={tested}
+        testMessage={testMessage}
+        batchPlanCount={environmentBatchPlanCount(form.batchPlan)}
         onOpenChange={open => (open ? setDialogOpen(true) : closeDialog())}
         onChange={update}
+        onTest={() =>
+          formTestMutation.mutate({
+            payload: form,
+            envId: editing?.id ?? null,
+          })
+        }
+        onOpenBatchPlan={() => setBatchPlanOpen(true)}
         onSave={() => saveMutation.mutate()}
+      />
+
+      <BatchPlanDialog
+        open={batchPlanOpen}
+        environmentId={editing?.id ?? null}
+        form={form}
+        plan={form.batchPlan}
+        onOpenChange={setBatchPlanOpen}
+        onSave={plan => {
+          update('batchPlan', plan);
+          toast.success('分批计划已更新，保存环境后生效');
+        }}
+      />
+
+      <CopyPlanDialog
+        open={Boolean(copyPlanSource)}
+        environmentName={copyPlanSource?.name ?? ''}
+        onOpenChange={open => !open && setCopyPlanSource(null)}
+        onChoose={copyBatchPlan => {
+          const source = copyPlanSource;
+          setCopyPlanSource(null);
+          if (source) openCopyWithPlan(source, copyBatchPlan);
+        }}
       />
 
       <ConfirmDialog

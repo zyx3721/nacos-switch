@@ -23,6 +23,7 @@ export function InstanceActionDialog({
   targets,
   nginxTargetIds,
   note,
+  batchPlanSummary,
   pending,
   onOpenChange,
   onNginxTargetsChange,
@@ -36,6 +37,7 @@ export function InstanceActionDialog({
   targets: NginxTarget[];
   nginxTargetIds: number[];
   note: string;
+  batchPlanSummary: string[];
   pending: boolean;
   onOpenChange: (open: boolean) => void;
   onNginxTargetsChange: (value: number[]) => void;
@@ -65,6 +67,18 @@ export function InstanceActionDialog({
               ? '下线将先注释 nginx 目标中对应地址，再调用 Nacos 下线；已处于下线状态的实例会跳过。若实例正被其他批次操作，本次会自动跳过该实例。'
               : '上线将先调用 Nacos 上线，再恢复 nginx 中该地址的注释；已处于上线状态的实例会跳过。若实例正被其他批次操作，本次会自动跳过该实例。'}
           </div>
+          {batchPlanSummary.length > 0 ? (
+            <div className="rounded-lg border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-3 py-2">
+              <p className="text-xs font-semibold text-[var(--ns-text)]">分批计划</p>
+              <div className="mt-1 space-y-1">
+                {batchPlanSummary.map(line => (
+                  <p key={line} className="text-xs text-[var(--ns-text-muted)]">
+                    {line}
+                  </p>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <Field label="联动 nginx 目标">
             <MultiSelect
               options={targets.map(target => ({

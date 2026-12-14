@@ -36,15 +36,16 @@ func New(cfg config.Config, store *repository.Store, cipher *security.Cipher) (*
 	hub := service.NewAgentHub()
 	events := service.NewEventHub()
 	agents := service.NewAgentService(store, hub, cfg.AutoUpdate, cfg.TaskTimeout)
+	instances := service.NewInstanceService()
 	app := &App{
 		cfg:        cfg,
 		store:      store,
 		cipher:     cipher,
 		hub:        hub,
 		events:     events,
-		instances:  service.NewInstanceService(),
+		instances:  instances,
 		agents:     agents,
-		operations: service.NewOperationService(store, agents, events, cfg.NginxBackupKeep),
+		operations: service.NewOperationService(store, agents, events, cfg.NginxBackupKeep, instances),
 	}
 	return app, nil
 }
@@ -71,11 +72,14 @@ func (a *App) Routes() http.Handler {
 			r.Get("/", a.listEnvironments)
 			r.Post("/", a.createEnvironment)
 			r.Put("/reorder", a.reorderEnvironments)
+			r.Post("/test", a.testEnvironmentForm)
+			r.Post("/preview-instances", a.previewEnvironmentInstances)
 			r.Get("/{id}", a.getEnvironment)
 			r.Put("/{id}", a.updateEnvironment)
 			r.Delete("/{id}", a.deleteEnvironment)
 			r.Post("/{id}/copy", a.copyEnvironment)
 			r.Post("/{id}/test", a.testEnvironment)
+			r.Post("/{id}/batch-plan/reset", a.resetEnvironmentBatchPlan)
 			r.Get("/{id}/instances", a.loadInstances)
 		})
 		r.Route("/nginx-targets", func(r chi.Router) {
