@@ -2,6 +2,7 @@ package router
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"nacos-switch-backend/internal/domain"
@@ -95,5 +96,27 @@ func TestNginxTargetRoleCheck(t *testing.T) {
 		Name: "service", AgentID: serviceID, ConfPath: "/etc/nginx/conf.d/service.conf",
 	}, nil); err == nil {
 		t.Fatal("service-only agent must be rejected")
+	}
+}
+
+func TestNginxTargetChangeItemsFollowDialogOrder(t *testing.T) {
+	before := domain.NginxTarget{
+		Name:     "旧目标",
+		AgentID:  1,
+		ConfPath: "/etc/nginx/old.conf",
+		Enabled:  true,
+		Remark:   "旧备注",
+	}
+	after := domain.NginxTarget{
+		Name:     "新目标",
+		AgentID:  2,
+		ConfPath: "/etc/nginx/new.conf",
+		Enabled:  false,
+		Remark:   "新备注",
+	}
+
+	want := []string{"名称", "Agent", "配置文件", "启用", "备注"}
+	if got := nginxTargetChangeItems(before, after); !reflect.DeepEqual(got, want) {
+		t.Fatalf("nginxTargetChangeItems() = %v, want %v", got, want)
 	}
 }

@@ -644,7 +644,7 @@ func normalizeVersion(raw string) (string, error) {
 }
 
 func environmentChangeItems(before, after domain.Environment) []string {
-	changes := make([]string, 0, 13)
+	changes := make([]string, 0, 20)
 	if before.Name != after.Name {
 		changes = append(changes, "名称")
 	}
@@ -662,15 +662,6 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	}
 	if before.Cluster != after.Cluster {
 		changes = append(changes, "集群")
-	}
-	if before.Username != after.Username {
-		changes = append(changes, "用户名")
-	}
-	if before.PasswordCipher != after.PasswordCipher {
-		changes = append(changes, "密码")
-	}
-	if before.AccessTokenCipher != after.AccessTokenCipher {
-		changes = append(changes, "AccessToken")
 	}
 	if before.Parallel != after.Parallel {
 		changes = append(changes, "并发数")
@@ -693,17 +684,26 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	if before.OnlineVerifyMaxAttempts != after.OnlineVerifyMaxAttempts {
 		changes = append(changes, "上线最大检查轮数")
 	}
+	if before.Username != after.Username {
+		changes = append(changes, "用户名")
+	}
+	if before.PasswordCipher != after.PasswordCipher {
+		changes = append(changes, "密码")
+	}
+	if before.AccessTokenCipher != after.AccessTokenCipher {
+		changes = append(changes, "AccessToken")
+	}
+	if !sameBatchPlan(before.BatchPlan, after.BatchPlan) {
+		changes = append(changes, "实例分批计划")
+	}
 	if !sameInt64Slice(before.NginxTargetIDs, after.NginxTargetIDs) {
 		changes = append(changes, "nginx 目标")
-	}
-	if before.Enabled != after.Enabled {
-		changes = append(changes, "启用")
 	}
 	if before.Remark != after.Remark {
 		changes = append(changes, "备注")
 	}
-	if !sameBatchPlan(before.BatchPlan, after.BatchPlan) {
-		changes = append(changes, "实例分批计划")
+	if before.Enabled != after.Enabled {
+		changes = append(changes, "启用")
 	}
 	return changes
 }
