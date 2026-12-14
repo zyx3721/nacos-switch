@@ -342,7 +342,7 @@ export function OperationProgressDialog({
 
   return (
     <Dialog open={operationId !== null} onOpenChange={open => !open && onClose()}>
-      <DialogContent wide className="max-w-[1160px]">
+      <DialogContent wide className="h-[88vh] max-h-[860px] max-w-[1160px]">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2 pr-2">
             <DialogTitle>{finished ? '执行结果' : '执行进度'}</DialogTitle>

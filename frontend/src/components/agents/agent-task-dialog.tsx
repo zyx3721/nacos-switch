@@ -203,71 +203,67 @@ export function AgentTaskDialog({
                   </table>
                 </div>
                 <div className="ns-scroll-visible min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
-                  <table className="ns-data-table w-full table-fixed text-center text-xs">
-                    <colgroup>
-                      <col className="w-[22%]" />
-                      <col className="w-[12%]" />
-                      <col className="w-[12%]" />
-                      <col className="w-[54%]" />
-                    </colgroup>
-                    <tbody className="divide-y divide-[var(--ns-border)]">
-                      {filtered.map(task => {
-                        const meta: { label: string; tone: StatusTone } = statusMeta[
-                          task.status
-                        ] ?? {
-                          label: task.status,
-                          tone: 'slate',
-                        };
-                        const value = taskValue(task) || '-';
-                        return (
-                          <tr key={task.id}>
-                            <td className="whitespace-nowrap px-3 py-2 text-[var(--ns-text-muted)]">
-                              {formatTime(task.createdAt)}
-                            </td>
-                            <td className="px-3 py-2 text-[var(--ns-text)]">
-                              {typeLabel(task.type)}
-                            </td>
-                            <td className="px-3 py-2">
-                              <Badge tone={meta.tone}>{meta.label}</Badge>
-                            </td>
-                            <td className="mono px-3 py-2 text-[var(--ns-text-muted)]">
-                              <button
-                                type="button"
-                                aria-label="查看任务详情"
-                                className="block w-full cursor-pointer"
-                                onClick={() => setActiveTask(task)}
-                              >
-                                <AppTooltip
-                                  label={value}
-                                  wrap
-                                  wrapAlign="center"
-                                  alignText="center"
-                                  maxWidth={520}
-                                  maxHeight={260}
-                                  disabled={activeTask !== null}
-                                  className="block"
+                  {filtered.length === 0 ? (
+                    <div className="flex h-full items-center justify-center px-3 text-center text-xs text-[var(--ns-text-muted)]">
+                      {tasks.length === 0 ? '暂无任务' : '没有匹配的任务'}
+                    </div>
+                  ) : (
+                    <table className="ns-data-table w-full table-fixed text-center text-xs">
+                      <colgroup>
+                        <col className="w-[22%]" />
+                        <col className="w-[12%]" />
+                        <col className="w-[12%]" />
+                        <col className="w-[54%]" />
+                      </colgroup>
+                      <tbody className="divide-y divide-[var(--ns-border)]">
+                        {filtered.map(task => {
+                          const meta: { label: string; tone: StatusTone } = statusMeta[
+                            task.status
+                          ] ?? {
+                            label: task.status,
+                            tone: 'slate',
+                          };
+                          const value = taskValue(task) || '-';
+                          return (
+                            <tr key={task.id}>
+                              <td className="whitespace-nowrap px-3 py-2 text-[var(--ns-text-muted)]">
+                                {formatTime(task.createdAt)}
+                              </td>
+                              <td className="px-3 py-2 text-[var(--ns-text)]">
+                                {typeLabel(task.type)}
+                              </td>
+                              <td className="px-3 py-2">
+                                <Badge tone={meta.tone}>{meta.label}</Badge>
+                              </td>
+                              <td className="mono px-3 py-2 text-[var(--ns-text-muted)]">
+                                <button
+                                  type="button"
+                                  aria-label="查看任务详情"
+                                  className="block w-full cursor-pointer"
+                                  onClick={() => setActiveTask(task)}
                                 >
-                                  <span className="mx-auto block max-w-[420px] truncate">
-                                    {value}
-                                  </span>
-                                </AppTooltip>
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {filtered.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={4}
-                            className="px-3 py-6 text-center text-[var(--ns-text-muted)]"
-                          >
-                            {tasks.length === 0 ? '暂无任务' : '没有匹配的任务'}
-                          </td>
-                        </tr>
-                      ) : null}
-                    </tbody>
-                  </table>
+                                  <AppTooltip
+                                    label={value}
+                                    wrap
+                                    wrapAlign="center"
+                                    alignText="center"
+                                    maxWidth={520}
+                                    maxHeight={260}
+                                    disabled={activeTask !== null}
+                                    className="block"
+                                  >
+                                    <span className="mx-auto block max-w-[420px] truncate">
+                                      {value}
+                                    </span>
+                                  </AppTooltip>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
             )}
