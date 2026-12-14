@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -643,7 +644,7 @@ func normalizeVersion(raw string) (string, error) {
 }
 
 func environmentChangeItems(before, after domain.Environment) []string {
-	changes := make([]string, 0, 12)
+	changes := make([]string, 0, 13)
 	if before.Name != after.Name {
 		changes = append(changes, "名称")
 	}
@@ -701,7 +702,17 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	if before.Remark != after.Remark {
 		changes = append(changes, "备注")
 	}
+	if !sameBatchPlan(before.BatchPlan, after.BatchPlan) {
+		changes = append(changes, "实例分批计划")
+	}
 	return changes
+}
+
+func sameBatchPlan(left, right domain.BatchPlan) bool {
+	if len(left) == 0 && len(right) == 0 {
+		return true
+	}
+	return reflect.DeepEqual(left, right)
 }
 
 func sameInt64Slice(left, right []int64) bool {
