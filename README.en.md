@@ -664,6 +664,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v1.2.7](verchanglog/v1.2.7.md) | 2026-12-11 | Feature: agent multi-role deployment lets one host serve nginx and service with a single instance; role-column log tooltip layout improved |
 | [v1.2.8](verchanglog/v1.2.8.md) | 2026-12-11 | Enhancement: management tables support natural column sorting; the environment dropdown supports drag-to-reorder with persistence |
 | [v1.2.9](verchanglog/v1.2.9.md) | 2026-12-11 | UI: the agent task dialog keeps a fixed layout with an internally scrolling task list; the type dropdown is height-limited with a visible scrollbar |
+| [v1.2.10](verchanglog/v1.2.10.md) | 2026-12-14 | Enhancement: exports across four modules and audit-log clearing are recorded in the audit trail, with an audit-log module filter |
 
 ### Agent
 
