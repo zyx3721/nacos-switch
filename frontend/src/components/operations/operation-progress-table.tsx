@@ -5,7 +5,13 @@ import { verifyTooltip } from '@/lib/operation';
 
 const columnWidths = ['w-[17%]', 'w-[18%]', 'w-[10%]', 'w-[15%]', 'w-[14%]', 'w-[26%]'];
 
-export function OperationProgressTable({ items }: { items: OperationItem[] }) {
+export function OperationProgressTable({
+  items,
+  emptyText = '等待执行结果',
+}: {
+  items: OperationItem[];
+  emptyText?: string;
+}) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ns-border)]">
       <div className="bg-[var(--ns-table-head-bg)] pr-2.5">
@@ -126,7 +132,7 @@ export function OperationProgressTable({ items }: { items: OperationItem[] }) {
                   colSpan={columnWidths.length}
                   className="px-4 py-10 text-center text-sm text-[var(--ns-text-muted)]"
                 >
-                  等待执行结果
+                  {emptyText}
                 </td>
               </tr>
             ) : null}

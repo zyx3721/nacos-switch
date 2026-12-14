@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Activity, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,6 +9,7 @@ import {
   type Operation,
   type OperationItem,
 } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -35,6 +36,8 @@ const emptyVerify = {
   bufferSec: 0,
 };
 
+type StatFilter = 'total' | 'success' | 'skipped' | 'failed';
+
 export function OperationProgressDialog({
   operationId,
   onRetry,
@@ -51,6 +54,7 @@ export function OperationProgressDialog({
   const [counts, setCounts] = useState({ success: 0, skipped: 0, failed: 0, total: 0 });
   const [finished, setFinished] = useState(false);
   const [verify, setVerify] = useState(emptyVerify);
+  const [statFilter, setStatFilter] = useState<StatFilter | null>(null);
   const onVerifiedRef = useRef(onVerified);
 
   useEffect(() => {
@@ -64,6 +68,7 @@ export function OperationProgressDialog({
       setCounts({ success: 0, skipped: 0, failed: 0, total: 0 });
       setFinished(false);
       setVerify(emptyVerify);
+      setStatFilter(null);
       return;
     }
     setOperation(null);
@@ -71,6 +76,7 @@ export function OperationProgressDialog({
     setCounts({ success: 0, skipped: 0, failed: 0, total: 0 });
     setFinished(false);
     setVerify(emptyVerify);
+    setStatFilter(null);
     const unsubscribe = subscribeOperation(operationId, event => {
       if (event.type === 'snapshot') {
         const data = event.data as {
@@ -328,6 +334,11 @@ export function OperationProgressDialog({
         ? `${operation?.action === 'online' ? '实例已上线，' : ''}${roundLabel}，等待 ${verify.remaining} 秒后检查日志${silenceHint}`
         : `正在检查日志（${roundLabel}${silenceHint}）`;
   const offline = operation?.action === 'offline';
+  const filteredItems =
+    statFilter && statFilter !== 'total' ? items.filter(item => item.result === statFilter) : items;
+  const toggleStat = (filter: StatFilter) => {
+    setStatFilter(current => (current === filter ? null : filter));
+  };
 
   return (
     <Dialog open={operationId !== null} onOpenChange={open => !open && onClose()}>
@@ -351,10 +362,34 @@ export function OperationProgressDialog({
         </DialogHeader>
         <DialogBody className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <SummaryTile label="实例总数" value={counts.total || '?'} color="var(--ns-info)" />
-            <SummaryTile label="成功" value={counts.success} color="var(--ns-success)" />
-            <SummaryTile label="跳过" value={counts.skipped} color="var(--ns-warning)" />
-            <SummaryTile label="失败" value={counts.failed} color="var(--ns-danger)" />
+            <SummaryTile
+              label="实例总数"
+              value={counts.total || '?'}
+              color="var(--ns-info)"
+              active={statFilter === 'total'}
+              onClick={() => toggleStat('total')}
+            />
+            <SummaryTile
+              label="成功"
+              value={counts.success}
+              color="var(--ns-success)"
+              active={statFilter === 'success'}
+              onClick={() => toggleStat('success')}
+            />
+            <SummaryTile
+              label="跳过"
+              value={counts.skipped}
+              color="var(--ns-warning)"
+              active={statFilter === 'skipped'}
+              onClick={() => toggleStat('skipped')}
+            />
+            <SummaryTile
+              label="失败"
+              value={counts.failed}
+              color="var(--ns-danger)"
+              active={statFilter === 'failed'}
+              onClick={() => toggleStat('failed')}
+            />
           </div>
           <div>
             <div className="mb-2 flex items-center justify-between text-xs text-[var(--ns-text-muted)]">
@@ -401,7 +436,10 @@ export function OperationProgressDialog({
               {verify.message}
             </div>
           ) : null}
-          <OperationProgressTable items={items} />
+          <OperationProgressTable
+            items={filteredItems}
+            emptyText={items.length === 0 ? '等待执行结果' : '当前筛选条件下暂无结果'}
+          />
         </DialogBody>
         <DialogFooter className="flex-wrap">
           <span className="mr-auto flex items-center gap-1.5 text-xs text-[var(--ns-text-muted)]">
@@ -433,17 +471,28 @@ function SummaryTile({
   label,
   value,
   color,
+  active,
+  onClick,
 }: {
   label: string;
   value: number | string;
   color: string;
+  active: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div className="ns-operation-stat">
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={`按${label}筛选`}
+      onClick={onClick}
+      className={cn('ns-operation-stat', active && 'ns-operation-stat-active')}
+      style={{ '--ns-stat-color': color } as CSSProperties}
+    >
       <span className="text-[11px] text-[var(--ns-text-muted)]">{label}</span>
       <strong className="text-xl font-semibold leading-none" style={{ color }}>
         {value}
       </strong>
-    </div>
+    </button>
   );
 }

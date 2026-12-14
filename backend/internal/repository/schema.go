@@ -187,6 +187,7 @@ var schemaStatements = []string{
 		created_at TEXT NOT NULL DEFAULT ''
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_operation_started ON operation(started_at DESC)`,
+	`CREATE INDEX IF NOT EXISTS idx_operation_status ON operation(status, id DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_operation_env ON operation(env_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_operation_item_op ON operation_item(operation_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_nginx_change_target ON nginx_change(target_id, address)`,

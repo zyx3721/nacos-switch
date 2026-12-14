@@ -41,7 +41,7 @@ export function BackgroundOperationsButton() {
   const activeQuery = useQuery({
     queryKey: ['active-operations'],
     queryFn: () => api.get<ActiveOperationsResponse>('/api/operations/active'),
-    refetchInterval: 3000,
+    refetchInterval: 1000,
     refetchIntervalInBackground: false,
   });
 
@@ -103,7 +103,12 @@ export function BackgroundOperationsButton() {
         >
           <Activity />
           {runningCount > 0 ? (
-            <span className="ns-task-count" aria-label={`${runningCount} 个后台任务`}>
+            <span
+              key={runningCount}
+              className="ns-task-count"
+              aria-live="polite"
+              aria-label={`${runningCount} 个后台任务`}
+            >
               {runningCount > 9 ? '9+' : runningCount}
             </span>
           ) : null}
@@ -190,7 +195,7 @@ function OperationCard({ operation, onOpen }: { operation: Operation; onOpen: ()
       type="button"
       onClick={onOpen}
       className={cn(
-        'ns-task-card group w-full rounded-xl p-3 text-left',
+        'ns-task-card group w-full cursor-pointer rounded-xl p-3 text-left',
         offline && 'ns-task-card-offline'
       )}
       style={{ '--ns-task-accent': accent } as CSSProperties}
