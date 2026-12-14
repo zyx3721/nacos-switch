@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Copy, Layers, Pencil, Plus } from 'lucide-react';
+import { Copy, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { BatchPlan, Environment, NginxTarget } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -65,6 +65,7 @@ export function EnvironmentDialog({
   onOpenChange,
   onChange,
   onOpenBatchPlan,
+  onClearBatchPlan,
   onSave,
 }: {
   open: boolean;
@@ -78,6 +79,7 @@ export function EnvironmentDialog({
   onOpenChange: (open: boolean) => void;
   onChange: <K extends keyof EnvironmentForm>(key: K, value: EnvironmentForm[K]) => void;
   onOpenBatchPlan: () => void;
+  onClearBatchPlan: () => void;
   onSave: () => void;
 }) {
   const update = <K extends keyof EnvironmentForm>(key: K, value: EnvironmentForm[K]) =>
@@ -297,6 +299,17 @@ export function EnvironmentDialog({
                 {testing ? <Spinner /> : <Layers />}
                 配置分批
               </Button>
+              {batchPlanCount > 0 ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="ns-btn-danger"
+                  onClick={onClearBatchPlan}
+                  disabled={saving || testing}
+                >
+                  <Trash2 /> 清除分批
+                </Button>
+              ) : null}
               <span className="text-xs text-[var(--ns-text-muted)]">
                 {form.serverUrl.trim()
                   ? '可选：为多实例服务固定分组，配置后点击实例自动选中同组'

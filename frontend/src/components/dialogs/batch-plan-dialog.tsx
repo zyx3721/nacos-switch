@@ -185,6 +185,15 @@ export function BatchPlanDialog({
     });
   };
 
+  const removeService = (serviceName: string) => {
+    setDraft(previous => {
+      const next = { ...previous };
+      delete next[serviceName];
+      return next;
+    });
+    toast.success(`已移除 ${serviceName} 的分批配置，应用分组后生效`);
+  };
+
   const clearDragState = () => {
     setDragItem(null);
     setDragOver(null);
@@ -245,6 +254,11 @@ export function BatchPlanDialog({
                   <p className="mt-1 break-all text-xs">{missing.join('；')}</p>
                 </div>
               ) : null}
+              {Object.keys(draft).length === 0 ? (
+                <div className="rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-4 py-8 text-center text-sm text-[var(--ns-text-muted)]">
+                  已移除全部分批服务，点击「应用分组」将清除该环境的计划
+                </div>
+              ) : null}
               {services.map(serviceName => {
                 const current = draft[serviceName];
                 if (!current) return null;
@@ -276,6 +290,14 @@ export function BatchPlanDialog({
                           onClick={() => addGroup(serviceName)}
                         >
                           <Plus /> 新增分组
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="ns-btn-danger"
+                          onClick={() => removeService(serviceName)}
+                        >
+                          <Trash2 /> 移除分批
                         </Button>
                       </div>
                     </div>

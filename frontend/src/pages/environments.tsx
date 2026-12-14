@@ -42,6 +42,7 @@ export function EnvironmentsPage() {
   const [sort, setSort] = useState<SortState<EnvironmentSortKey>>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [batchPlanOpen, setBatchPlanOpen] = useState(false);
+  const [clearBatchPlanOpen, setClearBatchPlanOpen] = useState(false);
   const [copyPlanSource, setCopyPlanSource] = useState<Environment | null>(null);
   const [copyPlanSelected, setCopyPlanSelected] = useState(false);
 
@@ -145,6 +146,7 @@ export function EnvironmentsPage() {
 
   const resetTestState = () => {
     setBatchPlanOpen(false);
+    setClearBatchPlanOpen(false);
   };
 
   const openCreate = () => {
@@ -379,6 +381,7 @@ export function EnvironmentsPage() {
             envId: editing?.id ?? null,
           });
         }}
+        onClearBatchPlan={() => setClearBatchPlanOpen(true)}
         onSave={() => saveMutation.mutate()}
       />
 
@@ -402,6 +405,21 @@ export function EnvironmentsPage() {
           const source = copyPlanSource;
           setCopyPlanSource(null);
           if (source) openCopyWithPlan(source, copyBatchPlan);
+        }}
+      />
+
+      <ConfirmDialog
+        open={clearBatchPlanOpen}
+        title="清除实例分批计划"
+        description="清除后相关服务恢复手动选择"
+        detail={`确定清除环境「${editing?.name || form.name || '当前环境'}」的全部分批计划吗？保存环境后生效`}
+        confirmText="确认清除"
+        busy={false}
+        onOpenChange={open => !open && setClearBatchPlanOpen(false)}
+        onConfirm={() => {
+          update('batchPlan', {});
+          setClearBatchPlanOpen(false);
+          toast.success('分批计划已清除，保存环境后生效');
         }}
       />
 
