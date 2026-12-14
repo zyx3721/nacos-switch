@@ -674,6 +674,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v1.2.9](verchanglog/v1.2.9.md) | 2026-12-11 | UI: the agent task dialog keeps a fixed layout with an internally scrolling task list; the type dropdown is height-limited with a visible scrollbar |
 | [v1.2.10](verchanglog/v1.2.10.md) | 2026-12-14 | Enhancement: exports across four modules and audit-log clearing are recorded in the audit trail, with an audit-log module filter |
 | [v1.3.0](verchanglog/v1.3.0.md) | 2026-12-14 | Feature: header background tasks and global progress dialog, instance-level concurrency with automatic conflict skipping, progress-card filtering and dialog layout improvements |
+| [v1.4.0](verchanglog/v1.4.0.md) | 2026-12-15 | Feature: fixed batch plans and strict ordering for multiple instances of one service, drag groups and addresses, copy/clear batch plans; batch-plan audit, table truncation and unified tooltips |
 
 ### Agent
 
