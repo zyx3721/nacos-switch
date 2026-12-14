@@ -291,7 +291,6 @@ export function EnvironmentDialog({
                 {batchPlanCount > 0 ? `已配置 ${batchPlanCount} 个服务` : '未配置'}
               </span>
               <Button
-                variant="outline"
                 size="sm"
                 onClick={onOpenBatchPlan}
                 disabled={!form.serverUrl.trim() || saving || testing}
