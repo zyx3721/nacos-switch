@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Layers, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
+import { GripVertical, Layers, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type BatchPlan, type Instance, type InstanceLoadResult } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -41,6 +42,8 @@ export function BatchPlanDialog({
 }) {
   const [draft, setDraft] = useState<DraftMap>({});
   const [missing, setMissing] = useState<string[]>([]);
+  const [dragItem, setDragItem] = useState<{ serviceName: string; index: number } | null>(null);
+  const [dragOver, setDragOver] = useState<{ serviceName: string; index: number } | null>(null);
 
   const preview = useQuery({
     queryKey: [
@@ -170,6 +173,23 @@ export function BatchPlanDialog({
     }));
   };
 
+  const reorderGroups = (serviceName: string, from: number, to: number) => {
+    if (from === to) return;
+    setDraft(previous => {
+      const current = previous[serviceName];
+      if (!current) return previous;
+      const groups = [...current.groups];
+      const [moved] = groups.splice(from, 1);
+      groups.splice(to, 0, moved);
+      return { ...previous, [serviceName]: { ...current, groups } };
+    });
+  };
+
+  const clearDragState = () => {
+    setDragItem(null);
+    setDragOver(null);
+  };
+
   const save = () => {
     if (errors.length > 0) {
       toast.error('请先修正分批配置中的问题');
@@ -194,7 +214,8 @@ export function BatchPlanDialog({
             实例分批配置
           </DialogTitle>
           <DialogDescription>
-            {form.name || '当前环境'} · 仅显示实例数大于 1 的服务；分组顺序即批次顺序
+            {form.name || '当前环境'} · 仅显示实例数大于 1
+            的服务；分组顺序即批次顺序，拖动分组左侧手柄可调整
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
@@ -262,12 +283,63 @@ export function BatchPlanDialog({
                       {current.groups.map((group, groupIndex) => (
                         <div
                           key={groupIndex}
-                          className="rounded-lg border border-[var(--ns-border)] bg-[var(--ns-popover-bg)] p-2.5"
+                          className={cn(
+                            'rounded-lg border border-[var(--ns-border)] bg-[var(--ns-popover-bg)] p-2.5 transition',
+                            dragOver?.serviceName === serviceName &&
+                              dragOver.index === groupIndex &&
+                              'border-[var(--ns-accent)] bg-[var(--ns-accent-soft)]',
+                            dragItem?.serviceName === serviceName &&
+                              dragItem.index === groupIndex &&
+                              'opacity-50'
+                          )}
+                          onDragOver={event => {
+                            if (!dragItem || dragItem.serviceName !== serviceName) return;
+                            event.preventDefault();
+                            event.dataTransfer.dropEffect = 'move';
+                            if (dragOver?.index !== groupIndex) {
+                              setDragOver({ serviceName, index: groupIndex });
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (
+                              dragOver?.serviceName === serviceName &&
+                              dragOver.index === groupIndex
+                            ) {
+                              setDragOver(null);
+                            }
+                          }}
+                          onDrop={event => {
+                            event.preventDefault();
+                            if (dragItem?.serviceName === serviceName) {
+                              reorderGroups(serviceName, dragItem.index, groupIndex);
+                            }
+                            clearDragState();
+                          }}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[var(--ns-text)]">
-                              第 {groupIndex + 1} 批
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                draggable
+                                aria-label={`拖动调整第 ${groupIndex + 1} 批顺序`}
+                                title="拖动调整批次顺序"
+                                className="cursor-grab rounded p-0.5 text-[var(--ns-text-muted)] transition hover:bg-[var(--ns-accent-soft)] hover:text-[var(--ns-accent)] active:cursor-grabbing"
+                                onDragStart={event => {
+                                  event.dataTransfer.effectAllowed = 'move';
+                                  event.dataTransfer.setData(
+                                    'text/plain',
+                                    `${serviceName}:${groupIndex}`
+                                  );
+                                  setDragItem({ serviceName, index: groupIndex });
+                                }}
+                                onDragEnd={clearDragState}
+                              >
+                                <GripVertical className="h-3.5 w-3.5" />
+                              </button>
+                              <span className="text-xs font-semibold text-[var(--ns-text)]">
+                                第 {groupIndex + 1} 批
+                              </span>
+                            </div>
                             <div className="flex items-center gap-1.5">
                               <Badge tone="slate">{group.length} 个</Badge>
                               {current.groups.length > 2 ? (
