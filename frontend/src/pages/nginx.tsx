@@ -475,8 +475,18 @@ export function NginxPage() {
                           indexDescending
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                        {target.name}
+                      <td className="px-4 py-3 text-[var(--ns-text-muted)]">
+                        <AppTooltip
+                          label={target.name}
+                          wrap
+                          wrapAlign="center"
+                          maxWidth={360}
+                          className="block"
+                        >
+                          <span className="mx-auto block max-w-[240px] truncate">
+                            {target.name}
+                          </span>
+                        </AppTooltip>
                       </td>
                       <td className="px-4 py-3">
                         <AppTooltip label={target.agentStatus === 'online' ? '在线' : '离线'}>
@@ -503,7 +513,13 @@ export function NginxPage() {
                         </AppTooltip>
                       </td>
                       <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                        <AppTooltip label={target.remark} wrap wrapAlign="center" className="block">
+                        <AppTooltip
+                          label={target.remark}
+                          wrap
+                          wrapAlign="center"
+                          maxWidth={360}
+                          className="block"
+                        >
                           <span className="mx-auto block max-w-[240px] truncate">
                             {target.remark || '-'}
                           </span>

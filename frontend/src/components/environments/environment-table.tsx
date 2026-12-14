@@ -126,8 +126,16 @@ export function EnvironmentTable({
                     indexDescending
                   )}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                  {environment.name}
+                <td className="px-4 py-3 text-[var(--ns-text-muted)]">
+                  <AppTooltip
+                    label={environment.name}
+                    wrap
+                    wrapAlign="center"
+                    maxWidth={360}
+                    className="block"
+                  >
+                    <span className="mx-auto block max-w-[200px] truncate">{environment.name}</span>
+                  </AppTooltip>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
                   {environment.version}
@@ -159,8 +167,14 @@ export function EnvironmentTable({
                   <EnabledTag enabled={environment.enabled} />
                 </td>
                 <td className="px-4 py-3 text-[var(--ns-text-muted)]">
-                  <AppTooltip label={environment.remark || undefined} wrap className="block">
-                    <span className="mx-auto block max-w-[240px] truncate">
+                  <AppTooltip
+                    label={environment.remark || undefined}
+                    wrap
+                    wrapAlign="center"
+                    maxWidth={360}
+                    className="block"
+                  >
+                    <span className="mx-auto block max-w-[200px] truncate">
                       {environment.remark || '-'}
                     </span>
                   </AppTooltip>
