@@ -52,7 +52,20 @@ export function EnvironmentTable({
   return (
     <>
       <div className="ns-table-scroll">
-        <table className="ns-data-table w-full min-w-[1280px] text-center text-sm">
+        <table className="ns-data-table w-full min-w-[1280px] table-fixed text-center text-sm">
+          <colgroup>
+            <col className="w-[5%]" />
+            <col className="w-[9%]" />
+            <col className="w-[5%]" />
+            <col className="w-[15%]" />
+            <col className="w-[8%]" />
+            <col className="w-[11%]" />
+            <col className="w-[7%]" />
+            <col className="w-[7%]" />
+            <col className="w-[6%]" />
+            <col className="w-[9%]" />
+            <col className="w-[18%]" />
+          </colgroup>
           <thead className="sticky top-0 z-10 bg-[var(--ns-table-head-bg)] text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
             <tr>
               <SortableHeader
@@ -60,7 +73,7 @@ export function EnvironmentTable({
                 column="index"
                 sort={sort}
                 onSort={onSort}
-                className="w-14 px-4 py-3 font-semibold"
+                className="px-4 py-3 font-semibold"
               />
               <SortableHeader
                 label="名称"
@@ -105,7 +118,7 @@ export function EnvironmentTable({
                 className="px-4 py-3 font-semibold"
               />
               <th className="px-4 py-3 font-semibold">nginx 目标</th>
-              <th className="w-28 px-4 py-3 font-semibold">状态</th>
+              <th className="px-4 py-3 font-semibold">状态</th>
               <SortableHeader
                 label="备注"
                 column="remark"
@@ -113,7 +126,7 @@ export function EnvironmentTable({
                 onSort={onSort}
                 className="px-4 py-3 font-semibold"
               />
-              <th className="w-[236px] px-4 py-3 font-semibold">操作</th>
+              <th className="px-4 py-3 font-semibold">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--ns-border)]">
@@ -134,23 +147,63 @@ export function EnvironmentTable({
                     maxWidth={360}
                     className="block"
                   >
-                    <span className="mx-auto block max-w-[200px] truncate">{environment.name}</span>
+                    <span className="mx-auto block max-w-[120px] truncate">{environment.name}</span>
                   </AppTooltip>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
                   {environment.version}
                 </td>
-                <td className="mono whitespace-nowrap px-4 py-3 text-xs text-[var(--ns-text)]">
-                  {environment.serverUrl}
+                <td className="mono px-4 py-3 text-xs text-[var(--ns-text)]">
+                  <AppTooltip
+                    label={environment.serverUrl}
+                    wrap
+                    wrapAlign="center"
+                    maxWidth={360}
+                    className="block"
+                  >
+                    <span className="mx-auto block max-w-[200px] truncate">
+                      {environment.serverUrl}
+                    </span>
+                  </AppTooltip>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                  {environment.namespace}
+                <td className="px-4 py-3 text-[var(--ns-text-muted)]">
+                  <AppTooltip
+                    label={environment.namespace || undefined}
+                    wrap
+                    wrapAlign="center"
+                    maxWidth={260}
+                    className="block"
+                  >
+                    <span className="mx-auto block max-w-[96px] truncate">
+                      {environment.namespace || '-'}
+                    </span>
+                  </AppTooltip>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                  {environment.group}
+                <td className="px-4 py-3 text-[var(--ns-text-muted)]">
+                  <AppTooltip
+                    label={environment.group || undefined}
+                    wrap
+                    wrapAlign="center"
+                    maxWidth={260}
+                    className="block"
+                  >
+                    <span className="mx-auto block max-w-[120px] truncate">
+                      {environment.group || '-'}
+                    </span>
+                  </AppTooltip>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                  {environment.cluster}
+                <td className="px-4 py-3 text-[var(--ns-text-muted)]">
+                  <AppTooltip
+                    label={environment.cluster || undefined}
+                    wrap
+                    wrapAlign="center"
+                    maxWidth={260}
+                    className="block"
+                  >
+                    <span className="mx-auto block max-w-[100px] truncate">
+                      {environment.cluster || '-'}
+                    </span>
+                  </AppTooltip>
                 </td>
                 <td className="px-4 py-3">
                   <AppTooltip
@@ -174,7 +227,7 @@ export function EnvironmentTable({
                     maxWidth={360}
                     className="block"
                   >
-                    <span className="mx-auto block max-w-[200px] truncate">
+                    <span className="mx-auto block max-w-[120px] truncate">
                       {environment.remark || '-'}
                     </span>
                   </AppTooltip>
