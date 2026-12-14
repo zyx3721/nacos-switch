@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { GripVertical, Layers, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -44,6 +44,14 @@ export function BatchPlanDialog({
   const [missing, setMissing] = useState<string[]>([]);
   const [dragItem, setDragItem] = useState<{ serviceName: string; index: number } | null>(null);
   const [dragOver, setDragOver] = useState<{ serviceName: string; index: number } | null>(null);
+  const [addressDrag, setAddressDrag] = useState<{
+    serviceName: string;
+    address: string;
+  } | null>(null);
+  const [addressOver, setAddressOver] = useState<{
+    serviceName: string;
+    index: number;
+  } | null>(null);
 
   const preview = useQuery({
     queryKey: [
@@ -191,12 +199,20 @@ export function BatchPlanDialog({
       delete next[serviceName];
       return next;
     });
-    toast.success(`已移除 ${serviceName} 的分批配置，应用分组后生效`);
   };
 
   const clearDragState = () => {
     setDragItem(null);
     setDragOver(null);
+    setAddressDrag(null);
+    setAddressOver(null);
+  };
+
+  const startAddressDrag = (serviceName: string, address: string) => {
+    setDragItem(null);
+    setDragOver(null);
+    setAddressOver(null);
+    setAddressDrag({ serviceName, address });
   };
 
   const save = () => {
@@ -224,7 +240,7 @@ export function BatchPlanDialog({
           </DialogTitle>
           <DialogDescription>
             {form.name || '当前环境'} · 仅显示实例数大于 1
-            的服务；分组顺序即批次顺序，拖动分组左侧手柄可调整
+            的服务；分组顺序即批次顺序，拖动分组左侧手柄可调整；按住地址卡片可拖到其他批次
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
@@ -262,6 +278,8 @@ export function BatchPlanDialog({
               {services.map(serviceName => {
                 const current = draft[serviceName];
                 if (!current) return null;
+                const isAddressTarget = (index: number) =>
+                  addressOver?.serviceName === serviceName && addressOver.index === index;
                 return (
                   <section
                     key={serviceName}
@@ -310,28 +328,55 @@ export function BatchPlanDialog({
                             dragOver?.serviceName === serviceName &&
                               dragOver.index === groupIndex &&
                               'border-[var(--ns-accent)] bg-[var(--ns-accent-soft)]',
+                            isAddressTarget(groupIndex) &&
+                              'border-[var(--ns-accent)] bg-[var(--ns-accent-soft)] ring-1 ring-[var(--ns-accent)]',
                             dragItem?.serviceName === serviceName &&
                               dragItem.index === groupIndex &&
                               'opacity-50'
                           )}
                           onDragOver={event => {
-                            if (!dragItem || dragItem.serviceName !== serviceName) return;
+                            if (dragItem?.serviceName === serviceName) {
+                              event.preventDefault();
+                              event.dataTransfer.dropEffect = 'move';
+                              if (dragOver?.index !== groupIndex) {
+                                setDragOver({ serviceName, index: groupIndex });
+                              }
+                              return;
+                            }
+                            if (addressDrag?.serviceName !== serviceName) return;
                             event.preventDefault();
                             event.dataTransfer.dropEffect = 'move';
-                            if (dragOver?.index !== groupIndex) {
-                              setDragOver({ serviceName, index: groupIndex });
+                            if (
+                              addressOver?.serviceName !== serviceName ||
+                              addressOver.index !== groupIndex
+                            ) {
+                              setAddressOver({ serviceName, index: groupIndex });
                             }
                           }}
-                          onDragLeave={() => {
+                          onDragLeave={event => {
+                            if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                              return;
+                            }
                             if (
                               dragOver?.serviceName === serviceName &&
                               dragOver.index === groupIndex
                             ) {
                               setDragOver(null);
                             }
+                            if (
+                              addressOver?.serviceName === serviceName &&
+                              addressOver.index === groupIndex
+                            ) {
+                              setAddressOver(null);
+                            }
                           }}
                           onDrop={event => {
                             event.preventDefault();
+                            if (addressDrag?.serviceName === serviceName) {
+                              moveAddress(serviceName, addressDrag.address, groupIndex);
+                              clearDragState();
+                              return;
+                            }
                             if (dragItem?.serviceName === serviceName) {
                               reorderGroups(serviceName, dragItem.index, groupIndex);
                             }
@@ -383,6 +428,12 @@ export function BatchPlanDialog({
                                 address={address}
                                 groupIndex={groupIndex}
                                 groupCount={current.groups.length}
+                                dragging={
+                                  addressDrag?.serviceName === serviceName &&
+                                  addressDrag.address === address
+                                }
+                                onDragStart={() => startAddressDrag(serviceName, address)}
+                                onDragEnd={clearDragState}
                                 onChange={target => moveAddress(serviceName, address, target)}
                               />
                             ))}
@@ -396,7 +447,34 @@ export function BatchPlanDialog({
                       ))}
                     </div>
                     {current.unassigned.length > 0 ? (
-                      <div className="mt-2 rounded-lg border border-[var(--ns-warning)] bg-[color-mix(in_srgb,var(--ns-warning)_8%,transparent)] p-2.5">
+                      <div
+                        className={cn(
+                          'mt-2 rounded-lg border p-2.5 transition',
+                          isAddressTarget(-1)
+                            ? 'border-[var(--ns-accent)] bg-[var(--ns-accent-soft)] ring-1 ring-[var(--ns-accent)]'
+                            : 'border-[var(--ns-warning)] bg-[color-mix(in_srgb,var(--ns-warning)_8%,transparent)]'
+                        )}
+                        onDragOver={event => {
+                          if (addressDrag?.serviceName !== serviceName) return;
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = 'move';
+                          if (!isAddressTarget(-1)) {
+                            setAddressOver({ serviceName, index: -1 });
+                          }
+                        }}
+                        onDragLeave={event => {
+                          if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                            return;
+                          }
+                          if (isAddressTarget(-1)) setAddressOver(null);
+                        }}
+                        onDrop={event => {
+                          if (addressDrag?.serviceName !== serviceName) return;
+                          event.preventDefault();
+                          moveAddress(serviceName, addressDrag.address, -1);
+                          clearDragState();
+                        }}
+                      >
                         <p className="text-xs font-semibold text-[var(--ns-warning)]">
                           未分组 · {current.unassigned.length} 个
                         </p>
@@ -407,6 +485,12 @@ export function BatchPlanDialog({
                               address={address}
                               groupIndex={-1}
                               groupCount={current.groups.length}
+                              dragging={
+                                addressDrag?.serviceName === serviceName &&
+                                addressDrag.address === address
+                              }
+                              onDragStart={() => startAddressDrag(serviceName, address)}
+                              onDragEnd={clearDragState}
                               onChange={target => moveAddress(serviceName, address, target)}
                             />
                           ))}
@@ -449,17 +533,58 @@ function AddressRow({
   address,
   groupIndex,
   groupCount,
+  dragging,
+  onDragStart,
+  onDragEnd,
   onChange,
 }: {
   address: string;
   groupIndex: number;
   groupCount: number;
+  dragging: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
   onChange: (target: number) => void;
 }) {
+  const selectDragBlocked = useRef(false);
   return (
-    <div className="flex items-center justify-between gap-2 rounded-md border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-2 py-1.5">
-      <span className="mono min-w-0 truncate text-[11px] text-[var(--ns-text)]">{address}</span>
-      <div className="w-[108px] shrink-0">
+    <div
+      draggable
+      title="按住拖动到其他批次"
+      onMouseDown={event => {
+        selectDragBlocked.current = Boolean(
+          (event.target as HTMLElement).closest('[data-address-select]')
+        );
+      }}
+      onDragStart={event => {
+        if (selectDragBlocked.current) {
+          event.preventDefault();
+          return;
+        }
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', address);
+        onDragStart();
+      }}
+      onDragEnd={() => {
+        selectDragBlocked.current = false;
+        onDragEnd();
+      }}
+      className={cn(
+        'group flex select-none items-center justify-between gap-2 rounded-md border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-2 py-1.5 transition',
+        dragging
+          ? 'cursor-grabbing opacity-40 ring-1 ring-[var(--ns-accent)]'
+          : 'cursor-grab hover:border-[var(--ns-accent)]'
+      )}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <GripVertical className="h-3.5 w-3.5 shrink-0 text-[var(--ns-text-muted)] transition group-hover:text-[var(--ns-accent)]" />
+        <span className="mono min-w-0 truncate text-[11px] text-[var(--ns-text)]">{address}</span>
+      </div>
+      <div
+        data-address-select
+        className="w-[108px] shrink-0 cursor-default"
+        onDragStart={event => event.stopPropagation()}
+      >
         <Select
           aria-label={`${address} 所属分组`}
           value={String(groupIndex)}
