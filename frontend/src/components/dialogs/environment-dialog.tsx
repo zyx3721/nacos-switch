@@ -364,18 +364,20 @@ export function EnvironmentDialog({
               </span>
             </div>
           </FormRow>
-          <FormRow
-            label="发布联动校验"
-            hint="开启后，所选实例必须全部离线才能打开发布联动；关闭后允许在线实例创建发布申请"
-          >
-            <div className="flex items-center gap-3 pt-1.5">
-              <Switch
-                checked={form.spugRequireOffline}
-                onChange={value => update('spugRequireOffline', value)}
-                label="服务实例下线后才能执行"
-              />
-            </div>
-          </FormRow>
+          {spugDeployCount > 0 ? (
+            <FormRow label="发布联动校验">
+              <div className="flex flex-wrap items-center gap-3 pt-1.5">
+                <Switch
+                  checked={form.spugRequireOffline}
+                  onChange={value => update('spugRequireOffline', value)}
+                  label="服务实例下线后才能执行"
+                />
+                <span className="text-xs text-[var(--ns-text-muted)]">
+                  开启后，所选实例必须全部离线才能打开发布联动；关闭后允许在线实例创建发布申请
+                </span>
+              </div>
+            </FormRow>
+          ) : null}
           <FormRow
             label="nginx 目标"
             hint="批量上下线时默认联动的 nginx 目标，可多选；执行时可更换"
