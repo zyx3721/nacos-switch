@@ -113,7 +113,7 @@ export function SpugReleaseLogsDialog({
             关闭后可在顶栏「后台任务」继续查看
           </span>
           {full ? (
-            <Button variant="outline" onClick={() => setFull(false)}>
+            <Button variant="outline" className="ns-btn-blue-soft" onClick={() => setFull(false)}>
               返回实时日志
             </Button>
           ) : logs.data?.truncated ? (
