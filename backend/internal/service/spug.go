@@ -239,7 +239,7 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 	if err != nil {
 		return SpugPreviewResult{}, err
 	}
-	if !domain.HasSpugServiceBindings(env.SpugBindings) {
+	if len(env.SpugBindings) == 0 {
 		return SpugPreviewResult{}, errors.New("环境未配置服务与 Spug 发布配置的映射")
 	}
 	if len(instances) == 0 {

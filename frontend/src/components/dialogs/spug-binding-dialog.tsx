@@ -276,6 +276,7 @@ export function SpugBindingDialog({
     const seen = new Set<string>();
     for (const appId of order) {
       const rows = rowsByApp[appId] ?? [];
+      if (rows.length === 0) continue;
       const appName = apps.data?.items.find(app => app.id === appId)?.name ?? `#${appId}`;
       const serviceDeploys: Record<string, number> = {};
       for (const row of rows) {
@@ -315,7 +316,7 @@ export function SpugBindingDialog({
             ) : null}
           </div>
           <DialogDescription>
-            按 Spug 应用分组绑定 Nacos 服务与发布配置，拖动应用卡片左侧手柄可调整顺序
+            按 Spug 应用分组绑定 Nacos 服务与发布配置，拖动卡片可调整顺序；仅已绑定服务的应用会保存顺序
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex min-h-0 flex-1 flex-col overflow-hidden">
