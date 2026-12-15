@@ -35,6 +35,14 @@ const emptyForm: Form = {
   cacheMinutes: 60,
 };
 
+function formatLocalTime(value: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
 export function SpugConfigDialog({
   open,
   onOpenChange,
@@ -116,7 +124,10 @@ export function SpugConfigDialog({
 
   const test = useMutation({
     mutationFn: () => api.post<SpugVersionInfo>('/api/spug/test', form),
-    onSuccess: () => toast.success('测试连接成功'),
+    onSuccess: () => {
+      toast.success('测试连接成功');
+      void queryClient.invalidateQueries({ queryKey: ['spug-config'] });
+    },
     onError: error => toast.error((error as Error).message),
   });
 
@@ -198,7 +209,7 @@ export function SpugConfigDialog({
               />
               <span className="text-xs text-[var(--ns-text-muted)]">
                 {config.data?.lastCheckAt
-                  ? `最近测试：${config.data.lastCheckAt}`
+                  ? `最近测试：${formatLocalTime(config.data.lastCheckAt)}`
                   : '尚未测试连接'}
               </span>
             </div>
