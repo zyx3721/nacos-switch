@@ -101,7 +101,7 @@ export function auditRangeBoundary(
 
 export function auditSearchText(item: AuditEntry): string {
   return [
-    formatAuditTime(item.at),
+    formatAuditTime(item.at, true),
     auditModuleLabel(item.module),
     item.action,
     item.target,

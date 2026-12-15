@@ -26,7 +26,7 @@ import { AuditDateRangePicker } from '@/components/audit/audit-date-range-picker
 import { AuditDetailsDialog } from '@/components/audit/audit-details-dialog';
 
 const auditExportColumns: ExportColumn<AuditEntry>[] = [
-  { id: 'time', header: '时间', value: item => formatAuditTime(item.at) },
+  { id: 'time', header: '时间', value: item => formatAuditTime(item.at, true) },
   { id: 'module', header: '模块', value: item => auditModuleLabel(item.module) },
   { id: 'action', header: '操作', value: item => item.action || '-' },
   { id: 'target', header: '目标', value: item => item.target || '-' },
@@ -269,17 +269,7 @@ export function AuditPage() {
                 </colgroup>
                 <thead className="sticky top-0 z-10 bg-[var(--ns-table-head-bg)] text-center text-xs font-semibold text-[var(--ns-text-muted)]">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">
-                      <AppTooltip
-                        label="浏览器本地时区，格式：YYYY/MM/DD HH:mm；详情显示到秒"
-                        placement="top"
-                      >
-                        <span className="inline-flex items-center gap-1">
-                          时间
-                          <Info className="h-3 w-3 text-[var(--ns-text-muted)]" />
-                        </span>
-                      </AppTooltip>
-                    </th>
+                    <th className="px-4 py-3 font-semibold">时间</th>
                     <th className="px-4 py-3 font-semibold">模块</th>
                     <th className="px-4 py-3 font-semibold">操作</th>
                     <th className="px-4 py-3 font-semibold">目标</th>
@@ -295,7 +285,7 @@ export function AuditPage() {
                     return (
                       <tr key={item.id} className="ns-table-row-hover">
                         <td className="whitespace-nowrap px-4 py-3 text-[var(--ns-text-muted)]">
-                          {formatAuditTime(item.at)}
+                          {formatAuditTime(item.at, true)}
                         </td>
                         <td className="px-4 py-3">
                           <Badge tone={auditModuleTone(item.module)}>
