@@ -71,6 +71,7 @@ type SpugConfig struct {
 	PasswordCipher string `json:"-"`
 	Version        string `json:"version"`
 	Enabled        bool   `json:"enabled"`
+	CacheMinutes   int    `json:"cacheMinutes"`
 	HasPassword    bool   `json:"hasPassword"`
 	LastCheckAt    string `json:"lastCheckAt"`
 	UpdatedAt      string `json:"updatedAt"`

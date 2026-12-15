@@ -1297,7 +1297,7 @@ server {
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/spug/config` | 读取 Spug 连接配置，凭据只返回是否已设置 |
-| PUT | `/api/spug/config` | 保存地址、用户名、密码、版本策略与启用状态 |
+| PUT | `/api/spug/config` | 保存地址、用户名、密码、版本策略、缓存时长与启用状态 |
 | POST | `/api/spug/test` | 登录并探测 Spug 版本与能力，返回 `family`、`endpoint`、`capabilities` |
 | GET | `/api/spug/apps` | 获取 Spug 应用列表与版本信息 |
 | GET | `/api/spug/deploys?appId=` | 获取指定应用的发布配置 |
@@ -1306,6 +1306,12 @@ server {
 | POST | `/api/spug/release/preview` | 传 `envId` 与 `instances`，返回服务匹配、主机状态、告警与可复用申请 |
 | POST | `/api/spug/release` | 按匹配结果创建发布申请，支持 `name`、`desc`、`branch`、`commit`、`tag` |
 | GET | `/api/spug/release/{requestId}` | 查询 Spug 发布申请状态 |
+
+Spug 连接配置支持 `cacheMinutes`：
+
+- 含义：Spug 客户端与登录 Token 的缓存时长，单位为分钟
+- 范围：`1-1440`，默认 `60`
+- 保存配置后缓存立即失效，下次请求重新登录并探测；未到期的请求复用缓存客户端
 
 环境新增/更新请求支持可选字段：
 
@@ -1342,7 +1348,7 @@ server {
 | `nginx_change` | 目标、批次、地址、类型、行号、备份文件、状态 |
 | `audit_log` | 时间、模块、来源 IP、操作、目标、详情、结果、关联批次 ID |
 | `app_secret` | 凭据加密密钥（首次启动生成并持久化） |
-| `spug_config` | Spug 地址、用户名、加密密码、版本策略、启用状态与最近测试时间 |
+| `spug_config` | Spug 地址、用户名、加密密码、版本策略、缓存时长、启用状态与最近测试时间 |
 | `spug_release_link` | 环境、批次、Spug 应用/发布配置、申请单号、目标主机、版本、状态与来源 IP |
 
 所有时间使用 UTC RFC3339 字符串；SQLite 开启 WAL、`busy_timeout=5000`、`foreign_keys=ON`。

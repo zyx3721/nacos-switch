@@ -57,6 +57,7 @@ export type SpugConfig = {
   username: string;
   version: 'auto' | '3.x' | '4.x' | string;
   enabled: boolean;
+  cacheMinutes: number;
   hasPassword: boolean;
   lastCheckAt: string;
   updatedAt: string;

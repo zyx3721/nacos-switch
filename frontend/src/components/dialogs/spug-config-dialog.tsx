@@ -23,6 +23,7 @@ type Form = {
   password: string;
   version: 'auto' | '3.x' | '4.x';
   enabled: boolean;
+  cacheMinutes: number;
 };
 
 const emptyForm: Form = {
@@ -31,6 +32,7 @@ const emptyForm: Form = {
   password: '',
   version: 'auto',
   enabled: false,
+  cacheMinutes: 60,
 };
 
 export function SpugConfigDialog({
@@ -65,6 +67,7 @@ export function SpugConfigDialog({
           ? config.data.version
           : 'auto',
       enabled: config.data.enabled,
+      cacheMinutes: config.data.cacheMinutes ?? 60,
     });
     setLoaded(true);
   }, [open, config.data, loaded]);
@@ -98,6 +101,10 @@ export function SpugConfigDialog({
     }
     if (!isSpugUrl(form.baseUrl.trim())) {
       toast.error('Spug 地址格式不正确');
+      return false;
+    }
+    if (form.cacheMinutes < 1 || form.cacheMinutes > 1440) {
+      toast.error('缓存时长必须在 1-1440 分钟之间');
       return false;
     }
     return true;
@@ -162,6 +169,24 @@ export function SpugConfigDialog({
               value={form.password}
               onChange={event => update('password', event.target.value)}
               placeholder={config.data?.hasPassword ? '已设置，留空保持不变' : '请输入密码'}
+            />
+          </FormRow>
+          <FormRow
+            label="缓存时长"
+            hint="Spug 客户端与 Token 的缓存时长，单位为分钟，范围为：1-1440，默认 60"
+          >
+            <Input
+              type="number"
+              min={1}
+              max={1440}
+              value={form.cacheMinutes}
+              onChange={event => update('cacheMinutes', Number(event.target.value))}
+              onBlur={() => {
+                const value = Number.isFinite(form.cacheMinutes)
+                  ? Math.trunc(form.cacheMinutes)
+                  : 60;
+                update('cacheMinutes', Math.min(1440, Math.max(1, value)));
+              }}
             />
           </FormRow>
           <FormRow label="启用">

@@ -19,11 +19,12 @@ import (
 
 // SpugConnectionInput 是保存或测试 Spug 连接的入参。
 type SpugConnectionInput struct {
-	BaseURL  string
-	Username string
-	Password string
-	Version  string
-	Enabled  bool
+	BaseURL      string
+	Username     string
+	Password     string
+	Version      string
+	Enabled      bool
+	CacheMinutes int
 }
 
 // SpugService 负责 Spug 连接、主机匹配与发布申请编排。
@@ -69,6 +70,16 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 	if parseErr != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return errors.New("Spug 地址格式不正确")
 	}
+	cacheMinutes := input.CacheMinutes
+	if cacheMinutes == 0 {
+		cacheMinutes = existing.CacheMinutes
+	}
+	if cacheMinutes == 0 {
+		cacheMinutes = 60
+	}
+	if cacheMinutes < 1 || cacheMinutes > 1440 {
+		return errors.New("Spug 缓存时长必须在 1-1440 分钟之间")
+	}
 	passwordCipher := existing.PasswordCipher
 	if input.Password != "" && input.Password != "******" {
 		encrypted, err := s.cipher.Encrypt(input.Password)
@@ -83,6 +94,7 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 		PasswordCipher: passwordCipher,
 		Version:        strings.ToLower(strings.TrimSpace(input.Version)),
 		Enabled:        input.Enabled,
+		CacheMinutes:   cacheMinutes,
 		LastCheckAt:    existing.LastCheckAt,
 	}
 	if cfg.Version != "3.x" && cfg.Version != "4.x" {
@@ -556,8 +568,12 @@ func (s *SpugService) client(ctx context.Context) (*spug.Client, spug.VersionInf
 		connection.Password,
 		connection.Version,
 	}, "\x00")
+	ttl := time.Duration(cfg.CacheMinutes) * time.Minute
+	if ttl <= 0 {
+		ttl = 60 * time.Minute
+	}
 	s.mu.Lock()
-	if s.cachedClient != nil && s.cacheKey == key && time.Since(s.cacheAt) < 10*time.Minute {
+	if s.cachedClient != nil && s.cacheKey == key && time.Since(s.cacheAt) < ttl {
 		cachedClient, cachedInfo := s.cachedClient, s.cachedInfo
 		s.mu.Unlock()
 		return cachedClient, cachedInfo, nil

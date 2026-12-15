@@ -197,6 +197,7 @@ var schemaStatements = []string{
 		token_cipher TEXT NOT NULL DEFAULT '',
 		version TEXT NOT NULL DEFAULT 'auto',
 		enabled INTEGER NOT NULL DEFAULT 0,
+		cache_minutes INTEGER NOT NULL DEFAULT 60,
 		last_check_at TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL DEFAULT ''
 	)`,
@@ -335,6 +336,13 @@ func (s *Store) ensureEnvironmentSpugColumns() error {
 		{"nacos_env", "spug_deploy_map_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"nacos_env", "spug_host_alias_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"nacos_env", "spug_bindings_json", "TEXT NOT NULL DEFAULT '[]'"},
+	})
+}
+
+// ensureSpugConfigColumns 为旧库补充 Spug 连接缓存时长字段。
+func (s *Store) ensureSpugConfigColumns() error {
+	return s.ensureColumns([]columnSpec{
+		{"spug_config", "cache_minutes", "INTEGER NOT NULL DEFAULT 60"},
 	})
 }
 

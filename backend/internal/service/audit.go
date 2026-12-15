@@ -69,6 +69,9 @@ func SpugConnectionChangeItems(before, after domain.SpugConfig) []string {
 	if before.PasswordCipher != after.PasswordCipher {
 		changes = append(changes, "密码")
 	}
+	if before.CacheMinutes != after.CacheMinutes {
+		changes = append(changes, "缓存时长")
+	}
 	if before.Enabled != after.Enabled {
 		changes = append(changes, "启用")
 	}
@@ -76,9 +79,9 @@ func SpugConnectionChangeItems(before, after domain.SpugConfig) []string {
 }
 
 // SpugConnectionAuditDetail 生成 Spug 连接配置更新的审计详情。
-func SpugConnectionAuditDetail(changes []string, version string) string {
-	return fmt.Sprintf("Spug 连接配置已更新：%s已修改（版本：%s）",
-		strings.Join(changes, "、"), version)
+func SpugConnectionAuditDetail(changes []string, version string, cacheMinutes int) string {
+	return fmt.Sprintf("Spug 连接配置已更新：%s已修改（版本：%s，缓存：%d 分钟）",
+		strings.Join(changes, "、"), version, cacheMinutes)
 }
 
 // AgentBinarySizeText 将字节数格式化为审计文案使用的可读大小。
