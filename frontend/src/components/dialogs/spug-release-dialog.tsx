@@ -253,7 +253,7 @@ export function SpugReleaseDialog({
               ) : null}
               {previewExisting.length ? (
                 <div className="rounded-xl border border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-4 py-3 text-xs text-[var(--ns-text-muted)]">
-                  已有可复用的待发布申请：
+                  已存在相同主机范围的待审核或待发布申请（当前不会自动复用）：
                   {previewExisting.map(item => (
                     <span key={item.id} className="ml-2">
                       #{item.id} · {item.name}

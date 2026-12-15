@@ -35,6 +35,21 @@ func TestSameInt64Set(t *testing.T) {
 	}
 }
 
+func TestFindExistingRequestsDeduplicates(t *testing.T) {
+	services := []SpugServicePreview{
+		{ServiceName: "ad-server", DeployID: 12, HostIDs: []int64{1, 2}},
+		{ServiceName: "ad-web", DeployID: 12, HostIDs: []int64{1, 2}},
+	}
+	requests := []spug.Request{
+		{ID: 7047, DeployID: 12, Name: "ERP-PRO 第 1 批", Status: "1", HostIDs: []int64{1, 2}},
+		{ID: 7048, DeployID: 12, Name: "已完成", Status: "3", HostIDs: []int64{1, 2}},
+	}
+	result := findExistingRequests(requests, services)
+	if len(result) != 1 || result[0].ID != 7047 {
+		t.Fatalf("existing requests = %#v", result)
+	}
+}
+
 func TestReleaseNameKeepsInput(t *testing.T) {
 	if got := releaseName("ERP-PRO 第 1 批", "ERP-PRO"); got != "ERP-PRO 第 1 批" {
 		t.Fatalf("releaseName() = %q, want input unchanged", got)

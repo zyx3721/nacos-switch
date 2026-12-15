@@ -51,8 +51,12 @@ func groupPreviewByDeploy(services []SpugServicePreview) []spugDeployGroup {
 
 func findExistingRequests(requests []spug.Request, services []SpugServicePreview) []SpugExistingRequest {
 	result := make([]SpugExistingRequest, 0)
+	seen := make(map[int64]bool)
 	for _, service := range services {
 		for _, item := range requests {
+			if seen[item.ID] {
+				continue
+			}
 			if item.DeployID != service.DeployID {
 				continue
 			}
@@ -62,6 +66,7 @@ func findExistingRequests(requests []spug.Request, services []SpugServicePreview
 			if !sameInt64Set(item.HostIDs, service.HostIDs) {
 				continue
 			}
+			seen[item.ID] = true
 			result = append(result, SpugExistingRequest{
 				ID:       item.ID,
 				DeployID: item.DeployID,
