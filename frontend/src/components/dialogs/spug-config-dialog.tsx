@@ -184,7 +184,7 @@ export function SpugConfigDialog({
           </FormRow>
           <FormRow
             label="缓存时长"
-            hint="Spug 客户端与 Token 的缓存时长，单位为分钟，范围为：1-1440，默认 60"
+            hint="Spug 客户端与 Token 的缓存时长，范围为：1-1440，默认 60 分钟；Token 过期后下次请求会自动重新登录"
           >
             <Input
               type="number"
