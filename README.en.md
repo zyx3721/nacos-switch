@@ -684,6 +684,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v1.2.10](verchanglog/v1.2.10.md) | 2026-12-14 | Enhancement: exports across four modules and audit-log clearing are recorded in the audit trail, with an audit-log module filter |
 | [v1.3.0](verchanglog/v1.3.0.md) | 2026-12-14 | Feature: header background tasks and global progress dialog, instance-level concurrency with automatic conflict skipping, progress-card filtering and dialog layout improvements |
 | [v1.4.0](verchanglog/v1.4.0.md) | 2026-12-15 | Feature: fixed batch plans and strict ordering for multiple instances of one service, drag groups and addresses, copy/clear batch plans; batch-plan audit, table truncation and unified tooltips |
+| [v2.0.0](verchanglog/v2.0.0.md) | 2026-12-16 | Major feature: complete Spug release linkage loop (multi-app binding, host matching, automatic execution, status/log monitoring, automatic nginx restore, background tasks and clearing); nginx change scan reconciliation |
 
 ### Agent
 
