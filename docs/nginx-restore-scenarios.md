@@ -164,6 +164,16 @@ A、B 也可能位于同一台 Agent，只是配置文件不同。
 
 即使发布联动对某个目标发起了恢复请求，Agent 在文件中找不到注释标记时仍会返回 `notFound`，不会修改文件或 reload。
 
+### 6.4 人工恢复后的记录校准
+
+如果人工修改 nginx 配置取消了注释，`nginx_change` 仍可能保留 `disabled` 记录。打开「nginx 变更」窗口或点击「刷新」时，服务端会调用 Agent 扫描当前配置：
+
+- 仍有注释标记的地址：保留记录
+- 已不存在注释标记的地址：将 `disabled` 记录校准为 `restored`
+- 清理数量写入「校准 nginx 变更」审计
+
+这样人工恢复后不会长期残留失效记录。
+
 ## 七、实现位置
 
 - 正常下线恢复：`backend/internal/service/nginx_fanout.go`

@@ -28,6 +28,14 @@ type nginxRestoreRequest struct {
 	BackupFile string `json:"backupFile"`
 }
 
+type nginxScanMarker struct {
+	Address string `json:"address"`
+}
+
+type nginxScanResult struct {
+	Markers []nginxScanMarker `json:"markers"`
+}
+
 func (a *App) listNginxTargets(w http.ResponseWriter, _ *http.Request) {
 	items, err := a.store.ListNginxTargets()
 	if err != nil {
@@ -180,6 +188,46 @@ func (a *App) listNginxChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeOK(w, items)
+}
+
+func (a *App) syncNginxChanges(w http.ResponseWriter, r *http.Request) {
+	target, ok := a.requireNginxTarget(w, r)
+	if !ok {
+		return
+	}
+	raw, err := a.callAgent(r, target, "scan", map[string]any{"confPath": target.ConfPath})
+	if err != nil {
+		a.recordAudit(r, service.AuditModuleNginx, "校准 nginx 变更", target.Name,
+			fmt.Sprintf("Agent %s 执行配置扫描失败：%s", nginxAgentLabel(target), err.Error()),
+			service.AuditResultFailure)
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	var scan nginxScanResult
+	if err := json.Unmarshal(raw, &scan); err != nil {
+		a.recordAudit(r, service.AuditModuleNginx, "校准 nginx 变更", target.Name,
+			"解析 Agent 扫描结果失败："+err.Error(), service.AuditResultFailure)
+		writeError(w, http.StatusBadGateway, "解析 Agent 扫描结果失败: "+err.Error())
+		return
+	}
+	addresses := make([]string, 0, len(scan.Markers))
+	for _, marker := range scan.Markers {
+		if strings.TrimSpace(marker.Address) != "" {
+			addresses = append(addresses, strings.TrimSpace(marker.Address))
+		}
+	}
+	reconciled, err := a.store.ReconcileNginxChanges(target.ID, addresses)
+	if err != nil {
+		a.recordAudit(r, service.AuditModuleNginx, "校准 nginx 变更", target.Name,
+			"校准 nginx 注释记录失败："+err.Error(), service.AuditResultFailure)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	a.recordAudit(r, service.AuditModuleNginx, "校准 nginx 变更", target.Name,
+		fmt.Sprintf("配置扫描完成，当前注释 %d 条，清理 %d 条已失效记录（Agent：%s，配置文件：%s）",
+			len(addresses), reconciled, nginxAgentLabel(target), nginxConfPathLabel(target.ConfPath)),
+		service.AuditResultSuccess)
+	writeOK(w, map[string]int{"reconciled": int(reconciled), "markers": len(addresses)})
 }
 
 func (a *App) restoreNginx(w http.ResponseWriter, r *http.Request) {

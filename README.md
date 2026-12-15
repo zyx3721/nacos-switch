@@ -526,7 +526,7 @@ server {
 | 健康检查 | `GET /api/health` |
 | 概览 | `GET /api/dashboard` |
 | 环境 | `GET/POST /api/environments`、`GET/PUT/DELETE /api/environments/{id}`、`PUT /api/environments/reorder`、`POST /api/environments/test`、`POST /api/environments/preview-instances`、`POST /{id}/test`、`POST /{id}/copy`、`POST /{id}/batch-plan/reset`、`GET /{id}/instances` |
-| nginx 目标 | `GET/POST /api/nginx-targets`、`GET/PUT/DELETE /{id}`、`POST /{id}/probe`、`POST /{id}/scan`、`GET /{id}/changes`、`POST /{id}/restore`、`POST /{id}/test`、`POST /{id}/reload` |
+| nginx 目标 | `GET/POST /api/nginx-targets`、`GET/PUT/DELETE /{id}`、`POST /{id}/probe`、`POST /{id}/scan`、`GET /{id}/changes`、`POST /{id}/changes/sync`、`POST /{id}/restore`、`POST /{id}/test`、`POST /{id}/reload` |
 | 操作 | `POST /api/operations`、`GET /api/operations/active`、`GET /api/operations/{id}`、`GET /api/operations/{id}/events` |
 | Spug 发布联动 | `GET/PUT /api/spug/config`、`POST /api/spug/test`、`GET /api/spug/apps`、`GET /api/spug/deploys`、`GET /api/spug/hosts`、`GET /api/spug/deploy-versions`、`POST /api/spug/release/preview`、`POST /api/spug/release`、`GET /api/spug/release/{requestId}`、`GET /api/spug/release/{requestId}/logs`、`POST /api/spug/release/{requestId}/retry`、`GET /api/spug/release/batch/{batchId}`、`GET /api/spug/release/monitors`、`POST /api/spug/release/monitors/clear` |
 | 审计 | `GET /api/audit`、`POST /api/audit`、`POST /api/audit/clear` |

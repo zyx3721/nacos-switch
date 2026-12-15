@@ -324,6 +324,56 @@ func (s *Store) ListNginxChanges(targetID int64, activeOnly bool) ([]domain.Ngin
 	return result, rows.Err()
 }
 
+// ReconcileNginxChanges 根据 Agent 当前扫描到的注释地址校准未恢复记录。
+func (s *Store) ReconcileNginxChanges(targetID int64, activeAddresses []string) (int64, error) {
+	active := make(map[string]bool, len(activeAddresses))
+	for _, address := range activeAddresses {
+		if address != "" {
+			active[address] = true
+		}
+	}
+	rows, err := s.db.Query(`SELECT id,address FROM nginx_change WHERE target_id=? AND state='disabled'`, targetID)
+	if err != nil {
+		return 0, err
+	}
+	staleIDs := make([]int64, 0)
+	for rows.Next() {
+		var id int64
+		var address string
+		if err := rows.Scan(&id, &address); err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		if !active[address] {
+			staleIDs = append(staleIDs, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, err
+	}
+	_ = rows.Close()
+	if len(staleIDs) == 0 {
+		return 0, nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	now := Now()
+	for _, id := range staleIDs {
+		if _, err := tx.Exec(`UPDATE nginx_change SET state='restored',restored_at=? WHERE id=? AND state='disabled'`,
+			now, id); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return int64(len(staleIDs)), nil
+}
+
 // CountActiveNginxChanges 统计全部未恢复的 nginx 注释地址数。
 func (s *Store) CountActiveNginxChanges() (int, error) {
 	var count int

@@ -1107,7 +1107,7 @@ server {
 
 - **探测**：检查文件可读写、nginx 版本与 `nginx -t`。
 - **解析**：列出 location 块、upstream server 行与当前标记。
-- **变更**：查看注释/恢复记录。
+- **变更**：查看注释/恢复记录；打开窗口或点击刷新时会扫描当前配置，人工恢复后遗留的 `disabled` 记录会自动校准为已恢复。
 - **恢复**：按地址恢复或从备份文件整体恢复。
 - **test / reload**：单独执行 `nginx -t` 或 reload。
 
@@ -1256,6 +1256,7 @@ Spug 创建申请接口不返回申请单号，服务端创建后按「发布配
 | POST | `/api/nginx-targets/{id}/probe` | 探测 nginx 目标 |
 | POST | `/api/nginx-targets/{id}/scan` | 解析 nginx 配置 |
 | GET | `/api/nginx-targets/{id}/changes` | 获取 nginx 变更记录（`active=1` 只看未恢复） |
+| POST | `/api/nginx-targets/{id}/changes/sync` | 调用 Agent 扫描配置并校准注释记录，清理已人工恢复的残留记录 |
 | POST | `/api/nginx-targets/{id}/restore` | 按地址或备份恢复 |
 | POST | `/api/nginx-targets/{id}/test` | 校验 nginx 配置 |
 | POST | `/api/nginx-targets/{id}/reload` | 重载 nginx |

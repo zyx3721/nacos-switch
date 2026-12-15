@@ -103,6 +103,7 @@ func (a *App) Routes() http.Handler {
 			r.Post("/{id}/probe", a.probeNginxTarget)
 			r.Post("/{id}/scan", a.scanNginxTarget)
 			r.Get("/{id}/changes", a.listNginxChanges)
+			r.Post("/{id}/changes/sync", a.syncNginxChanges)
 			r.Post("/{id}/restore", a.restoreNginx)
 			r.Post("/{id}/test", a.testNginx)
 			r.Post("/{id}/reload", a.reloadNginx)

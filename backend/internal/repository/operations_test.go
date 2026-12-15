@@ -115,3 +115,39 @@ func TestAddOperationItemReturnsID(t *testing.T) {
 		t.Fatalf("stored item id = %d, want %d", items[0].ID, itemID)
 	}
 }
+
+func TestReconcileNginxChanges(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "nginx-reconcile.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	changes := []domain.NginxChange{
+		{TargetID: 1, Address: "10.0.0.1:8080", State: "disabled"},
+		{TargetID: 1, Address: "10.0.0.2:8080", State: "disabled"},
+		{TargetID: 2, Address: "10.0.0.3:8080", State: "disabled"},
+	}
+	for _, change := range changes {
+		if err := store.AddNginxChange(change); err != nil {
+			t.Fatalf("add nginx change: %v", err)
+		}
+	}
+	reconciled, err := store.ReconcileNginxChanges(1, []string{"10.0.0.1:8080"})
+	if err != nil {
+		t.Fatalf("reconcile nginx changes: %v", err)
+	}
+	if reconciled != 1 {
+		t.Fatalf("reconciled = %d, want 1", reconciled)
+	}
+	active, err := store.ListNginxChanges(1, true)
+	if err != nil {
+		t.Fatalf("list active changes: %v", err)
+	}
+	if len(active) != 1 || active[0].Address != "10.0.0.1:8080" {
+		t.Fatalf("active changes = %#v", active)
+	}
+	other, err := store.ListNginxChanges(2, true)
+	if err != nil || len(other) != 1 {
+		t.Fatalf("other target changes = %#v, err = %v", other, err)
+	}
+}

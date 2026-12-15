@@ -191,6 +191,28 @@ export function NginxPage() {
     onError: error => toast.error((error as Error).message),
   });
 
+  const syncChanges = useMutation({
+    mutationFn: (id: number) =>
+      api.post<{ reconciled: number; markers: number }>(`/api/nginx-targets/${id}/changes/sync`),
+  });
+
+  const reconcileChanges = async (target: NginxTarget, notify: boolean) => {
+    try {
+      const result = await syncChanges.mutateAsync(target.id);
+      await changesQuery.mutateAsync(target.id);
+      if (notify) {
+        toast.success(
+          result.reconciled > 0
+            ? `已校准，清理 ${result.reconciled} 条失效注释记录`
+            : '变更记录已校准'
+        );
+      }
+    } catch (error) {
+      toast.error(`校准失败：${(error as Error).message}`);
+      await changesQuery.mutateAsync(target.id).catch(() => undefined);
+    }
+  };
+
   const restoreMutation = useMutation({
     mutationFn: ({ id, address, backup }: { id: number; address?: string; backup?: string }) =>
       api.post(`/api/nginx-targets/${id}/restore`, {
@@ -302,16 +324,12 @@ export function NginxPage() {
     if (!(await ensureAgentOnline(target))) return;
     setChangesTarget(target);
     setChanges([]);
-    changesQuery.mutate(target.id);
+    await reconcileChanges(target, false);
   };
 
   const refreshChanges = () => {
     if (!changesTarget) return;
-    changesQuery.mutate(changesTarget.id, {
-      onSuccess: data => {
-        if (Array.isArray(data)) toast.success('变更记录已刷新');
-      },
-    });
+    void reconcileChanges(changesTarget, true);
   };
 
   const openExport = () => {
