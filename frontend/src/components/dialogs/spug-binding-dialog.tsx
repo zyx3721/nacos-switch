@@ -186,6 +186,28 @@ export function SpugBindingDialog({
     [reorder]
   );
 
+  useEffect(() => {
+    if (dragIndex === null) return;
+    const handleWheel = (event: WheelEvent) => {
+      const container = listRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      if (
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      container.scrollTop += event.deltaY;
+    };
+    document.addEventListener('wheel', handleWheel, { passive: false, capture: true });
+    return () => document.removeEventListener('wheel', handleWheel, true);
+  }, [dragIndex]);
+
   const totalServices = order.reduce(
     (total, appId) => total + (rowsByApp[appId]?.length ?? 0),
     0
