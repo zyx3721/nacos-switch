@@ -15,6 +15,12 @@ type BatchGroupState struct {
 // BatchPlanState 保存某个环境各服务的批次进度。
 type BatchPlanState map[string]BatchGroupState
 
+// SpugAppBinding 描述环境在某个 Spug 应用下绑定的服务与发布配置。
+type SpugAppBinding struct {
+	AppID          int64            `json:"appId"`
+	ServiceDeploys map[string]int64 `json:"serviceDeploys"`
+}
+
 // Environment 是保存到 SQLite 的 Nacos 环境配置。
 type Environment struct {
 	ID                       int64             `json:"id"`
@@ -48,6 +54,7 @@ type Environment struct {
 	HasBatchPlan             bool              `json:"hasBatchPlan"`
 	SpugAppID                *int64            `json:"spugAppId,omitempty"`
 	SpugDeployMap            map[string]int64  `json:"spugDeployMap,omitempty"`
+	SpugBindings             []SpugAppBinding  `json:"spugBindings,omitempty"`
 	SpugHostAliases          map[string]string `json:"spugHostAliases,omitempty"`
 	HasSpugBinding           bool              `json:"hasSpugBinding"`
 	Enabled                  bool              `json:"enabled"`

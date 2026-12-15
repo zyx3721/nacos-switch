@@ -400,7 +400,10 @@ export function EnvironmentsPage() {
         saving={saveMutation.isPending}
         testing={batchPlanCheckMutation.isPending}
         batchPlanCount={environmentBatchPlanCount(form.batchPlan)}
-        spugDeployCount={Object.keys(form.spugDeployMap ?? {}).length}
+        spugDeployCount={form.spugBindings.reduce(
+          (total, binding) => total + Object.keys(binding.serviceDeploys ?? {}).length,
+          0
+        )}
         spugEnabled={Boolean(spugConfig.data?.enabled)}
         spugTesting={spugBindingCheckMutation.isPending}
         onOpenChange={open => (open ? setDialogOpen(true) : closeDialog())}
@@ -424,8 +427,7 @@ export function EnvironmentsPage() {
           spugBindingCheckMutation.mutate();
         }}
         onClearSpugBinding={() => {
-          update('spugAppId', 0);
-          update('spugDeployMap', {});
+          update('spugBindings', []);
           update('spugHostAliases', {});
           toast.success('Spug 绑定已清除，保存环境后生效');
         }}
@@ -439,9 +441,8 @@ export function EnvironmentsPage() {
         environmentId={editing?.id ?? null}
         form={form}
         onOpenChange={setSpugBindingOpen}
-        onSave={binding => {
-          update('spugAppId', binding.spugAppId);
-          update('spugDeployMap', binding.spugDeployMap);
+        onSave={bindings => {
+          update('spugBindings', bindings);
           toast.success('Spug 发布联动已更新，保存环境后生效');
         }}
       />

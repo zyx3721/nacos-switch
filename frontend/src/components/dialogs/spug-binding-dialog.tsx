@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link2, Plus, Trash2 } from 'lucide-react';
+import { GripVertical, Link2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
   type InstanceLoadResult,
   type SpugApp,
+  type SpugBinding,
   type SpugDeploy,
   type SpugVersionInfo,
 } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -21,10 +23,11 @@ import {
 } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/input';
 import { ServiceCombobox } from '@/components/ui/service-combobox';
-import { Badge, ErrorBox, Spinner } from '@/components/ui/primitives';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
+import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
 import type { EnvironmentForm } from '@/components/dialogs/environment-dialog';
 
-type Row = {
+type DraftRow = {
   key: number;
   serviceName: string;
   deployId: number;
@@ -41,22 +44,18 @@ export function SpugBindingDialog({
   environmentId: number | null;
   form: EnvironmentForm;
   onOpenChange: (open: boolean) => void;
-  onSave: (binding: { spugAppId: number; spugDeployMap: Record<string, number> }) => void;
+  onSave: (bindings: SpugBinding[]) => void;
 }) {
-  const [appId, setAppId] = useState(0);
-  const [rows, setRows] = useState<Row[]>([]);
+  const [order, setOrder] = useState<number[]>([]);
+  const [rowsByApp, setRowsByApp] = useState<Record<number, DraftRow[]>>({});
+  const [initialized, setInitialized] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
 
   const apps = useQuery({
     queryKey: ['spug-apps'],
     queryFn: () => api.get<{ items: SpugApp[]; versionInfo: SpugVersionInfo }>('/api/spug/apps'),
     enabled: open,
-    retry: false,
-  });
-
-  const deploys = useQuery({
-    queryKey: ['spug-deploys', appId],
-    queryFn: () => api.get<SpugDeploy[]>(`/api/spug/deploys?appId=${appId}`),
-    enabled: open && appId > 0,
     retry: false,
   });
 
@@ -78,60 +77,112 @@ export function SpugBindingDialog({
 
   useEffect(() => {
     if (!open) {
-      setRows([]);
+      setInitialized(false);
+      setOrder([]);
+      setRowsByApp({});
+      setDragIndex(null);
+      setOverIndex(null);
       return;
     }
-    setAppId(form.spugAppId > 0 ? form.spugAppId : 0);
-    setRows(
-      Object.entries(form.spugDeployMap ?? {}).map(([serviceName, deployId], index) => ({
-        key: index + 1,
-        serviceName,
-        deployId,
-      }))
-    );
-  }, [open]);
+    if (initialized || !apps.data) return;
+    const appIds = new Set(apps.data.items.map(app => app.id));
+    const nextOrder: number[] = [];
+    const nextRows: Record<number, DraftRow[]> = {};
+    let key = 1;
+    for (const binding of form.spugBindings ?? []) {
+      if (!appIds.has(binding.appId) || nextRows[binding.appId]) continue;
+      nextOrder.push(binding.appId);
+      nextRows[binding.appId] = Object.entries(binding.serviceDeploys ?? {}).map(
+        ([serviceName, deployId]) => ({
+          key: key++,
+          serviceName,
+          deployId,
+        })
+      );
+    }
+    for (const app of apps.data.items) {
+      if (nextRows[app.id]) continue;
+      nextOrder.push(app.id);
+      nextRows[app.id] = [];
+    }
+    setOrder(nextOrder);
+    setRowsByApp(nextRows);
+    setInitialized(true);
+  }, [apps.data, form.spugBindings, initialized, open]);
 
-  const updateRow = (key: number, patch: Partial<Row>) =>
-    setRows(previous => previous.map(row => (row.key === key ? { ...row, ...patch } : row)));
+  const updateRows = (appId: number, updater: (rows: DraftRow[]) => DraftRow[]) =>
+    setRowsByApp(previous => ({ ...previous, [appId]: updater(previous[appId] ?? []) }));
 
-  const addRow = () =>
-    setRows(previous => [
-      ...previous,
-      { key: Date.now() + previous.length, serviceName: '', deployId: 0 },
+  const addRow = (appId: number) =>
+    updateRows(appId, rows => [
+      ...rows,
+      { key: Date.now() + rows.length, serviceName: '', deployId: 0 },
     ]);
 
-  const removeRow = (key: number) =>
-    setRows(previous => previous.filter(row => row.key !== key));
+  const updateRow = (appId: number, key: number, patch: Partial<DraftRow>) =>
+    updateRows(appId, rows => rows.map(row => (row.key === key ? { ...row, ...patch } : row)));
+
+  const removeRow = (appId: number, key: number) =>
+    updateRows(appId, rows => rows.filter(row => row.key !== key));
+
+  const clearRows = (appId: number) => updateRows(appId, () => []);
+
+  const reorder = (from: number, to: number) => {
+    if (from === to) return;
+    setOrder(previous => {
+      const next = [...previous];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  };
+
+  const clearDragState = () => {
+    setDragIndex(null);
+    setOverIndex(null);
+  };
+
+  const totalServices = order.reduce(
+    (total, appId) => total + (rowsByApp[appId]?.length ?? 0),
+    0
+  );
 
   const save = () => {
-    if (appId <= 0) {
-      toast.error('请选择 Spug 应用');
-      return;
+    const bindings: SpugBinding[] = [];
+    const seen = new Set<string>();
+    for (const appId of order) {
+      const rows = rowsByApp[appId] ?? [];
+      if (rows.length === 0) continue;
+      const appName = apps.data?.items.find(app => app.id === appId)?.name ?? `#${appId}`;
+      const serviceDeploys: Record<string, number> = {};
+      for (const row of rows) {
+        const serviceName = row.serviceName.trim();
+        if (!serviceName) {
+          toast.error(`请选择 ${appName} 的 Nacos 服务名`);
+          return;
+        }
+        if (row.deployId <= 0) {
+          toast.error(`服务 ${serviceName} 未选择发布配置`);
+          return;
+        }
+        if (seen.has(serviceName)) {
+          toast.error(`服务 ${serviceName} 重复绑定`);
+          return;
+        }
+        seen.add(serviceName);
+        serviceDeploys[serviceName] = row.deployId;
+      }
+      bindings.push({ appId, serviceDeploys });
     }
-    const mapping: Record<string, number> = {};
-    for (const row of rows) {
-      const serviceName = row.serviceName.trim();
-      if (!serviceName) {
-        toast.error('服务名不能为空');
-        return;
-      }
-      if (row.deployId <= 0) {
-        toast.error(`服务 ${serviceName} 未选择发布配置`);
-        return;
-      }
-      if (mapping[serviceName]) {
-        toast.error(`服务 ${serviceName} 重复配置`);
-        return;
-      }
-      mapping[serviceName] = row.deployId;
-    }
-    onSave({ spugAppId: appId, spugDeployMap: mapping });
+    onSave(bindings);
     onOpenChange(false);
   };
 
+  const appItems = apps.data?.items ?? [];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="h-[88vh] max-h-[900px] max-w-[960px]">
+      <DialogContent className="h-[88vh] max-h-[900px] max-w-[1120px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Link2 size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
@@ -141,129 +192,217 @@ export function SpugBindingDialog({
             ) : null}
           </div>
           <DialogDescription>
-            为当前环境选择 Spug 应用，再按 Nacos 服务名绑定发布配置
+            按 Spug 应用分组绑定 Nacos 服务与发布配置，拖动应用卡片左侧手柄可调整顺序
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+        <DialogBody className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {apps.error ? (
-            <ErrorBox message={`读取 Spug 应用失败：${(apps.error as Error).message}`} />
-          ) : null}
-          <div className="grid shrink-0 gap-2 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-4">
-            <div className="text-sm text-[var(--ns-text-muted)]">Spug 应用</div>
-            <Select
-              value={appId > 0 ? appId : ''}
-              placeholder={apps.isLoading ? '加载中' : '请选择应用'}
-              emptyText="暂无 Spug 应用"
-              viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
-              onChange={event => {
-                setAppId(Number(event.target.value) || 0);
-                setRows([]);
-              }}
-              disabled={apps.isLoading}
-            >
-              {(apps.data?.items ?? []).map(app => (
-                <option key={app.id} value={app.id}>
-                  {app.name}
-                  {app.key ? ` · ${app.key}` : ''}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <p className="shrink-0 text-xs leading-5 text-[var(--ns-text-muted)]">
-            发布配置位于 Spug「应用发布 → 发布配置」中应用下的环境行，例如 erp-ad 下的
-            ERP-PRO、ERP-UAT
-          </p>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ns-border)]">
-            <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] gap-3 border-b border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-3 py-2 text-xs text-[var(--ns-text-muted)]">
-              <span>Nacos 服务名</span>
-              <span>Spug 发布配置</span>
-              <span />
+            <div className="flex flex-1 items-center justify-center">
+              <ErrorBox message={`读取 Spug 应用失败：${(apps.error as Error).message}`} />
             </div>
-            {rows.length === 0 ? (
-              <div className="flex flex-1 items-center justify-center px-3 py-6 text-center text-sm text-[var(--ns-text-muted)]">
-                暂无绑定，点击下方添加
-              </div>
-            ) : (
-              <div className="ns-hidden-scrollbar min-h-0 flex-1 divide-y divide-[var(--ns-border)] overflow-y-auto">
-                {rows.map(row => (
-                  <div
-                    key={row.key}
-                    className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-3 px-3 py-2"
-                  >
-                    <ServiceCombobox
-                      value={row.serviceName}
-                      onChange={value => updateRow(row.key, { serviceName: value })}
-                      options={serviceNames}
-                      placeholder="如 ad-server"
-                      ariaLabel="Nacos 服务名"
-                    />
-                    <Select
-                      value={row.deployId > 0 ? row.deployId : ''}
-                      placeholder={deploys.isLoading ? '加载中' : '请选择发布配置'}
-                      emptyText="暂无发布配置"
-                      viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
-                      onChange={event =>
-                        updateRow(row.key, { deployId: Number(event.target.value) || 0 })
-                      }
-                      disabled={appId <= 0 || deploys.isLoading}
-                    >
-                      {(deploys.data ?? []).map(deploy => (
-                        <option
-                          key={deploy.id}
-                          value={deploy.id}
-                          title={`配置 #${deploy.id}`}
-                        >
-                          {deploy.app_name || `应用 #${deploy.app}`} ·{' '}
-                          {deploy.env_name || `配置 #${deploy.id}`}
-                          {deploy.is_audit ? ' · 需审核' : ''}
-                        </option>
-                      ))}
-                    </Select>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="ns-btn-danger"
-                      aria-label={`删除 ${row.serviceName || '服务'}`}
-                      onClick={() => removeRow(row.key)}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
-            <Button
-              variant="outline"
-              className="ns-btn-accent-outline"
-              size="sm"
-              onClick={addRow}
-              disabled={appId <= 0}
-            >
-              <Plus /> 添加服务
-            </Button>
-            {deploys.error ? (
-              <span className="text-xs text-[var(--ns-danger)]">
-                {(deploys.error as Error).message}
-              </span>
-            ) : null}
-            <span className="text-xs text-[var(--ns-text-muted)]">
-              服务名必须与 Nacos 服务名完全一致；地址按实例 IP 自动匹配 Spug 主机
-            </span>
-          </div>
+          ) : apps.isLoading ? (
+            <div className="flex flex-1 items-center justify-center gap-2 text-sm text-[var(--ns-text-muted)]">
+              <Spinner /> 加载 Spug 应用
+            </div>
+          ) : appItems.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center">
+              <EmptyState
+                title="没有可绑定的 Spug 应用"
+                description="当前 Spug 没有任何应用可绑定实例服务"
+              />
+            </div>
+          ) : (
+            <div className="ns-hidden-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+              {appItems.map((app, index) => (
+                <BindingCard
+                  key={app.id}
+                  app={app}
+                  rows={rowsByApp[app.id] ?? []}
+                  serviceNames={serviceNames}
+                  dragging={dragIndex === index}
+                  dragOver={overIndex === index && dragIndex !== index}
+                  onAdd={() => addRow(app.id)}
+                  onClear={() => clearRows(app.id)}
+                  onRemove={key => removeRow(app.id, key)}
+                  onUpdate={(key, patch) => updateRow(app.id, key, patch)}
+                  onDragStart={() => {
+                    setDragIndex(index);
+                    setOverIndex(index);
+                  }}
+                  onDragEnd={clearDragState}
+                  onDragOver={() => setOverIndex(index)}
+                  onDragLeave={() => {
+                    if (overIndex === index) setOverIndex(null);
+                  }}
+                  onDrop={() => {
+                    if (dragIndex !== null) reorder(dragIndex, index);
+                    clearDragState();
+                  }}
+                />
+              ))}
+            </div>
+          )}
         </DialogBody>
         <DialogFooter>
-          {apps.isLoading ? <Spinner /> : null}
+          <span className="mr-auto text-xs text-[var(--ns-text-muted)]">
+            共绑定 {totalServices} 个服务，保存环境后生效
+          </span>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button onClick={save} disabled={apps.isLoading || appId <= 0}>
+          <Button onClick={save} disabled={apps.isLoading || Boolean(apps.error) || !appItems.length}>
             保存
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function BindingCard({
+  app,
+  rows,
+  serviceNames,
+  dragging,
+  dragOver,
+  onAdd,
+  onClear,
+  onRemove,
+  onUpdate,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  app: SpugApp;
+  rows: DraftRow[];
+  serviceNames: string[];
+  dragging: boolean;
+  dragOver: boolean;
+  onAdd: () => void;
+  onClear: () => void;
+  onRemove: (key: number) => void;
+  onUpdate: (key: number, patch: Partial<DraftRow>) => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDragOver: () => void;
+  onDragLeave: () => void;
+  onDrop: () => void;
+}) {
+  const deploys = useQuery({
+    queryKey: ['spug-deploys', app.id],
+    queryFn: () => api.get<SpugDeploy[]>(`/api/spug/deploys?appId=${app.id}`),
+    retry: false,
+  });
+
+  return (
+    <section
+      className={cn(
+        'rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)] p-3 transition',
+        dragOver && 'border-[var(--ns-accent)] bg-[var(--ns-accent-soft)]',
+        dragging && 'opacity-50'
+      )}
+      onDragOver={event => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        onDragOver();
+      }}
+      onDragLeave={event => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        onDragLeave();
+      }}
+      onDrop={event => {
+        event.preventDefault();
+        onDrop();
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <AppTooltip label="拖动调整应用顺序" placement="top">
+            <button
+              type="button"
+              draggable
+              aria-label={`拖动调整 ${app.name} 顺序`}
+              className="cursor-grab rounded p-0.5 text-[var(--ns-text-muted)] transition hover:bg-[var(--ns-accent-soft)] hover:text-[var(--ns-accent)] active:cursor-grabbing"
+              onDragStart={event => {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', String(app.id));
+                onDragStart();
+              }}
+              onDragEnd={onDragEnd}
+            >
+              <GripVertical className="h-3.5 w-3.5" />
+            </button>
+          </AppTooltip>
+          <span className="font-medium text-[var(--ns-text)]">{app.name}</span>
+          {app.key ? <Badge tone="slate">{app.key}</Badge> : null}
+          <Badge tone="blue">{rows.length} 个服务</Badge>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" className="ns-btn-accent-outline" onClick={onAdd}>
+            <Plus /> 添加服务
+          </Button>
+          {rows.length > 0 ? (
+            <Button variant="outline" size="sm" className="ns-btn-danger" onClick={onClear}>
+              <Trash2 /> 清空绑定
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      <div className="mt-3 space-y-2">
+        {rows.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-[var(--ns-border)] px-3 py-4 text-center text-xs text-[var(--ns-text-muted)]">
+            暂无绑定，点击「添加服务」配置 Nacos 服务与发布配置
+          </p>
+        ) : (
+          rows.map(row => (
+            <div
+              key={row.key}
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-3"
+            >
+              <ServiceCombobox
+                value={row.serviceName}
+                onChange={value => onUpdate(row.key, { serviceName: value })}
+                options={serviceNames}
+                placeholder="如 ad-server"
+                ariaLabel={`${app.name} Nacos 服务名`}
+              />
+              <Select
+                value={row.deployId > 0 ? row.deployId : ''}
+                placeholder={deploys.isLoading ? '加载中' : '请选择发布配置'}
+                emptyText="暂无发布配置"
+                viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
+                onChange={event =>
+                  onUpdate(row.key, { deployId: Number(event.target.value) || 0 })
+                }
+                disabled={deploys.isLoading}
+              >
+                {(deploys.data ?? []).map(deploy => (
+                  <option key={deploy.id} value={deploy.id} title={`配置 #${deploy.id}`}>
+                    {deploy.env_name || `配置 #${deploy.id}`}
+                    {deploy.is_audit ? ' · 需审核' : ''}
+                  </option>
+                ))}
+              </Select>
+              <Button
+                variant="outline"
+                size="icon"
+                className="ns-btn-danger"
+                aria-label={`删除 ${row.serviceName || app.name}`}
+                onClick={() => onRemove(row.key)}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          ))
+        )}
+      </div>
+      {deploys.error ? (
+        <p className="mt-2 text-xs text-[var(--ns-danger)]">
+          读取发布配置失败：{(deploys.error as Error).message}
+        </p>
+      ) : null}
+    </section>
   );
 }

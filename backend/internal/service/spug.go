@@ -197,8 +197,6 @@ type SpugPreviewResult struct {
 	ExistingRequests []SpugExistingRequest    `json:"existingRequests"`
 	Versions         map[string]spug.Versions `json:"versions"`
 	Version          spug.VersionInfo         `json:"versionInfo"`
-	AppID            int64                    `json:"appId"`
-	AppName          string                   `json:"appName"`
 }
 
 // SpugCreateInput 是创建发布申请的入参。
@@ -240,10 +238,7 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 	if err != nil {
 		return SpugPreviewResult{}, err
 	}
-	if env.SpugAppID == nil || *env.SpugAppID <= 0 {
-		return SpugPreviewResult{}, errors.New("环境未绑定 Spug 应用")
-	}
-	if len(env.SpugDeployMap) == 0 {
+	if len(env.SpugBindings) == 0 {
 		return SpugPreviewResult{}, errors.New("环境未配置服务与 Spug 发布配置的映射")
 	}
 	if len(instances) == 0 {
@@ -257,18 +252,25 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 	if err != nil {
 		return SpugPreviewResult{}, err
 	}
-	deploys, err := s.deployList(ctx, client, *env.SpugAppID)
-	if err != nil {
-		return SpugPreviewResult{}, err
-	}
-	deployByID := make(map[int64]spug.Deploy, len(deploys))
-	for _, deploy := range deploys {
-		deployByID[deploy.ID] = deploy
+	deployByID := make(map[int64]spug.Deploy)
+	serviceDeploys := make(map[string]int64)
+	for _, binding := range env.SpugBindings {
+		deploys, err := s.deployList(ctx, client, binding.AppID)
+		if err != nil {
+			return SpugPreviewResult{}, fmt.Errorf("读取 Spug 应用 #%d 的发布配置失败: %w", binding.AppID, err)
+		}
+		for _, deploy := range deploys {
+			deployByID[deploy.ID] = deploy
+		}
+		for serviceName, deployID := range binding.ServiceDeploys {
+			if _, exists := serviceDeploys[serviceName]; !exists {
+				serviceDeploys[serviceName] = deployID
+			}
+		}
 	}
 	hostIndex := buildHostIndex(hosts)
 	byService := groupInstancesByService(instances)
 	result := SpugPreviewResult{
-		AppID:    *env.SpugAppID,
 		Version:  info,
 		Versions: make(map[string]spug.Versions),
 	}
@@ -278,7 +280,7 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 	}
 	sort.Strings(serviceNames)
 	for _, serviceName := range serviceNames {
-		deployID, ok := env.SpugDeployMap[serviceName]
+		deployID, ok := serviceDeploys[serviceName]
 		if !ok || deployID <= 0 {
 			result.Warnings = append(result.Warnings, fmt.Sprintf("服务 %s 未绑定 Spug 发布配置", serviceName))
 			continue

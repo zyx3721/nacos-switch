@@ -42,6 +42,7 @@ export type Environment = {
   hasBatchPlan?: boolean;
   spugAppId?: number | null;
   spugDeployMap?: Record<string, number>;
+  spugBindings?: SpugBinding[];
   spugHostAliases?: Record<string, string>;
   hasSpugBinding?: boolean;
   enabled: boolean;
@@ -94,6 +95,11 @@ export type SpugDeploy = {
   app_name: string;
   app_key: string;
   env_name: string;
+};
+
+export type SpugBinding = {
+  appId: number;
+  serviceDeploys: Record<string, number>;
 };
 
 export type SpugHost = {
@@ -155,8 +161,6 @@ export type SpugPreviewResult = {
   existingRequests: SpugExistingRequest[];
   versions: Record<string, SpugVersions>;
   versionInfo: SpugVersionInfo;
-  appId: number;
-  appName: string;
 };
 
 export type SpugCreateLink = {

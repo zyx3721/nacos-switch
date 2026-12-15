@@ -334,6 +334,7 @@ func (s *Store) ensureEnvironmentSpugColumns() error {
 		{"nacos_env", "spug_app_id", "INTEGER"},
 		{"nacos_env", "spug_deploy_map_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"nacos_env", "spug_host_alias_json", "TEXT NOT NULL DEFAULT '{}'"},
+		{"nacos_env", "spug_bindings_json", "TEXT NOT NULL DEFAULT '[]'"},
 	})
 }
 

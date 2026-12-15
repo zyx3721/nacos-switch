@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Copy, Layers, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
-import type { BatchPlan, Environment, NginxTarget } from '@/lib/api';
+import type { BatchPlan, Environment, NginxTarget, SpugBinding } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
@@ -26,8 +26,7 @@ export type EnvironmentForm = {
   onlineVerifyMaxAttempts: number;
   nginxTargetIds: number[];
   batchPlan: BatchPlan;
-  spugAppId: number;
-  spugDeployMap: Record<string, number>;
+  spugBindings: SpugBinding[];
   spugHostAliases: Record<string, string>;
   enabled: boolean;
   remark: string;
@@ -52,8 +51,7 @@ export const emptyEnvironmentForm: EnvironmentForm = {
   onlineVerifyMaxAttempts: 4,
   nginxTargetIds: [],
   batchPlan: {},
-  spugAppId: 0,
-  spugDeployMap: {},
+  spugBindings: [],
   spugHostAliases: {},
   enabled: true,
   remark: '',

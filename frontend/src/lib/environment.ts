@@ -1,4 +1,4 @@
-import type { BatchPlan, Environment, NginxTarget } from '@/lib/api';
+import type { BatchPlan, Environment, NginxTarget, SpugBinding } from '@/lib/api';
 import type { ExportColumn } from '@/lib/export-data';
 import type { EnvironmentForm } from '@/components/dialogs/environment-dialog';
 
@@ -8,6 +8,15 @@ export type EnvironmentSortKey =
 export function environmentTargetIDs(environment: Environment): number[] {
   if (environment.nginxTargetIds?.length) return environment.nginxTargetIds;
   return environment.nginxTargetId ? [environment.nginxTargetId] : [];
+}
+
+function environmentSpugBindings(environment: Environment): SpugBinding[] {
+  if (environment.spugBindings?.length) return environment.spugBindings;
+  const deployMap = environment.spugDeployMap ?? {};
+  if (environment.spugAppId && Object.keys(deployMap).length > 0) {
+    return [{ appId: environment.spugAppId, serviceDeploys: deployMap }];
+  }
+  return [];
 }
 
 export function environmentToForm(environment: Environment): EnvironmentForm {
@@ -32,8 +41,7 @@ export function environmentToForm(environment: Environment): EnvironmentForm {
     onlineVerifyMaxAttempts: environment.onlineVerifyMaxAttempts ?? 4,
     nginxTargetIds: environmentTargetIDs(environment),
     batchPlan: environment.batchPlan ?? {},
-    spugAppId: environment.spugAppId ?? 0,
-    spugDeployMap: environment.spugDeployMap ?? {},
+    spugBindings: environmentSpugBindings(environment),
     spugHostAliases: environment.spugHostAliases ?? {},
     enabled: environment.enabled,
     remark: environment.remark,
@@ -105,8 +113,7 @@ export function enabledPayload(environment: Environment, enabled: boolean) {
     nginxTargetId: environment.nginxTargetId,
     nginxTargetIds: environmentTargetIDs(environment),
     batchPlan: environment.batchPlan ?? {},
-    spugAppId: environment.spugAppId ?? 0,
-    spugDeployMap: environment.spugDeployMap ?? {},
+    spugBindings: environmentSpugBindings(environment),
     spugHostAliases: environment.spugHostAliases ?? {},
     enabled,
     remark: environment.remark,

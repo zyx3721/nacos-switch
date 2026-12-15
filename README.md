@@ -548,7 +548,7 @@ server {
 
 | 表 | 说明 |
 | --- | --- |
-| `nacos_env` | Nacos 环境、加密凭据、实例分批计划与批次进度、Spug 应用与服务映射 |
+| `nacos_env` | Nacos 环境、加密凭据、实例分批计划与批次进度、Spug 发布绑定（应用分组与服务映射） |
 | `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | nginx 目标与 Agent 绑定 |
 | `agent` | Agent 注册、心跳与版本 |

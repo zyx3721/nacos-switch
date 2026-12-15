@@ -1146,11 +1146,13 @@ server {
 - 「测试连接」会登录并探测发布申请端点，返回实际识别的版本与能力
 - 自动探测在登录后请求 `/api/deploy/request/`，返回 404 时回退 `/api/app/release/`；申请列表含 `deploy_status` 时按 4.x 处理，否则按 3.x 处理
 
-环境弹窗中的「Spug 发布联动」用于选择 Spug 应用，并按 Nacos 服务名绑定 Spug 发布配置：
+环境弹窗中的「Spug 发布联动」按 Spug 应用分组展示全部应用卡片，在卡片内按 Nacos 服务名绑定 Spug 发布配置：
 
 - 服务名必须与 Nacos 服务名完全一致
-- Spug 发布配置位于「应用发布 → 发布配置」中应用下的环境行，例如 erp-ad 下的 ERP-PRO、ERP-UAT；绑定列表显示为「应用名 · 环境名」
+- Spug 发布配置位于「应用发布 → 发布配置」中应用下的环境行，例如 erp-ad 下的 ERP-PRO、ERP-UAT
 - 一个服务只能绑定一个发布配置，一个发布配置可被多个服务复用
+- 拖动应用卡片左侧手柄可调整卡片顺序，常用应用可放在最前
+- Spug 没有应用时显示空态提示，不展示绑定表单
 - 实例页的发布联动只对配置了绑定的环境显示
 - 清除绑定后保存环境生效，不会删除 Spug 侧数据
 
@@ -1303,9 +1305,9 @@ server {
 
 环境新增/更新请求支持可选字段：
 
-- `spugAppId`：Spug 应用 ID；传 `0` 表示清除绑定
-- `spugDeployMap`：`{"服务名": 发布配置 ID}`
+- `spugBindings`：`[{"appId": 1, "serviceDeploys": {"服务名": 发布配置 ID}}]`，按 Spug 应用分组绑定服务与发布配置，数组顺序即应用卡片顺序；传 `[]` 表示清除绑定
 - `spugHostAliases`：`{"实例 IP": "Spug 主机 IP"}`，用于实例 IP 与主机连接地址不一致的场景
+- 兼容字段 `spugAppId` 与 `spugDeployMap`：未传 `spugBindings` 时按单应用绑定处理
 
 创建发布申请时，服务端会把本次匹配到的 `host_ids` 直接传给 Spug 的 `ext1`（常规发布）或 `ext2`（自定义发布）；Spug 3.x 执行发布只支持 `all/fail`，4.x 额外支持 `gray`，当前实现默认不执行发布。
 
@@ -1323,7 +1325,7 @@ server {
 
 | 表 | 主要字段 |
 | --- | --- |
-| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个）、分批计划 `batch_plan_json` 与批次进度 `batch_plan_state_json`、Spug 应用 `spug_app_id`、服务映射 `spug_deploy_map_json` 与主机别名 `spug_host_alias_json` |
+| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个）、分批计划 `batch_plan_json` 与批次进度 `batch_plan_state_json`、Spug 发布绑定 `spug_bindings_json`（兼容 `spug_app_id`、`spug_deploy_map_json`）与主机别名 `spug_host_alias_json` |
 | `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | 名称、Agent、配置文件、启用、备注 |
 | `agent` | UUID、主机、平台/架构、版本、IP、主角色、角色集合、日志路径、本机 IP、状态、自动更新、心跳 |

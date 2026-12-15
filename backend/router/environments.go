@@ -40,33 +40,34 @@ type environmentProbeRequest struct {
 }
 
 type environmentRequest struct {
-	Name                     string            `json:"name"`
-	Version                  string            `json:"version"`
-	ServerURL                string            `json:"serverUrl"`
-	Namespace                string            `json:"namespace"`
-	Group                    string            `json:"group"`
-	Cluster                  string            `json:"cluster"`
-	Username                 string            `json:"username"`
-	Password                 string            `json:"password"`
-	AccessToken              string            `json:"accessToken"`
-	Parallel                 int               `json:"parallel"`
-	VerifyBufferSec          *int              `json:"verifyBufferSec"`
-	VerifyIntervalSec        *int              `json:"verifyIntervalSec"`
-	VerifyMaxAttempts        *int              `json:"verifyMaxAttempts"`
-	OfflineVerifyBufferSec   *int              `json:"offlineVerifyBufferSec"`
-	OfflineVerifyIntervalSec *int              `json:"offlineVerifyIntervalSec"`
-	OfflineVerifyMaxAttempts *int              `json:"offlineVerifyMaxAttempts"`
-	OfflineVerifyMultiplier  *int              `json:"offlineVerifyMultiplier"`
-	OnlineVerifyIntervalSec  *int              `json:"onlineVerifyIntervalSec"`
-	OnlineVerifyMaxAttempts  *int              `json:"onlineVerifyMaxAttempts"`
-	NginxTargetID            *int64            `json:"nginxTargetId"`
-	NginxTargetIDs           []int64           `json:"nginxTargetIds"`
-	BatchPlan                *domain.BatchPlan `json:"batchPlan"`
-	SpugAppID                *int64            `json:"spugAppId"`
-	SpugDeployMap            map[string]int64  `json:"spugDeployMap"`
-	SpugHostAliases          map[string]string `json:"spugHostAliases"`
-	Enabled                  *bool             `json:"enabled"`
-	Remark                   string            `json:"remark"`
+	Name                     string                  `json:"name"`
+	Version                  string                  `json:"version"`
+	ServerURL                string                  `json:"serverUrl"`
+	Namespace                string                  `json:"namespace"`
+	Group                    string                  `json:"group"`
+	Cluster                  string                  `json:"cluster"`
+	Username                 string                  `json:"username"`
+	Password                 string                  `json:"password"`
+	AccessToken              string                  `json:"accessToken"`
+	Parallel                 int                     `json:"parallel"`
+	VerifyBufferSec          *int                    `json:"verifyBufferSec"`
+	VerifyIntervalSec        *int                    `json:"verifyIntervalSec"`
+	VerifyMaxAttempts        *int                    `json:"verifyMaxAttempts"`
+	OfflineVerifyBufferSec   *int                    `json:"offlineVerifyBufferSec"`
+	OfflineVerifyIntervalSec *int                    `json:"offlineVerifyIntervalSec"`
+	OfflineVerifyMaxAttempts *int                    `json:"offlineVerifyMaxAttempts"`
+	OfflineVerifyMultiplier  *int                    `json:"offlineVerifyMultiplier"`
+	OnlineVerifyIntervalSec  *int                    `json:"onlineVerifyIntervalSec"`
+	OnlineVerifyMaxAttempts  *int                    `json:"onlineVerifyMaxAttempts"`
+	NginxTargetID            *int64                  `json:"nginxTargetId"`
+	NginxTargetIDs           []int64                 `json:"nginxTargetIds"`
+	BatchPlan                *domain.BatchPlan       `json:"batchPlan"`
+	SpugAppID                *int64                  `json:"spugAppId"`
+	SpugDeployMap            map[string]int64        `json:"spugDeployMap"`
+	SpugBindings             []domain.SpugAppBinding `json:"spugBindings"`
+	SpugHostAliases          map[string]string       `json:"spugHostAliases"`
+	Enabled                  *bool                   `json:"enabled"`
+	Remark                   string                  `json:"remark"`
 }
 
 func (a *App) listEnvironments(w http.ResponseWriter, _ *http.Request) {
@@ -588,28 +589,29 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		batchPlanState = service.MergeBatchPlanState(existing.BatchPlan, batchPlan, existing.BatchPlanState)
 	}
 
+	spugBindings := make([]domain.SpugAppBinding, 0)
+	switch {
+	case request.SpugBindings != nil:
+		spugBindings = request.SpugBindings
+	case request.SpugAppID != nil && *request.SpugAppID > 0:
+		spugBindings = []domain.SpugAppBinding{{
+			AppID:          *request.SpugAppID,
+			ServiceDeploys: request.SpugDeployMap,
+		}}
+	case existing != nil:
+		spugBindings = existing.SpugBindings
+	}
+	normalizedBindings, err := normalizeSpugBindings(spugBindings)
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	spugBindings = normalizedBindings
 	spugAppID := (*int64)(nil)
-	if request.SpugAppID != nil {
-		if *request.SpugAppID > 0 {
-			id := *request.SpugAppID
-			spugAppID = &id
-		}
-	} else if existing != nil {
-		spugAppID = existing.SpugAppID
-	}
 	spugDeployMap := make(map[string]int64)
-	if request.SpugDeployMap != nil {
-		spugDeployMap = request.SpugDeployMap
-	} else if existing != nil {
-		spugDeployMap = existing.SpugDeployMap
-	}
-	for serviceName, deployID := range spugDeployMap {
-		if strings.TrimSpace(serviceName) == "" {
-			return domain.Environment{}, errors.New("Spug 服务映射包含空服务名")
-		}
-		if deployID <= 0 {
-			return domain.Environment{}, fmt.Errorf("服务 %s 的 Spug 发布配置无效", serviceName)
-		}
+	if len(spugBindings) > 0 {
+		id := spugBindings[0].AppID
+		spugAppID = &id
+		spugDeployMap = spugBindings[0].ServiceDeploys
 	}
 	spugHostAliases := make(map[string]string)
 	if request.SpugHostAliases != nil {
@@ -643,8 +645,9 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		HasBatchPlan:             len(batchPlan) > 0,
 		SpugAppID:                spugAppID,
 		SpugDeployMap:            spugDeployMap,
+		SpugBindings:             spugBindings,
 		SpugHostAliases:          spugHostAliases,
-		HasSpugBinding:           spugAppID != nil,
+		HasSpugBinding:           len(spugBindings) > 0,
 		NginxTargetID:            domain.PrimaryNginxTargetID(nginxTargetIDs),
 		NginxTargetIDs:           nginxTargetIDs,
 		Enabled:                  enabled,
@@ -733,11 +736,8 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	if !sameBatchPlan(before.BatchPlan, after.BatchPlan) {
 		changes = append(changes, "实例分批计划")
 	}
-	if !sameInt64Pointer(before.SpugAppID, after.SpugAppID) {
-		changes = append(changes, "Spug 应用")
-	}
-	if !sameInt64Map(before.SpugDeployMap, after.SpugDeployMap) {
-		changes = append(changes, "Spug 服务映射")
+	if !sameSpugBindings(before.SpugBindings, after.SpugBindings) {
+		changes = append(changes, "Spug 发布绑定")
 	}
 	if !sameStringMap(before.SpugHostAliases, after.SpugHostAliases) {
 		changes = append(changes, "Spug 主机别名")
@@ -773,19 +773,57 @@ func sameInt64Slice(left, right []int64) bool {
 	return true
 }
 
-func sameInt64Pointer(left, right *int64) bool {
-	if left == nil || right == nil {
-		return left == nil && right == nil
-	}
-	return *left == *right
-}
-
 func sameInt64Map(left, right map[string]int64) bool {
 	return reflect.DeepEqual(left, right)
 }
 
 func sameStringMap(left, right map[string]string) bool {
 	return reflect.DeepEqual(left, right)
+}
+
+func normalizeSpugBindings(bindings []domain.SpugAppBinding) ([]domain.SpugAppBinding, error) {
+	result := make([]domain.SpugAppBinding, 0, len(bindings))
+	seenApps := make(map[int64]bool, len(bindings))
+	seenServices := make(map[string]bool)
+	for _, binding := range bindings {
+		if binding.AppID <= 0 {
+			return nil, errors.New("Spug 应用 ID 无效")
+		}
+		if seenApps[binding.AppID] {
+			return nil, fmt.Errorf("Spug 应用 #%d 重复绑定", binding.AppID)
+		}
+		seenApps[binding.AppID] = true
+		deploys := make(map[string]int64, len(binding.ServiceDeploys))
+		for serviceName, deployID := range binding.ServiceDeploys {
+			name := strings.TrimSpace(serviceName)
+			if name == "" {
+				return nil, errors.New("Spug 服务映射包含空服务名")
+			}
+			if deployID <= 0 {
+				return nil, fmt.Errorf("服务 %s 的 Spug 发布配置无效", name)
+			}
+			if seenServices[name] {
+				return nil, fmt.Errorf("服务 %s 在多个 Spug 应用中重复绑定", name)
+			}
+			seenServices[name] = true
+			deploys[name] = deployID
+		}
+		result = append(result, domain.SpugAppBinding{AppID: binding.AppID, ServiceDeploys: deploys})
+	}
+	return result, nil
+}
+
+func sameSpugBindings(left, right []domain.SpugAppBinding) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index].AppID != right[index].AppID ||
+			!sameInt64Map(left[index].ServiceDeploys, right[index].ServiceDeploys) {
+			return false
+		}
+	}
+	return true
 }
 
 func parseID(w http.ResponseWriter, r *http.Request) (int64, bool) {
