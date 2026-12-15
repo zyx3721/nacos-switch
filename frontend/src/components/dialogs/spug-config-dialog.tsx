@@ -90,20 +90,20 @@ export function SpugConfigDialog({
 
   const handleSave = () => {
     if (!form.baseUrl.trim()) {
-      toast.error('请输入 Spug 地址');
+      toast.error('Spug 地址不能为空');
       return;
     }
     if (form.authMode === 'password') {
       if (!form.username.trim()) {
-        toast.error('请输入用户名');
+        toast.error('用户名不能为空');
         return;
       }
       if (!form.password && !config.data?.hasPassword) {
-        toast.error('请输入密码');
+        toast.error('密码不能为空');
         return;
       }
     } else if (!form.token && !config.data?.hasToken) {
-      toast.error('请输入 X-Token');
+      toast.error('X-Token 不能为空');
       return;
     }
     save.mutate();
