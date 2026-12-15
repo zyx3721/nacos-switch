@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, PlugZap, Plus, Search } from 'lucide-react';
+import { Bird, Download, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
@@ -344,7 +344,7 @@ export function EnvironmentsPage() {
             className="ns-btn-accent-outline shrink-0"
             onClick={() => setSpugConfigOpen(true)}
           >
-            <PlugZap /> Spug 设置
+            <Bird /> Spug 设置
           </Button>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <Button onClick={openCreate}>
