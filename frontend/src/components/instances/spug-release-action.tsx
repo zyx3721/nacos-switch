@@ -6,12 +6,10 @@ import { SpugReleaseDialog } from '@/components/dialogs/spug-release-dialog';
 
 export function SpugReleaseAction({
   envId,
-  envName,
   instances,
   enabled,
 }: {
   envId: number;
-  envName: string;
   instances: Instance[];
   enabled: boolean;
 }) {
@@ -30,7 +28,6 @@ export function SpugReleaseAction({
       <SpugReleaseDialog
         open={open}
         envId={envId}
-        envName={envName}
         instances={instances}
         onOpenChange={setOpen}
       />

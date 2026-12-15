@@ -26,16 +26,19 @@ import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives
 
 type VersionMode = 'branch' | 'tag';
 
+function formatReleaseName(date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function SpugReleaseDialog({
   open,
   envId,
-  envName,
   instances,
   onOpenChange,
 }: {
   open: boolean;
   envId: number;
-  envName: string;
   instances: Instance[];
   onOpenChange: (open: boolean) => void;
 }) {
@@ -124,17 +127,18 @@ export function SpugReleaseDialog({
       setResult(null);
       return;
     }
-    setName(`${envName} 发布`);
+    setName(formatReleaseName());
     setVersionMode('branch');
     setBranch('');
     setCommit('');
     setTag('');
     setResult(null);
-  }, [open, envName]);
+  }, [open]);
 
   useEffect(() => {
     if (!branch && branchOptions.length > 0) {
-      setBranch(branchOptions[0]);
+      const preferred = branchOptions.find(name => name.toLowerCase() === 'v1.0.0');
+      setBranch(preferred ?? branchOptions[0]);
     }
   }, [branch, branchOptions]);
 
@@ -370,9 +374,7 @@ const ServiceCard = memo(function ServiceCard({ service }: { service: SpugServic
             className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_minmax(0,1.2fr)] items-center gap-3 px-4 py-2 text-center text-xs"
           >
             <span className="truncate text-[var(--ns-text)]">{host.instance}</span>
-            <span className="truncate text-[var(--ns-text-muted)]">
-              {host.hostId > 0 ? `#${host.hostId} ${host.hostName}` : host.hostName || '-'}
-            </span>
+            <span className="truncate text-[var(--ns-text)]">{host.hostName || '-'}</span>
             <Badge tone={hostTone(host.status)} className="justify-self-center">
               {hostStatusLabel(host.status)}
             </Badge>

@@ -332,7 +332,6 @@ export function InstancesPage() {
             ) : null}
             <SpugReleaseAction
               envId={selectedEnvId ?? 0}
-              envName={environment?.name ?? ''}
               instances={selectedInstances}
               enabled={Boolean(environment?.hasSpugBinding && selectedEnvId)}
             />
