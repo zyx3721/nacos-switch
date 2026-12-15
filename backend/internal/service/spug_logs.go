@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	spugLogOutputLimit = 256 * 1024
-	spugLogTotalLimit  = 1024 * 1024
+	spugLogOutputLimit = 512 * 1024
+	spugLogTotalLimit  = 2 * 1024 * 1024
 )
 
 // SpugReleaseLogItem 是单台主机或构建步骤的日志。

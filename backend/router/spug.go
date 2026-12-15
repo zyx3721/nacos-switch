@@ -292,6 +292,17 @@ func (a *App) listSpugReleaseMonitors(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, map[string]any{"items": items})
 }
 
+func (a *App) clearSpugReleaseMonitors(w http.ResponseWriter, r *http.Request) {
+	cleared, err := a.spugMonitor.ClearFinished()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	a.recordAudit(r, service.AuditModuleSpug, "清空发布联动任务", "已结束",
+		fmt.Sprintf("已清空 %d 条已结束的发布联动任务", cleared), service.AuditResultSuccess)
+	writeOK(w, map[string]int64{"cleared": cleared})
+}
+
 func (a *App) getSpugReleaseBatch(w http.ResponseWriter, r *http.Request) {
 	batchID := strings.TrimSpace(chi.URLParam(r, "batchId"))
 	if batchID == "" {

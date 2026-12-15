@@ -10,7 +10,7 @@ import (
 func TestApplyVerifyRemainingRoundsUp(t *testing.T) {
 	operation := domain.Operation{
 		VerifyStatus:     "pending",
-		VerifyDeadlineAt: time.Now().Add(4900 * time.Millisecond).UTC().Format(time.RFC3339),
+		VerifyDeadlineAt: time.Now().Add(4900 * time.Millisecond).Format(time.RFC3339Nano),
 	}
 	app := &App{}
 	app.applyVerifyRemaining(&operation)

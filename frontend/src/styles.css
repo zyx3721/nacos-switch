@@ -744,6 +744,18 @@ body tbody tr.ns-table-row-selected:hover {
   color: var(--ns-accent);
 }
 
+.ns-btn-danger-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ns-danger);
+  box-shadow: none;
+}
+
+.ns-btn.ns-btn-danger-ghost:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--ns-danger);
+}
+
 .ns-btn-warning {
   background: transparent;
   border-color: rgba(245, 158, 11, 0.42);

@@ -83,6 +83,15 @@ func (s *Store) ListSpugReleaseMonitors(limit int) ([]domain.SpugReleaseMonitor,
 	return scanSpugReleaseMonitors(rows)
 }
 
+// ClearFinishedSpugReleaseMonitors 删除全部已结束的发布监控任务。
+func (s *Store) ClearFinishedSpugReleaseMonitors() (int64, error) {
+	result, err := s.db.Exec(`DELETE FROM spug_release_monitor WHERE release_status<>'monitoring'`)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 // UpdateSpugReleaseMonitor 保存监控任务的最新状态。
 func (s *Store) UpdateSpugReleaseMonitor(item domain.SpugReleaseMonitor) error {
 	result, err := s.db.Exec(`UPDATE spug_release_monitor SET

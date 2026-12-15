@@ -103,4 +103,17 @@ func TestTrackSpugReleaseMonitor(t *testing.T) {
 	if len(recent) != 1 || recent[0].EnvName != "ERP-PRO" {
 		t.Fatalf("recent monitors = %#v", recent)
 	}
+	stored.ReleaseStatus = "success"
+	stored.RestoreStatus = "restored"
+	if err := store.UpdateSpugReleaseMonitor(stored); err != nil {
+		t.Fatalf("mark monitor finished: %v", err)
+	}
+	cleared, err := monitor.ClearFinished()
+	if err != nil || cleared != 1 {
+		t.Fatalf("clear finished monitors = %d, err = %v", cleared, err)
+	}
+	recent, err = monitor.ListRecent(10)
+	if err != nil || len(recent) != 0 {
+		t.Fatalf("recent monitors after clear = %#v, err = %v", recent, err)
+	}
 }

@@ -90,6 +90,13 @@ func (m *SpugMonitorService) ListByBatch(batchID string) ([]domain.SpugReleaseMo
 	return m.store.ListSpugReleaseMonitorsByBatch(batchID)
 }
 
+// ClearFinished 清空已结束的发布监控任务，保留监控中的任务。
+func (m *SpugMonitorService) ClearFinished() (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.store.ClearFinishedSpugReleaseMonitors()
+}
+
 // ListRecent 返回最近的发布监控任务并补充环境名称。
 func (m *SpugMonitorService) ListRecent(limit int) ([]domain.SpugReleaseMonitor, error) {
 	items, err := m.store.ListSpugReleaseMonitors(limit)

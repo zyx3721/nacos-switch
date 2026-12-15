@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, ChevronRight, Radio, RefreshCw } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Activity, ChevronRight, Radio, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type Operation, type SpugReleaseMonitor } from '@/lib/api';
 import { monitorStatusLabel, restoreStatusLabel } from '@/lib/spug';
 import { cn, formatTime } from '@/lib/utils';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
+import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
 import { SpugReleaseLogsDialog } from '@/components/dialogs/spug-release-logs-dialog';
 import { BackgroundReleaseTasks } from '@/components/operations/background-release-tasks';
+import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, Spinner } from '@/components/ui/primitives';
 import { useOperationProgress } from '@/components/operations/operation-progress-provider';
 
@@ -15,6 +17,8 @@ type ActiveOperationsResponse = { items: Operation[] };
 type OperationDetailResponse = { operation: Operation };
 type ReleaseMonitorsResponse = { items: SpugReleaseMonitor[] };
 type TaskTab = 'operations' | 'releases';
+
+const RELEASE_TASK_LIMIT = 30;
 
 function progressOf(operation: Operation) {
   const processed = operation.success + operation.skipped + operation.failed;
@@ -91,6 +95,7 @@ export function BackgroundOperationsButton() {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<TaskTab>('operations');
   const [logsRequestId, setLogsRequestId] = useState(0);
+  const [confirmClear, setConfirmClear] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const previousRef = useRef<Map<number, Operation> | null>(null);
   const notifiedRef = useRef<Set<number>>(new Set());
@@ -105,9 +110,23 @@ export function BackgroundOperationsButton() {
   });
   const releaseQuery = useQuery({
     queryKey: ['spug-release-monitors', 'background'],
-    queryFn: () => api.get<ReleaseMonitorsResponse>('/api/spug/release/monitors?limit=30'),
+    queryFn: () =>
+      api.get<ReleaseMonitorsResponse>(`/api/spug/release/monitors?limit=${RELEASE_TASK_LIMIT}`),
     refetchInterval: 2000,
     refetchIntervalInBackground: false,
+  });
+  const clearReleases = useMutation({
+    mutationFn: () => api.post<{ cleared: number }>('/api/spug/release/monitors/clear'),
+    onSuccess: data => {
+      setConfirmClear(false);
+      toast.success(
+        data.cleared > 0
+          ? `已清空 ${data.cleared} 条已结束的发布联动任务`
+          : '没有可清空的已结束发布联动任务'
+      );
+      void queryClient.invalidateQueries({ queryKey: ['spug-release-monitors'] });
+    },
+    onError: error => toast.error((error as Error).message),
   });
 
   const items = activeQuery.data?.items ?? [];
@@ -255,7 +274,19 @@ export function BackgroundOperationsButton() {
               label="发布联动"
               count={activeReleaseCount}
               onClick={() => setTab('releases')}
+              tooltip={`最多显示最近 ${RELEASE_TASK_LIMIT} 条发布联动任务`}
             />
+            {tab === 'releases' ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ns-btn-danger-ghost ml-auto"
+                onClick={() => setConfirmClear(true)}
+              >
+                <Trash2 />
+                清空已结束
+              </Button>
+            ) : null}
           </div>
 
           <div className="ns-scroll-visible min-h-0 flex-1 overflow-y-auto p-3">
@@ -335,6 +366,16 @@ export function BackgroundOperationsButton() {
           if (!next) setLogsRequestId(0);
         }}
       />
+      <ConfirmDialog
+        open={confirmClear}
+        title="清空已结束的发布联动任务"
+        description="只清空已结束的发布监控记录，监控中的任务不会受影响"
+        detail="Spug 侧日志不会被删除，仍可在 Spug 保留期内查看；清空后顶栏后台任务不再显示这些已结束记录。"
+        confirmText="清空已结束"
+        busy={clearReleases.isPending}
+        onOpenChange={setConfirmClear}
+        onConfirm={() => clearReleases.mutate()}
+      />
     </div>
   );
 }
@@ -344,18 +385,20 @@ function TaskTabButton({
   label,
   count,
   onClick,
+  tooltip,
 }: {
   active: boolean;
   label: string;
   count: number;
   onClick: () => void;
+  tooltip?: string;
 }) {
-  return (
+  const button = (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors',
+        'flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors',
         active
           ? 'bg-[var(--ns-control-bg)] font-medium text-[var(--ns-text)]'
           : 'text-[var(--ns-text-muted)] hover:text-[var(--ns-text)]'
@@ -373,6 +416,12 @@ function TaskTabButton({
         {count}
       </span>
     </button>
+  );
+  if (!tooltip) return button;
+  return (
+    <AppTooltip label={tooltip} placement="bottom" className="inline-flex">
+      {button}
+    </AppTooltip>
   );
 }
 

@@ -146,6 +146,7 @@ func (a *App) Routes() http.Handler {
 			r.Post("/release", a.createSpugRelease)
 			r.Get("/release/batch/{batchId}", a.getSpugReleaseBatch)
 			r.Get("/release/monitors", a.listSpugReleaseMonitors)
+			r.Post("/release/monitors/clear", a.clearSpugReleaseMonitors)
 			r.Get("/release/{requestId}/logs", a.getSpugReleaseLogs)
 			r.Post("/release/{requestId}/retry", a.retrySpugRelease)
 			r.Get("/release/{requestId}", a.getSpugRelease)
