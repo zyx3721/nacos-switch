@@ -72,9 +72,16 @@ func (c *Client) Ping(ctx context.Context) (VersionInfo, error) {
 	if err != nil {
 		return VersionInfo{}, err
 	}
+	detected, known := detectFamily(raw, endpoint)
 	family := c.cfg.Version
 	if family != "3.x" && family != "4.x" {
-		family = detectFamily(raw)
+		family = "3.x"
+		if known {
+			family = detected
+		}
+	} else if known && detected != family {
+		return VersionInfo{}, fmt.Errorf("检测到 Spug 实际为 %s，与版本策略 %s 不一致，请将版本策略改为自动探测或 %s",
+			detected, family, detected)
 	}
 	c.mu.Lock()
 	c.endpoint = endpoint
@@ -499,15 +506,18 @@ func decodeData(raw json.RawMessage, target any) error {
 	return json.Unmarshal(raw, target)
 }
 
-func detectFamily(raw json.RawMessage) string {
+func detectFamily(raw json.RawMessage, endpoint string) (string, bool) {
+	if endpoint == "/api/app/release/" {
+		return "3.x", true
+	}
 	var items []map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return "3.x"
+	if err := json.Unmarshal(raw, &items); err != nil || len(items) == 0 {
+		return "", false
 	}
 	for _, item := range items {
 		if _, ok := item["deploy_status"]; ok {
-			return "4.x"
+			return "4.x", true
 		}
 	}
-	return "3.x"
+	return "3.x", true
 }

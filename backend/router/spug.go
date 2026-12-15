@@ -54,6 +54,11 @@ func (a *App) saveSpugConfig(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
+	before, err := a.spug.GetConfig()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if err := a.spug.SaveConnection(service.SpugConnectionInput{
 		BaseURL:  request.BaseURL,
 		AuthMode: request.AuthMode,
@@ -66,13 +71,15 @@ func (a *App) saveSpugConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	a.recordAudit(r, service.AuditModuleSpug, "保存 Spug 连接", request.BaseURL,
-		fmt.Sprintf("Spug 连接已保存（认证方式：%s，版本：%s）", request.AuthMode, request.Version),
-		service.AuditResultSuccess)
 	cfg, err := a.spug.GetConfig()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if changes := service.SpugConnectionChangeItems(before, cfg); len(changes) > 0 {
+		a.recordAudit(r, service.AuditModuleSpug, "更新 Spug 连接配置", cfg.BaseURL,
+			service.SpugConnectionAuditDetail(changes, cfg.AuthMode, cfg.Version),
+			service.AuditResultSuccess)
 	}
 	writeOK(w, cfg)
 }

@@ -54,6 +54,40 @@ func AuditPlatformLabel(platform string) string {
 	}
 }
 
+// SpugConnectionChangeItems 生成 Spug 连接配置的变更项，按配置表单顺序排列。
+func SpugConnectionChangeItems(before, after domain.SpugConfig) []string {
+	changes := make([]string, 0, 6)
+	if before.BaseURL != after.BaseURL {
+		changes = append(changes, "Spug 地址")
+	}
+	if before.Version != after.Version {
+		changes = append(changes, "版本策略")
+	}
+	if before.AuthMode != after.AuthMode {
+		changes = append(changes, "认证方式")
+	}
+	if before.Username != after.Username {
+		changes = append(changes, "用户名")
+	}
+	if after.AuthMode == "token" {
+		if before.TokenCipher != after.TokenCipher {
+			changes = append(changes, "X-Token")
+		}
+	} else if before.PasswordCipher != after.PasswordCipher {
+		changes = append(changes, "密码")
+	}
+	if before.Enabled != after.Enabled {
+		changes = append(changes, "启用")
+	}
+	return changes
+}
+
+// SpugConnectionAuditDetail 生成 Spug 连接配置更新的审计详情。
+func SpugConnectionAuditDetail(changes []string, authMode, version string) string {
+	return fmt.Sprintf("Spug 连接配置已更新：%s 已修改（认证方式：%s，版本：%s）",
+		strings.Join(changes, "、"), authMode, version)
+}
+
 // AgentBinarySizeText 将字节数格式化为审计文案使用的可读大小。
 func AgentBinarySizeText(size int64) string {
 	if size < 1024 {

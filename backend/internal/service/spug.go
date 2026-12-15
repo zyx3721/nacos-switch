@@ -47,6 +47,15 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 	if err != nil {
 		return err
 	}
+	baseURL := strings.TrimRight(strings.TrimSpace(input.BaseURL), "/")
+	if baseURL == "" {
+		return errors.New("Spug 地址不能为空")
+	}
+	authMode := strings.ToLower(strings.TrimSpace(input.AuthMode))
+	if authMode != "token" {
+		authMode = "password"
+	}
+	username := strings.TrimSpace(input.Username)
 	passwordCipher := existing.PasswordCipher
 	tokenCipher := existing.TokenCipher
 	if input.Password != "" && input.Password != "******" {
@@ -63,18 +72,27 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 		}
 		tokenCipher = encrypted
 	}
+	if authMode == "token" {
+		if tokenCipher == "" {
+			return errors.New("Spug X-Token 不能为空")
+		}
+	} else {
+		if username == "" {
+			return errors.New("Spug 用户名不能为空")
+		}
+		if passwordCipher == "" {
+			return errors.New("Spug 密码不能为空")
+		}
+	}
 	cfg := domain.SpugConfig{
-		BaseURL:        strings.TrimRight(strings.TrimSpace(input.BaseURL), "/"),
-		AuthMode:       strings.ToLower(strings.TrimSpace(input.AuthMode)),
-		Username:       strings.TrimSpace(input.Username),
+		BaseURL:        baseURL,
+		AuthMode:       authMode,
+		Username:       username,
 		PasswordCipher: passwordCipher,
 		TokenCipher:    tokenCipher,
 		Version:        strings.ToLower(strings.TrimSpace(input.Version)),
 		Enabled:        input.Enabled,
 		LastCheckAt:    existing.LastCheckAt,
-	}
-	if cfg.AuthMode != "token" {
-		cfg.AuthMode = "password"
 	}
 	if cfg.Version != "3.x" && cfg.Version != "4.x" {
 		cfg.Version = "auto"

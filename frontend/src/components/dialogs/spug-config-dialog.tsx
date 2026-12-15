@@ -88,6 +88,27 @@ export function SpugConfigDialog({
     onError: error => toast.error((error as Error).message),
   });
 
+  const handleSave = () => {
+    if (!form.baseUrl.trim()) {
+      toast.error('请输入 Spug 地址');
+      return;
+    }
+    if (form.authMode === 'password') {
+      if (!form.username.trim()) {
+        toast.error('请输入用户名');
+        return;
+      }
+      if (!form.password && !config.data?.hasPassword) {
+        toast.error('请输入密码');
+        return;
+      }
+    } else if (!form.token && !config.data?.hasToken) {
+      toast.error('请输入 X-Token');
+      return;
+    }
+    save.mutate();
+  };
+
   const test = useMutation({
     mutationFn: () => api.post<SpugVersionInfo>('/api/spug/test', form),
     onSuccess: result =>
@@ -140,14 +161,14 @@ export function SpugConfigDialog({
           </FormRow>
           {form.authMode === 'password' ? (
             <>
-              <FormRow label="用户名">
+              <FormRow label="用户名" required>
                 <Input
                   value={form.username}
                   onChange={event => update('username', event.target.value)}
                   placeholder="建议使用发布专用账号"
                 />
               </FormRow>
-              <FormRow label="密码" hint="留空沿用已保存密码">
+              <FormRow label="密码" required hint="留空沿用已保存密码">
                 <Input
                   type="password"
                   value={form.password}
@@ -157,7 +178,7 @@ export function SpugConfigDialog({
               </FormRow>
             </>
           ) : (
-            <FormRow label="X-Token" hint="Spug 登录后的 access_token，长期未使用会失效">
+            <FormRow label="X-Token" required hint="Spug 登录后的 access_token，长期未使用会失效">
               <Input
                 type="password"
                 value={form.token}
@@ -193,7 +214,7 @@ export function SpugConfigDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending || test.isPending}>
+          <Button onClick={handleSave} disabled={save.isPending || test.isPending}>
             {save.isPending ? <Spinner /> : null}
             保存
           </Button>
