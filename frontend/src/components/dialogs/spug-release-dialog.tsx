@@ -64,6 +64,9 @@ export function SpugReleaseDialog({
     () => (preview.data?.services ?? []).filter(service => service.versionRequired),
     [preview.data]
   );
+  const previewServices = preview.data?.services ?? [];
+  const previewWarnings = preview.data?.warnings ?? [];
+  const previewExisting = preview.data?.existingRequests ?? [];
 
   const branchOptions = useMemo(() => {
     const names = new Set<string>();
@@ -87,7 +90,7 @@ export function SpugReleaseDialog({
     return Array.from(names);
   }, [preview.data, versionServices]);
 
-  const blocked = (preview.data?.services ?? []).some(service =>
+  const blocked = previewServices.some(service =>
     service.hosts.some(host => host.status !== 'matched')
   );
   const versionReady =
@@ -145,14 +148,14 @@ export function SpugReleaseDialog({
             将本次选中实例匹配到 Spug 主机，创建只包含这一批主机的发布申请
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="space-y-4">
+        <DialogBody className="flex min-h-[320px] flex-col space-y-4">
           {preview.error ? (
             <ErrorBox message={(preview.error as Error).message} />
           ) : preview.isLoading ? (
-            <div className="flex items-center gap-2 py-8 text-sm text-[var(--ns-text-muted)]">
+            <div className="flex flex-1 items-center justify-center gap-2 text-sm text-[var(--ns-text-muted)]">
               <Spinner /> 正在匹配 Spug 应用、发布配置与主机
             </div>
-          ) : !preview.data?.services.length ? (
+          ) : !previewServices.length ? (
             <EmptyState
               title="没有可发布的匹配结果"
               description="请先检查环境是否绑定 Spug 应用，以及服务是否绑定发布配置"
@@ -165,17 +168,17 @@ export function SpugReleaseDialog({
                   存在冲突、未匹配或不在发布配置主机池中的实例，处理完成前不能创建发布申请
                 </div>
               ) : null}
-              {preview.data.warnings.length ? (
+              {previewWarnings.length ? (
                 <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs text-[var(--ns-warning)]">
-                  {preview.data.warnings.map((warning, index) => (
+                  {previewWarnings.map((warning, index) => (
                     <p key={`${warning}-${index}`}>{warning}</p>
                   ))}
                 </div>
               ) : null}
-              {preview.data.existingRequests.length ? (
+              {previewExisting.length ? (
                 <div className="rounded-xl border border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-4 py-3 text-xs text-[var(--ns-text-muted)]">
                   已有可复用的待发布申请：
-                  {preview.data.existingRequests.map(item => (
+                  {previewExisting.map(item => (
                     <span key={item.id} className="ml-2">
                       #{item.id} · {item.name}
                     </span>
@@ -183,7 +186,7 @@ export function SpugReleaseDialog({
                 </div>
               ) : null}
               <div className="space-y-3">
-                {preview.data.services.map(service => (
+                {previewServices.map(service => (
                   <ServiceCard key={service.serviceName} service={service} />
                 ))}
               </div>
@@ -273,7 +276,7 @@ export function SpugReleaseDialog({
               {result ? (
                 <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4">
                   <p className="text-sm font-medium text-[var(--ns-text)]">发布申请已创建</p>
-                  {result.links.map(link => (
+                  {(result.links ?? []).map(link => (
                     <div
                       key={`${link.deployId}-${link.requestId}`}
                       className="flex flex-wrap items-center gap-2 text-xs text-[var(--ns-text-muted)]"

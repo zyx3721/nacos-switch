@@ -272,8 +272,11 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 	hostIndex := buildHostIndex(hosts)
 	byService := groupInstancesByService(instances)
 	result := SpugPreviewResult{
-		Version:  info,
-		Versions: make(map[string]spug.Versions),
+		Services:         make([]SpugServicePreview, 0),
+		Warnings:         make([]string, 0),
+		ExistingRequests: make([]SpugExistingRequest, 0),
+		Version:          info,
+		Versions:         make(map[string]spug.Versions),
 	}
 	serviceNames := make([]string, 0, len(byService))
 	for name := range byService {
@@ -395,7 +398,10 @@ func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) 
 		baseURL = strings.TrimRight(cfg.BaseURL, "/")
 	}
 	grouped := groupPreviewByDeploy(preview.Services)
-	result := SpugCreateResult{Warnings: preview.Warnings}
+	result := SpugCreateResult{
+		Links:    make([]SpugCreateLink, 0),
+		Warnings: append([]string{}, preview.Warnings...),
+	}
 	for _, group := range grouped {
 		name := releaseName(input.Name, env.Name, group.ServiceNames)
 		hostIDs := group.HostIDs

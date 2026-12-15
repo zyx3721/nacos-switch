@@ -53,7 +53,7 @@ func groupPreviewByDeploy(services []SpugServicePreview) []spugDeployGroup {
 func findExistingRequests(ctx context.Context, client *spug.Client, services []SpugServicePreview) []SpugExistingRequest {
 	requests, err := client.ListRequests(ctx)
 	if err != nil {
-		return nil
+		return make([]SpugExistingRequest, 0)
 	}
 	result := make([]SpugExistingRequest, 0)
 	for _, service := range services {
