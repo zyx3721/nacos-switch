@@ -278,6 +278,11 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 	if len(instances) == 0 {
 		return SpugPreviewResult{}, errors.New("请先选择实例")
 	}
+	for _, instance := range instances {
+		if instance.Enabled {
+			return SpugPreviewResult{}, fmt.Errorf("服务 %s 的实例 %s 仍在线，请先下线后再创建发布申请", instance.ServiceName, instanceAddress(instance.IP, instance.Port))
+		}
+	}
 	client, info, err := s.client(ctx)
 	if err != nil {
 		return SpugPreviewResult{}, err

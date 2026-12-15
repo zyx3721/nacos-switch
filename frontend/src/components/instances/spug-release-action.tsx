@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { toast } from 'sonner';
 import type { Instance } from '@/lib/api';
 import { SpugLogo } from '@/components/SpugLogo';
 import { Button } from '@/components/ui/button';
@@ -15,12 +16,24 @@ export function SpugReleaseAction({
 }) {
   const [open, setOpen] = useState(false);
   if (!enabled) return null;
+
+  const openRelease = () => {
+    const online = instances.find(instance => instance.enabled);
+    if (online) {
+      toast.error(
+        `所选实例中 ${online.serviceName} ${online.ip}:${online.port} 仍在线，请先下线后再创建发布申请`
+      );
+      return;
+    }
+    setOpen(true);
+  };
+
   return (
     <>
       <Button
         variant="outline"
         className="ns-btn-accent-outline"
-        onClick={() => setOpen(true)}
+        onClick={openRelease}
         disabled={!instances.length}
       >
         <SpugLogo size={16} /> 发布联动
