@@ -189,9 +189,13 @@ func (a *App) createSpugRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		hostCount += len(link.HostIDs)
 	}
+	requestIDText := strings.Join(requestIDs, "、")
+	if requestIDText == "" {
+		requestIDText = "待确认"
+	}
 	a.recordAudit(r, service.AuditModuleSpug, "创建 Spug 发布申请",
 		strings.Join(requestIDs, "、"),
-		fmt.Sprintf("已为 %d 个服务创建发布申请，目标主机 %d 台", len(result.Links), hostCount),
+		fmt.Sprintf("Spug 申请单号 %s：已为 %d 个服务创建发布申请，目标主机 %d 台", requestIDText, len(result.Links), hostCount),
 		service.AuditResultSuccess)
 	writeOK(w, result)
 }
