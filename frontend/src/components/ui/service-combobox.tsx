@@ -153,7 +153,7 @@ export function ServiceCombobox({
         type="button"
         tabIndex={-1}
         aria-label={open ? '收起选项' : '展开选项'}
-        className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center text-[var(--ns-text-muted)] transition hover:text-[var(--ns-accent)]"
+        className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--ns-text-muted)] transition hover:text-[var(--ns-accent)]"
         onPointerDown={event => event.preventDefault()}
         onClick={toggle}
       >
