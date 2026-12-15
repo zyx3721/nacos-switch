@@ -98,7 +98,7 @@ export function SpugReleaseLogsDialog({
             <div className="flex min-h-0 flex-1 flex-col gap-3">
               {logs.data?.truncated ? (
                 <div className="shrink-0 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-[var(--ns-warning)]">
-                  日志内容较大，已按单主机 256 KB、单次 1 MB 截断
+                  日志内容较大，已按单主机 512 KB、单次 2 MB 截断
                 </div>
               ) : null}
               {outputs.map(output => (
@@ -167,7 +167,7 @@ function LogOutputPanel({ output }: { output: SpugReleaseLogItem }) {
           </AppTooltip>
         ) : null}
         {output.truncated ? (
-          <AppTooltip label="日志超过单主机 256 KB，已截断展示" placement="top" maxWidth={320}>
+          <AppTooltip label="日志超过单主机 512 KB，已截断展示" placement="top" maxWidth={320}>
             <span className="cursor-help text-[var(--ns-warning)]">已截断</span>
           </AppTooltip>
         ) : null}
