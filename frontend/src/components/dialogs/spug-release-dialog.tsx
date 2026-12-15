@@ -60,6 +60,7 @@ export function SpugReleaseDialog({
       }),
     enabled: open && envId > 0 && instances.length > 0,
     retry: false,
+    staleTime: 15_000,
   });
 
   const versionServices = useMemo(
