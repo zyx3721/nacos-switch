@@ -187,6 +187,7 @@ export function ServiceCombobox({
                       index === active ? 'bg-teal-500/10' : 'hover:bg-[var(--ns-surface-soft)]'
                     )}
                     onMouseEnter={() => setActive(index)}
+                    onPointerDown={event => event.preventDefault()}
                     onClick={() => choose(option)}
                   >
                     {option}

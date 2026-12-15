@@ -119,7 +119,6 @@ export function OptionCombobox({
 
   const openList = () => {
     if (disabled) return;
-    setKeyword('');
     setQuery(display);
     setActive(Math.max(0, options.findIndex(option => option.value === value)));
     setOpen(true);
@@ -221,6 +220,7 @@ export function OptionCombobox({
                       index === active ? 'bg-teal-500/10' : 'hover:bg-[var(--ns-surface-soft)]'
                     )}
                     onMouseEnter={() => setActive(index)}
+                    onPointerDown={event => event.preventDefault()}
                     onClick={() => choose(option)}
                   >
                     <AppTooltip
