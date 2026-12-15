@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 
@@ -56,6 +57,22 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 		authMode = "password"
 	}
 	username := strings.TrimSpace(input.Username)
+	if authMode == "token" {
+		if (input.Token == "" || input.Token == "******") && existing.TokenCipher == "" {
+			return errors.New("Spug X-Token 不能为空")
+		}
+	} else {
+		if username == "" {
+			return errors.New("Spug 用户名不能为空")
+		}
+		if (input.Password == "" || input.Password == "******") && existing.PasswordCipher == "" {
+			return errors.New("Spug 密码不能为空")
+		}
+	}
+	parsed, parseErr := url.Parse(baseURL)
+	if parseErr != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return errors.New("Spug 地址格式不正确")
+	}
 	passwordCipher := existing.PasswordCipher
 	tokenCipher := existing.TokenCipher
 	if input.Password != "" && input.Password != "******" {
@@ -71,18 +88,6 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 			return fmt.Errorf("加密 Spug Token 失败: %w", err)
 		}
 		tokenCipher = encrypted
-	}
-	if authMode == "token" {
-		if tokenCipher == "" {
-			return errors.New("Spug X-Token 不能为空")
-		}
-	} else {
-		if username == "" {
-			return errors.New("Spug 用户名不能为空")
-		}
-		if passwordCipher == "" {
-			return errors.New("Spug 密码不能为空")
-		}
 	}
 	cfg := domain.SpugConfig{
 		BaseURL:        baseURL,

@@ -84,8 +84,18 @@ func SpugConnectionChangeItems(before, after domain.SpugConfig) []string {
 
 // SpugConnectionAuditDetail 生成 Spug 连接配置更新的审计详情。
 func SpugConnectionAuditDetail(changes []string, authMode, version string) string {
-	return fmt.Sprintf("Spug 连接配置已更新：%s 已修改（认证方式：%s，版本：%s）",
-		strings.Join(changes, "、"), authMode, version)
+	separator := ""
+	if len(changes) > 0 {
+		last := changes[len(changes)-1]
+		if last != "" {
+			tail := last[len(last)-1]
+			if (tail >= 'a' && tail <= 'z') || (tail >= 'A' && tail <= 'Z') || (tail >= '0' && tail <= '9') {
+				separator = " "
+			}
+		}
+	}
+	return fmt.Sprintf("Spug 连接配置已更新：%s%s已修改（认证方式：%s，版本：%s）",
+		strings.Join(changes, "、"), separator, authMode, version)
 }
 
 // AgentBinarySizeText 将字节数格式化为审计文案使用的可读大小。

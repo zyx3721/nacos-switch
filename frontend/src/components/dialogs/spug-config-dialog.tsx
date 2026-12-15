@@ -106,6 +106,10 @@ export function SpugConfigDialog({
       toast.error('X-Token 不能为空');
       return;
     }
+    if (!isSpugUrl(form.baseUrl.trim())) {
+      toast.error('Spug 地址格式不正确');
+      return;
+    }
     save.mutate();
   };
 
@@ -222,6 +226,15 @@ export function SpugConfigDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function isSpugUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.host);
+  } catch {
+    return false;
+  }
 }
 
 function FormRow({
