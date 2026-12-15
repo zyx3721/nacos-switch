@@ -408,6 +408,11 @@ export function SpugReleaseDialog({
         onOpenChange={next => {
           if (!next) setLogsRequestId(0);
         }}
+        onBack={() => setLogsRequestId(0)}
+        onBackground={() => {
+          setLogsRequestId(0);
+          onOpenChange(false);
+        }}
       />
     </Dialog>
   );

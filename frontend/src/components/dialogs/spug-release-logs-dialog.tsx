@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Activity, ArrowLeft } from 'lucide-react';
 import { monitorStatusLabel, monitorTone, spugRequestTone } from '@/lib/spug';
 import { SpugLogo } from '@/components/SpugLogo';
 import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
@@ -19,10 +20,14 @@ export function SpugReleaseLogsDialog({
   open,
   requestId,
   onOpenChange,
+  onBack,
+  onBackground,
 }: {
   open: boolean;
   requestId: number;
   onOpenChange: (open: boolean) => void;
+  onBack?: () => void;
+  onBackground?: () => void;
 }) {
   const [full, setFull] = useState(false);
   const logs = useQuery({
@@ -44,6 +49,10 @@ export function SpugReleaseLogsDialog({
   }, [open, requestId]);
 
   const outputs = useMemo(() => logs.data?.outputs ?? [], [logs.data]);
+  const running = !logs.data?.statusTerminal;
+  const handleBack = onBack ?? (() => onOpenChange(false));
+  const handleBackground = onBackground ?? (() => onOpenChange(false));
+  const backgroundLabel = onBackground ? (running ? '后台继续监控' : '完成') : '关闭';
 
   return (
     <Dialog
@@ -97,23 +106,32 @@ export function SpugReleaseLogsDialog({
             </div>
           )}
         </DialogBody>
-        <DialogFooter>
-          {full ? (
-            <span className="mr-auto text-xs text-[var(--ns-text-muted)]">
-              完整日志模式，已暂停自动刷新
-            </span>
+        <DialogFooter className="flex-wrap">
+          {onBack ? (
+            <Button variant="outline" onClick={handleBack}>
+              <ArrowLeft />
+              返回
+            </Button>
           ) : null}
+          <span className="mr-auto flex items-center gap-1.5 text-xs text-[var(--ns-text-muted)]">
+            <Activity className="h-3.5 w-3.5" />
+            关闭后可在顶栏「后台任务」继续查看
+          </span>
           {full ? (
             <Button variant="outline" onClick={() => setFull(false)}>
               返回实时日志
             </Button>
           ) : logs.data?.truncated ? (
-            <Button onClick={() => setFull(true)} disabled={logs.isFetching}>
+            <Button variant="outline" onClick={() => setFull(true)} disabled={logs.isFetching}>
               加载完整日志
             </Button>
           ) : null}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            关闭
+          <Button
+            variant={onBackground ? (running ? 'warning' : 'primary') : 'outline'}
+            onClick={handleBackground}
+          >
+            {onBackground && running ? <Activity /> : null}
+            {backgroundLabel}
           </Button>
         </DialogFooter>
       </DialogContent>
