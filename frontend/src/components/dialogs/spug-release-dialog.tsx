@@ -6,6 +6,7 @@ import {
   api,
   type Instance,
   type SpugCreateResult,
+  type SpugExistingRequest,
   type SpugPreviewResult,
   type SpugReleaseMonitor,
   type SpugServicePreview,
@@ -78,7 +79,13 @@ export function SpugReleaseDialog({
   );
   const previewServices = preview.data?.services ?? [];
   const previewWarnings = preview.data?.warnings ?? [];
-  const previewExisting = preview.data?.existingRequests ?? [];
+  const previewExisting = useMemo(() => {
+    const seen = new Map<number, SpugExistingRequest>();
+    for (const item of preview.data?.existingRequests ?? []) {
+      if (!seen.has(item.id)) seen.set(item.id, item);
+    }
+    return Array.from(seen.values());
+  }, [preview.data]);
 
   const branchOptions = useMemo(() => {
     const names = new Set<string>();
