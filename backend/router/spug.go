@@ -179,8 +179,16 @@ func (a *App) createSpugRelease(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	monitors, err := a.spugMonitor.Track(result.BatchID, request.EnvID, request.OperationID, result.Links)
+	if err != nil {
+		result.Warnings = append(result.Warnings, "保存发布监控任务失败: "+err.Error())
+	} else {
+		result.Monitors = monitors
+	}
 	requestIDs := make([]string, 0, len(result.Links))
 	hostCount := 0
+	executed := 0
+	executeFailed := 0
 	for _, link := range result.Links {
 		if link.RequestID > 0 {
 			requestIDs = append(requestIDs, strconv.FormatInt(link.RequestID, 10))
@@ -188,15 +196,34 @@ func (a *App) createSpugRelease(w http.ResponseWriter, r *http.Request) {
 			requestIDs = append(requestIDs, "待确认")
 		}
 		hostCount += len(link.HostIDs)
+		if link.Executed {
+			executed++
+		}
+		if link.ExecuteError != "" {
+			executeFailed++
+			a.recordAudit(r, service.AuditModuleSpug, "自动执行 Spug 发布",
+				strconv.FormatInt(link.RequestID, 10),
+				fmt.Sprintf("Spug 申请单号 %d 自动执行失败：%s", link.RequestID, link.ExecuteError),
+				service.AuditResultFailure)
+		}
 	}
 	requestIDText := strings.Join(requestIDs, "、")
 	if requestIDText == "" {
 		requestIDText = "待确认"
 	}
+	detail := fmt.Sprintf("Spug 申请单号 %s：已为 %d 个服务创建发布申请，目标主机 %d 台",
+		requestIDText, len(result.Links), hostCount)
+	if executed > 0 {
+		detail += fmt.Sprintf("，已自动执行 %d 个发布申请", executed)
+	}
+	if executeFailed > 0 {
+		detail += fmt.Sprintf("，%d 个自动执行失败", executeFailed)
+	}
+	if executed == 0 && executeFailed == 0 && result.AutoExecuteBlocked {
+		detail += "，含需审核配置未自动执行"
+	}
 	a.recordAudit(r, service.AuditModuleSpug, "创建 Spug 发布申请",
-		strings.Join(requestIDs, "、"),
-		fmt.Sprintf("Spug 申请单号 %s：已为 %d 个服务创建发布申请，目标主机 %d 台", requestIDText, len(result.Links), hostCount),
-		service.AuditResultSuccess)
+		strings.Join(requestIDs, "、"), detail, service.AuditResultSuccess)
 	writeOK(w, result)
 }
 
@@ -212,4 +239,52 @@ func (a *App) getSpugRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeOK(w, request)
+}
+
+func (a *App) getSpugReleaseLogs(w http.ResponseWriter, r *http.Request) {
+	requestID, err := strconv.ParseInt(chi.URLParam(r, "requestId"), 10, 64)
+	if err != nil || requestID <= 0 {
+		writeError(w, http.StatusBadRequest, "发布申请 ID 无效")
+		return
+	}
+	logs, err := a.spug.ReleaseLogs(r.Context(), requestID)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeOK(w, logs)
+}
+
+func (a *App) retrySpugRelease(w http.ResponseWriter, r *http.Request) {
+	requestID, err := strconv.ParseInt(chi.URLParam(r, "requestId"), 10, 64)
+	if err != nil || requestID <= 0 {
+		writeError(w, http.StatusBadRequest, "发布申请 ID 无效")
+		return
+	}
+	monitor, err := a.spugMonitor.Retry(r.Context(), requestID)
+	if err != nil {
+		a.recordAudit(r, service.AuditModuleSpug, "补偿执行 Spug 发布",
+			strconv.FormatInt(requestID, 10), "补偿执行失败："+err.Error(), service.AuditResultFailure)
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	a.recordAudit(r, service.AuditModuleSpug, "补偿执行 Spug 发布",
+		strconv.FormatInt(requestID, 10),
+		fmt.Sprintf("Spug 申请单号 %d：已按补偿模式重新执行，仅重试失败主机", requestID),
+		service.AuditResultSuccess)
+	writeOK(w, monitor)
+}
+
+func (a *App) getSpugReleaseBatch(w http.ResponseWriter, r *http.Request) {
+	batchID := strings.TrimSpace(chi.URLParam(r, "batchId"))
+	if batchID == "" {
+		writeError(w, http.StatusBadRequest, "发布批次 ID 无效")
+		return
+	}
+	items, err := a.spugMonitor.ListByBatch(batchID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeOK(w, items)
 }

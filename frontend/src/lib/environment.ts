@@ -44,6 +44,8 @@ export function environmentToForm(environment: Environment): EnvironmentForm {
     spugBindings: environmentSpugBindings(environment),
     spugHostAliases: environment.spugHostAliases ?? {},
     spugRequireOffline: environment.spugRequireOffline ?? true,
+    spugPollIntervalSec: environment.spugPollIntervalSec ?? 3,
+    spugPollMaxMinutes: environment.spugPollMaxMinutes ?? 30,
     enabled: environment.enabled,
     remark: environment.remark,
   };
@@ -117,6 +119,8 @@ export function enabledPayload(environment: Environment, enabled: boolean) {
     spugBindings: environmentSpugBindings(environment),
     spugHostAliases: environment.spugHostAliases ?? {},
     spugRequireOffline: environment.spugRequireOffline ?? true,
+    spugPollIntervalSec: environment.spugPollIntervalSec ?? 3,
+    spugPollMaxMinutes: environment.spugPollMaxMinutes ?? 30,
     enabled,
     remark: environment.remark,
   };

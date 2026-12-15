@@ -250,20 +250,27 @@ type SpugCreateInput struct {
 
 // SpugCreateLink 是单个发布申请的结果。
 type SpugCreateLink struct {
-	ServiceName string  `json:"serviceName"`
-	DeployID    int64   `json:"deployId"`
-	AppID       int64   `json:"appId"`
-	RequestID   int64   `json:"requestId"`
-	Status      string  `json:"status"`
-	HostIDs     []int64 `json:"hostIds"`
-	URL         string  `json:"url"`
-	Warning     string  `json:"warning,omitempty"`
+	ServiceName  string   `json:"serviceName"`
+	ServiceNames []string `json:"serviceNames"`
+	DeployID     int64    `json:"deployId"`
+	AppID        int64    `json:"appId"`
+	RequestID    int64    `json:"requestId"`
+	Status       string   `json:"status"`
+	HostIDs      []int64  `json:"hostIds"`
+	Addresses    []string `json:"addresses"`
+	Executed     bool     `json:"executed"`
+	ExecuteError string   `json:"executeError,omitempty"`
+	URL          string   `json:"url"`
+	Warning      string   `json:"warning,omitempty"`
 }
 
 // SpugCreateResult 是创建发布申请的结果。
 type SpugCreateResult struct {
-	Links    []SpugCreateLink `json:"links"`
-	Warnings []string         `json:"warnings"`
+	BatchID            string                      `json:"batchId"`
+	Links              []SpugCreateLink            `json:"links"`
+	Warnings           []string                    `json:"warnings"`
+	Monitors           []domain.SpugReleaseMonitor `json:"monitors"`
+	AutoExecuteBlocked bool                        `json:"autoExecuteBlocked"`
 }
 
 // Preview 计算选中实例与 Spug 发布配置、主机的匹配结果。
@@ -455,19 +462,46 @@ func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) 
 	if err != nil {
 		return SpugCreateResult{}, err
 	}
+	serviceAddresses := make(map[string][]string)
+	for _, instance := range input.Instances {
+		address := instanceAddress(instance.IP, instance.Port)
+		serviceAddresses[instance.ServiceName] = append(serviceAddresses[instance.ServiceName], address)
+	}
+	autoExecute := input.Execute
+	autoExecuteBlocked := false
+	if autoExecute {
+		for _, service := range preview.Services {
+			if service.IsAudit {
+				autoExecute = false
+				autoExecuteBlocked = true
+				break
+			}
+		}
+	}
 	baseURL := ""
 	if cfg, err := s.store.GetSpugConfig(); err == nil {
 		baseURL = strings.TrimRight(cfg.BaseURL, "/")
 	}
 	grouped := groupPreviewByDeploy(preview.Services)
 	result := SpugCreateResult{
-		Links:    make([]SpugCreateLink, 0),
-		Warnings: append([]string{}, preview.Warnings...),
+		BatchID:            fmt.Sprintf("SPUG-%d-%d", time.Now().UnixMilli(), input.EnvID),
+		Links:              make([]SpugCreateLink, 0),
+		Warnings:           append([]string{}, preview.Warnings...),
+		Monitors:           make([]domain.SpugReleaseMonitor, 0),
+		AutoExecuteBlocked: autoExecuteBlocked,
+	}
+	if autoExecuteBlocked {
+		result.Warnings = append(result.Warnings, "含需审核发布配置，创建后需审核通过再发布，本次未自动执行")
 	}
 	for _, group := range grouped {
 		name := releaseName(input.Name, env.Name)
 		hostIDs := group.HostIDs
 		sort.Slice(hostIDs, func(i, j int) bool { return hostIDs[i] < hostIDs[j] })
+		addresses := make([]string, 0)
+		for _, serviceName := range group.ServiceNames {
+			addresses = append(addresses, serviceAddresses[serviceName]...)
+		}
+		addresses = uniqueStrings(addresses)
 		kind := "custom"
 		if group.Extend == "1" {
 			kind = "regular"
@@ -493,24 +527,34 @@ func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) 
 			}
 		}
 		link := SpugCreateLink{
-			ServiceName: strings.Join(group.ServiceNames, "、"),
-			DeployID:    group.DeployID,
-			AppID:       group.AppID,
-			RequestID:   requestID,
-			Status:      status,
-			HostIDs:     hostIDs,
-			URL:         fmt.Sprintf("%s/deploy/request", baseURL),
+			ServiceName:  strings.Join(group.ServiceNames, "、"),
+			ServiceNames: append([]string{}, group.ServiceNames...),
+			DeployID:     group.DeployID,
+			AppID:        group.AppID,
+			RequestID:    requestID,
+			Status:       status,
+			HostIDs:      hostIDs,
+			Addresses:    addresses,
+			URL:          fmt.Sprintf("%s/deploy/request", baseURL),
 		}
 		if requestID == 0 {
 			link.Warning = "Spug 已创建申请，但未能确认申请单号，请到 Spug 发布申请列表核对"
 			result.Warnings = append(result.Warnings, link.Warning)
 		}
-		if input.Execute && requestID > 0 {
-			if err := client.ExecuteRequest(ctx, requestID, "all"); err != nil {
-				link.Warning = "发布申请已创建，但执行发布失败: " + err.Error()
+		if autoExecute && requestID > 0 {
+			switch status {
+			case "1", "-3":
+				if err := client.ExecuteRequest(ctx, requestID, "all"); err != nil {
+					link.ExecuteError = err.Error()
+					link.Warning = "发布申请已创建，但执行发布失败: " + err.Error()
+					result.Warnings = append(result.Warnings, link.Warning)
+				} else {
+					link.Executed = true
+					link.Status = "2"
+				}
+			default:
+				link.Warning = fmt.Sprintf("发布申请当前状态为%s，未自动执行", SpugStatusLabel(status))
 				result.Warnings = append(result.Warnings, link.Warning)
-			} else {
-				link.Status = "2"
 			}
 		}
 		if requestID > 0 {

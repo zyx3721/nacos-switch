@@ -45,6 +45,8 @@ export type Environment = {
   spugBindings?: SpugBinding[];
   spugHostAliases?: Record<string, string>;
   spugRequireOffline?: boolean;
+  spugPollIntervalSec?: number;
+  spugPollMaxMinutes?: number;
   hasSpugBinding?: boolean;
   enabled: boolean;
   sortOrder?: number;
@@ -165,18 +167,72 @@ export type SpugPreviewResult = {
 
 export type SpugCreateLink = {
   serviceName: string;
+  serviceNames?: string[];
   deployId: number;
   appId: number;
   requestId: number;
   status: string;
   hostIds: number[];
+  addresses?: string[];
+  executed?: boolean;
+  executeError?: string;
   url: string;
   warning?: string;
 };
 
+export type SpugReleaseMonitor = {
+  id: number;
+  batchId: string;
+  envId: number;
+  operationId: number;
+  requestId: number;
+  serviceNames: string[];
+  addresses: string[];
+  nginxTargetIds: number[];
+  releaseStatus: 'monitoring' | 'success' | 'failed' | 'unknown' | string;
+  restoreStatus: 'pending' | 'restored' | 'failed' | 'skipped' | string;
+  mode: string;
+  attempts: number;
+  lastStatus: string;
+  lastError: string;
+  pollIntervalSec: number;
+  deadlineAt: string;
+  lastPollAt: string;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string;
+};
+
 export type SpugCreateResult = {
+  batchId: string;
   links: SpugCreateLink[];
   warnings: string[];
+  monitors: SpugReleaseMonitor[];
+  autoExecuteBlocked?: boolean;
+};
+
+export type SpugReleaseLogItem = {
+  key: string;
+  id: string;
+  title: string;
+  status: string;
+  step: number;
+  data: string;
+  truncated: boolean;
+};
+
+export type SpugReleaseLogs = {
+  requestId: number;
+  status: string;
+  statusLabel: string;
+  outputs: SpugReleaseLogItem[];
+  truncated: boolean;
+  pollIntervalSec: number;
+  deadlineAt: string;
+  releaseStatus: string;
+  restoreStatus: string;
+  updatedAt: string;
+  statusTerminal: boolean;
 };
 
 export type NginxTarget = {
@@ -456,9 +512,7 @@ async function request<T>(
     headers.set('Content-Type', 'application/json');
   }
   const controller = options?.timeoutMs ? new AbortController() : null;
-  const timer = controller
-    ? window.setTimeout(() => controller.abort(), options?.timeoutMs)
-    : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), options?.timeoutMs) : null;
   try {
     const response = await fetch(path, {
       ...init,

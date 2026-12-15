@@ -117,6 +117,7 @@ func TestEnvironmentCRUD(t *testing.T) {
 		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
 		Parallel: 8, OfflineVerifyBufferSec: 15, OfflineVerifyIntervalSec: 7, OfflineVerifyMaxAttempts: 5,
 		OnlineVerifyIntervalSec: 6, OnlineVerifyMaxAttempts: 3,
+		SpugPollIntervalSec: 5, SpugPollMaxMinutes: 45,
 		Enabled: true, Remark: "test",
 	})
 	if err != nil {
@@ -138,9 +139,14 @@ func TestEnvironmentCRUD(t *testing.T) {
 	if env.VerifyBufferSec != 15 || env.VerifyIntervalSec != 7 || env.VerifyMaxAttempts != 5 {
 		t.Fatalf("unexpected legacy verify aliases: %+v", env)
 	}
+	if env.SpugPollIntervalSec != 5 || env.SpugPollMaxMinutes != 45 {
+		t.Fatalf("unexpected spug poll settings: %+v", env)
+	}
 
 	env.Enabled = false
 	env.Remark = "updated"
+	env.SpugPollIntervalSec = 9
+	env.SpugPollMaxMinutes = 60
 	env.OfflineVerifyBufferSec = 0
 	env.OfflineVerifyIntervalSec = 3
 	env.OfflineVerifyMaxAttempts = 2
@@ -161,6 +167,9 @@ func TestEnvironmentCRUD(t *testing.T) {
 	}
 	if items[0].OnlineVerifyIntervalSec != 4 || items[0].OnlineVerifyMaxAttempts != 2 {
 		t.Fatalf("unexpected online verify settings after update: %+v", items[0])
+	}
+	if items[0].SpugPollIntervalSec != 9 || items[0].SpugPollMaxMinutes != 60 {
+		t.Fatalf("unexpected spug poll settings after update: %+v", items[0])
 	}
 
 	if err := store.DeleteEnvironment(id); err != nil {

@@ -1,7 +1,10 @@
 // Package spug 封装 Spug 发布系统 HTTP API 与 3.x/4.x 版本差异。
 package spug
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // App 是 Spug 应用。
 type App struct {
@@ -67,22 +70,32 @@ type Versions struct {
 	Tags     map[string]Tag      `json:"tags"`
 }
 
+// Output 是发布申请详情中单台主机或构建步骤的日志。
+type Output struct {
+	ID     any             `json:"id"`
+	Title  string          `json:"title"`
+	Step   int             `json:"step"`
+	Status string          `json:"status"`
+	Data   json.RawMessage `json:"data"`
+}
+
 // Request 是 Spug 发布申请。
 type Request struct {
-	ID           int64          `json:"id"`
-	DeployID     int64          `json:"deploy_id"`
-	AppID        int64          `json:"app_id"`
-	EnvID        int64          `json:"env_id"`
-	Name         string         `json:"name"`
-	Status       string         `json:"status"`
-	StatusAlias  string         `json:"status_alias"`
-	Version      string         `json:"version"`
-	AppName      string         `json:"app_name"`
-	EnvName      string         `json:"env_name"`
-	HostIDs      []int64        `json:"host_ids"`
-	Extra        any            `json:"extra"`
-	DeployStatus map[string]any `json:"deploy_status"`
-	FailHostIDs  []int64        `json:"fail_host_ids"`
+	ID           int64             `json:"id"`
+	DeployID     int64             `json:"deploy_id"`
+	AppID        int64             `json:"app_id"`
+	EnvID        int64             `json:"env_id"`
+	Name         string            `json:"name"`
+	Status       string            `json:"status"`
+	StatusAlias  string            `json:"status_alias"`
+	Version      string            `json:"version"`
+	AppName      string            `json:"app_name"`
+	EnvName      string            `json:"env_name"`
+	HostIDs      []int64           `json:"host_ids"`
+	Extra        any               `json:"extra"`
+	DeployStatus map[string]any    `json:"deploy_status"`
+	FailHostIDs  []int64           `json:"fail_host_ids"`
+	Outputs      map[string]Output `json:"outputs"`
 }
 
 // Capabilities 描述某个 Spug 主版本支持的能力。

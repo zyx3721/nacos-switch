@@ -2,6 +2,7 @@
 package router
 
 import (
+	"context"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -18,15 +19,16 @@ import (
 
 // App 持有服务端全部依赖。
 type App struct {
-	cfg        config.Config
-	store      *repository.Store
-	cipher     *security.Cipher
-	hub        *service.AgentHub
-	events     *service.EventHub
-	instances  *service.InstanceService
-	agents     *service.AgentService
-	operations *service.OperationService
-	spug       *service.SpugService
+	cfg         config.Config
+	store       *repository.Store
+	cipher      *security.Cipher
+	hub         *service.AgentHub
+	events      *service.EventHub
+	instances   *service.InstanceService
+	agents      *service.AgentService
+	operations  *service.OperationService
+	spug        *service.SpugService
+	spugMonitor *service.SpugMonitorService
 }
 
 // New 创建应用并完成设置初始化。
@@ -38,18 +40,26 @@ func New(cfg config.Config, store *repository.Store, cipher *security.Cipher) (*
 	events := service.NewEventHub()
 	agents := service.NewAgentService(store, hub, cfg.AutoUpdate, cfg.TaskTimeout)
 	instances := service.NewInstanceService()
+	operations := service.NewOperationService(store, agents, events, cfg.NginxBackupKeep, instances)
+	spug := service.NewSpugService(store, cipher)
 	app := &App{
-		cfg:        cfg,
-		store:      store,
-		cipher:     cipher,
-		hub:        hub,
-		events:     events,
-		instances:  instances,
-		agents:     agents,
-		operations: service.NewOperationService(store, agents, events, cfg.NginxBackupKeep, instances),
-		spug:       service.NewSpugService(store, cipher),
+		cfg:         cfg,
+		store:       store,
+		cipher:      cipher,
+		hub:         hub,
+		events:      events,
+		instances:   instances,
+		agents:      agents,
+		operations:  operations,
+		spug:        spug,
+		spugMonitor: service.NewSpugMonitorService(store, spug, operations),
 	}
 	return app, nil
+}
+
+// StartSpugMonitor 启动 Spug 发布状态轮询。
+func (a *App) StartSpugMonitor(ctx context.Context) {
+	a.spugMonitor.Start(ctx)
 }
 
 // Routes 返回完整 HTTP 处理器。
@@ -134,6 +144,9 @@ func (a *App) Routes() http.Handler {
 			r.Get("/deploy-versions", a.listSpugVersions)
 			r.Post("/release/preview", a.previewSpugRelease)
 			r.Post("/release", a.createSpugRelease)
+			r.Get("/release/batch/{batchId}", a.getSpugReleaseBatch)
+			r.Get("/release/{requestId}/logs", a.getSpugReleaseLogs)
+			r.Post("/release/{requestId}/retry", a.retrySpugRelease)
 			r.Get("/release/{requestId}", a.getSpugRelease)
 		})
 

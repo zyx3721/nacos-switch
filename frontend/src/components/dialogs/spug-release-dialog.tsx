@@ -1,14 +1,17 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { ExternalLink, Rocket, TriangleAlert } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Rocket, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
   type Instance,
   type SpugCreateResult,
   type SpugPreviewResult,
+  type SpugReleaseMonitor,
   type SpugServicePreview,
 } from '@/lib/api';
+import { SpugReleaseLogsDialog } from '@/components/dialogs/spug-release-logs-dialog';
+import { SpugReleaseResult } from '@/components/dialogs/spug-release-result';
 import { SpugLogo } from '@/components/SpugLogo';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,7 +25,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { OptionCombobox } from '@/components/ui/option-combobox';
-import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
+import { Badge, EmptyState, ErrorBox, Spinner, Switch } from '@/components/ui/primitives';
 
 type VersionMode = 'branch' | 'tag';
 
@@ -47,7 +50,10 @@ export function SpugReleaseDialog({
   const [branch, setBranch] = useState('');
   const [commit, setCommit] = useState('');
   const [tag, setTag] = useState('');
+  const [autoExecute, setAutoExecute] = useState(true);
   const [result, setResult] = useState<SpugCreateResult | null>(null);
+  const [logsRequestId, setLogsRequestId] = useState(0);
+  const queryClient = useQueryClient();
 
   const instanceKey = useMemo(
     () => instances.map(item => `${item.serviceName}|${item.ip}:${item.port}`).join(','),
@@ -111,11 +117,7 @@ export function SpugReleaseDialog({
         const shortId = item.id.slice(0, 8);
         const author = item.author || '';
         const label = [shortId, author, title].filter(Boolean).join(' · ');
-        const tooltip = [
-          title ? `${shortId} · ${title}` : shortId,
-          author,
-          rest,
-        ]
+        const tooltip = [title ? `${shortId} · ${title}` : shortId, author, rest]
           .filter(Boolean)
           .join('\n');
         return { value: item.id, label, tooltip };
@@ -133,10 +135,29 @@ export function SpugReleaseDialog({
   const versionReady =
     versionServices.length === 0 ||
     (versionMode === 'branch' ? Boolean(branch && commit) : Boolean(tag.trim()));
+  const auditBlocked = previewServices.some(service => service.isAudit);
+  const effectiveExecute = autoExecute && !auditBlocked;
+  const monitorQuery = useQuery({
+    queryKey: ['spug-release-batch', result?.batchId],
+    queryFn: () => api.get<SpugReleaseMonitor[]>(`/api/spug/release/batch/${result?.batchId}`),
+    enabled: open && Boolean(result?.batchId),
+    refetchInterval: query => {
+      const data = query.state.data as SpugReleaseMonitor[] | undefined;
+      if (!data?.length) return false;
+      if (!data.some(item => item.releaseStatus === 'monitoring')) return false;
+      return Math.max(1, data[0]?.pollIntervalSec || 3) * 1000;
+    },
+  });
+  const monitors = useMemo(() => {
+    const map = new Map<number, SpugReleaseMonitor>();
+    for (const item of monitorQuery.data ?? []) map.set(item.requestId, item);
+    return map;
+  }, [monitorQuery.data]);
 
   useEffect(() => {
     if (!open) {
       setResult(null);
+      setLogsRequestId(0);
       return;
     }
     setName(formatReleaseName());
@@ -144,7 +165,9 @@ export function SpugReleaseDialog({
     setBranch('');
     setCommit('');
     setTag('');
+    setAutoExecute(true);
     setResult(null);
+    setLogsRequestId(0);
   }, [open]);
 
   useEffect(() => {
@@ -163,10 +186,25 @@ export function SpugReleaseDialog({
         branch: versionMode === 'branch' ? branch : '',
         commit: versionMode === 'branch' ? commit : '',
         tag: versionMode === 'tag' ? tag.trim() : '',
+        execute: effectiveExecute,
       }),
     onSuccess: data => {
       setResult(data);
-      toast.success('Spug 发布申请已创建');
+      toast.success(
+        data.monitors?.length
+          ? 'Spug 发布申请已创建并开始自动发布'
+          : data.autoExecuteBlocked
+            ? 'Spug 发布申请已创建，需审核通过后再发布'
+            : 'Spug 发布申请已创建'
+      );
+    },
+    onError: error => toast.error((error as Error).message),
+  });
+  const retry = useMutation({
+    mutationFn: (requestId: number) => api.post(`/api/spug/release/${requestId}/retry`),
+    onSuccess: () => {
+      toast.success('已按补偿模式重新执行发布');
+      void queryClient.invalidateQueries({ queryKey: ['spug-release-batch'] });
     },
     onError: error => toast.error((error as Error).message),
   });
@@ -183,7 +221,7 @@ export function SpugReleaseDialog({
             ) : null}
           </div>
           <DialogDescription>
-            将本次选中实例匹配到 Spug 主机，创建只包含这一批主机的发布申请
+            将本次选中实例匹配到 Spug 主机，创建只包含这一批主机的发布申请，可按开关自动执行发布
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex min-h-[320px] flex-col space-y-4">
@@ -305,35 +343,32 @@ export function SpugReleaseDialog({
                     </span>
                   </Field>
                 )}
+                <Field label="自动执行">
+                  <div className="flex items-start gap-3 pt-1.5">
+                    <Switch
+                      checked={effectiveExecute}
+                      onChange={setAutoExecute}
+                      disabled={auditBlocked}
+                      label="创建后自动执行发布（首次全量）"
+                    />
+                    <span className="text-xs leading-5 text-[var(--ns-text-muted)]">
+                      {auditBlocked
+                        ? '含需审核发布配置，创建后需审核通过再发布'
+                        : '首次使用全量发布，失败后可补偿重试，仅重试失败主机'}
+                    </span>
+                  </div>
+                </Field>
               </div>
 
               {result ? (
-                <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4">
-                  <p className="text-sm font-medium text-[var(--ns-text)]">发布申请已创建</p>
-                  {(result.links ?? []).map(link => (
-                    <div
-                      key={`${link.deployId}-${link.requestId}`}
-                      className="flex flex-wrap items-center gap-2 text-xs text-[var(--ns-text-muted)]"
-                    >
-                      <span>{link.serviceName}</span>
-                      <Badge tone={statusTone(link.status)}>
-                        {link.requestId > 0 ? `#${link.requestId}` : '待确认'}
-                      </Badge>
-                      <span>主机 {link.hostIds.length} 台</span>
-                      {link.warning ? <span>{link.warning}</span> : null}
-                      {link.url ? (
-                        <a
-                          className="inline-flex items-center gap-1 text-[var(--ns-accent-strong)]"
-                          href={link.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          打开 Spug <ExternalLink size={12} />
-                        </a>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
+                <SpugReleaseResult
+                  result={result}
+                  monitors={monitors}
+                  refreshing={monitorQuery.isFetching}
+                  retrying={retry.isPending}
+                  onOpenLogs={setLogsRequestId}
+                  onRetry={requestId => retry.mutate(requestId)}
+                />
               ) : null}
             </>
           )}
@@ -356,10 +391,17 @@ export function SpugReleaseDialog({
             }
           >
             {create.isPending ? <Spinner /> : <Rocket />}
-            创建发布申请
+            {effectiveExecute ? '创建并自动发布' : '创建发布申请'}
           </Button>
         </DialogFooter>
       </DialogContent>
+      <SpugReleaseLogsDialog
+        open={logsRequestId > 0}
+        requestId={logsRequestId}
+        onOpenChange={next => {
+          if (!next) setLogsRequestId(0);
+        }}
+      />
     </Dialog>
   );
 }
@@ -441,13 +483,5 @@ function hostTone(status: string): 'green' | 'red' | 'yellow' | 'slate' {
   if (status === 'matched') return 'green';
   if (status === 'outside_pool') return 'yellow';
   if (status === 'conflict' || status === 'not_found') return 'red';
-  return 'slate';
-}
-
-function statusTone(status: string): 'green' | 'red' | 'yellow' | 'blue' | 'purple' | 'slate' {
-  if (status === '3') return 'green';
-  if (status === '-3' || status === '-1') return 'red';
-  if (status === '2') return 'blue';
-  if (status === '0' || status === '1') return 'yellow';
   return 'slate';
 }

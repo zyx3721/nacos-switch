@@ -178,6 +178,21 @@ func sameInt64Set(left, right []int64) bool {
 	return true
 }
 
+func uniqueStrings(values []string) []string {
+	seen := make(map[string]bool, len(values))
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		result = append(result, value)
+	}
+	sort.Strings(result)
+	return result
+}
+
 func instanceIP(instance nacos.Instance) string {
 	return strings.TrimSpace(instance.IP)
 }

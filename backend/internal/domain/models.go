@@ -57,6 +57,8 @@ type Environment struct {
 	SpugBindings             []SpugAppBinding  `json:"spugBindings,omitempty"`
 	SpugHostAliases          map[string]string `json:"spugHostAliases,omitempty"`
 	SpugRequireOffline       bool              `json:"spugRequireOffline"`
+	SpugPollIntervalSec      int               `json:"spugPollIntervalSec"`
+	SpugPollMaxMinutes       int               `json:"spugPollMaxMinutes"`
 	HasSpugBinding           bool              `json:"hasSpugBinding"`
 	Enabled                  bool              `json:"enabled"`
 	SortOrder                int               `json:"sortOrder"`
@@ -92,6 +94,30 @@ type SpugReleaseLink struct {
 	OperatorIP  string  `json:"operatorIp"`
 	CreatedAt   string  `json:"createdAt"`
 	UpdatedAt   string  `json:"updatedAt"`
+}
+
+// SpugReleaseMonitor 跟踪一次自动执行发布的状态与 nginx 恢复进度。
+type SpugReleaseMonitor struct {
+	ID             int64    `json:"id"`
+	BatchID        string   `json:"batchId"`
+	EnvID          int64    `json:"envId"`
+	OperationID    int64    `json:"operationId"`
+	RequestID      int64    `json:"requestId"`
+	ServiceNames   []string `json:"serviceNames"`
+	Addresses      []string `json:"addresses"`
+	NginxTargetIDs []int64  `json:"nginxTargetIds"`
+	ReleaseStatus  string   `json:"releaseStatus"`
+	RestoreStatus  string   `json:"restoreStatus"`
+	Mode           string   `json:"mode"`
+	Attempts       int      `json:"attempts"`
+	LastStatus     string   `json:"lastStatus"`
+	LastError      string   `json:"lastError"`
+	PollInterval   int      `json:"pollIntervalSec"`
+	DeadlineAt     string   `json:"deadlineAt"`
+	LastPollAt     string   `json:"lastPollAt"`
+	CreatedAt      string   `json:"createdAt"`
+	UpdatedAt      string   `json:"updatedAt"`
+	FinishedAt     string   `json:"finishedAt"`
 }
 
 // NginxTarget 是某个 Agent 上的一份 nginx 配置目标。

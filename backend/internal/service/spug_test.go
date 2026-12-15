@@ -125,6 +125,137 @@ func TestPreviewAndCreateRelease(t *testing.T) {
 	}
 }
 
+func TestCreateReleaseAutoExecuteUsesFullMode(t *testing.T) {
+	server := newServiceSpugServer(t)
+	store, err := repository.Open(filepath.Join(t.TempDir(), "spug-execute.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	cipher, err := security.NewCipher("test-secret")
+	if err != nil {
+		t.Fatalf("cipher: %v", err)
+	}
+	passwordCipher, err := cipher.Encrypt("secret")
+	if err != nil {
+		t.Fatalf("encrypt: %v", err)
+	}
+	if err := store.SaveSpugConfig(domain.SpugConfig{
+		BaseURL: server.URL, Username: "admin",
+		PasswordCipher: passwordCipher, Version: "3.x", Enabled: true,
+	}); err != nil {
+		t.Fatalf("save spug config: %v", err)
+	}
+	appID := int64(1)
+	envID, err := store.CreateEnvironment(domain.Environment{
+		Name: "ERP-PRO", Version: "2.x", ServerURL: "http://nacos:8848",
+		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
+		Parallel: 8, Enabled: true,
+		SpugAppID:     &appID,
+		SpugDeployMap: map[string]int64{"ad-server": 12},
+	})
+	if err != nil {
+		t.Fatalf("create environment: %v", err)
+	}
+	service := NewSpugService(store, cipher)
+	instances := []nacos.Instance{
+		{ServiceName: "ad-server", IP: "172.18.0.168", Port: 10102, Cluster: "DEFAULT"},
+	}
+	created, err := service.CreateRelease(context.Background(), SpugCreateInput{
+		EnvID:     envID,
+		Instances: instances,
+		Name:      "ERP-PRO 第 1 批",
+		Tag:       "v1.0.0",
+		Execute:   true,
+	})
+	if err != nil {
+		t.Fatalf("create release: %v", err)
+	}
+	if created.BatchID == "" {
+		t.Fatal("batch id should not be empty")
+	}
+	if len(created.Links) != 1 || !created.Links[0].Executed || created.Links[0].Status != "2" {
+		t.Fatalf("links = %#v", created.Links)
+	}
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if server.lastExecuteMode != "all" {
+		t.Fatalf("execute mode = %q, want all", server.lastExecuteMode)
+	}
+}
+
+func TestSpugMonitorPollingAndRetry(t *testing.T) {
+	server := newServiceSpugServer(t)
+	store, err := repository.Open(filepath.Join(t.TempDir(), "spug-monitor-poll.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	cipher, err := security.NewCipher("test-secret")
+	if err != nil {
+		t.Fatalf("cipher: %v", err)
+	}
+	passwordCipher, err := cipher.Encrypt("secret")
+	if err != nil {
+		t.Fatalf("encrypt: %v", err)
+	}
+	if err := store.SaveSpugConfig(domain.SpugConfig{
+		BaseURL: server.URL, Username: "admin",
+		PasswordCipher: passwordCipher, Version: "3.x", Enabled: true,
+	}); err != nil {
+		t.Fatalf("save spug config: %v", err)
+	}
+	envID, err := store.CreateEnvironment(domain.Environment{
+		Name: "ERP-PRO", Version: "2.x", ServerURL: "http://nacos:8848",
+		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
+		Parallel: 8, Enabled: true, SpugPollIntervalSec: 3, SpugPollMaxMinutes: 10,
+	})
+	if err != nil {
+		t.Fatalf("create environment: %v", err)
+	}
+	spugService := NewSpugService(store, cipher)
+	monitor := NewSpugMonitorService(store, spugService, nil)
+	if _, err := monitor.Track("SPUG-POLL", envID, 0, []SpugCreateLink{
+		{RequestID: 100, Executed: true, Status: "2"},
+	}); err != nil {
+		t.Fatalf("track monitor: %v", err)
+	}
+	server.mu.Lock()
+	server.requestStatus = "3"
+	server.mu.Unlock()
+	monitor.pollDue(context.Background())
+	item, err := store.GetSpugReleaseMonitorByRequest(100)
+	if err != nil {
+		t.Fatalf("get monitor: %v", err)
+	}
+	if item.ReleaseStatus != "success" || item.RestoreStatus != "skipped" {
+		t.Fatalf("monitor after success = %#v", item)
+	}
+
+	item.ReleaseStatus = "failed"
+	item.RestoreStatus = "skipped"
+	item.LastStatus = "-3"
+	if err := store.UpdateSpugReleaseMonitor(item); err != nil {
+		t.Fatalf("mark monitor failed: %v", err)
+	}
+	server.mu.Lock()
+	server.requestStatus = "1"
+	server.lastExecuteMode = ""
+	server.mu.Unlock()
+	retried, err := monitor.Retry(context.Background(), 100)
+	if err != nil {
+		t.Fatalf("retry monitor: %v", err)
+	}
+	if retried.ReleaseStatus != "monitoring" || retried.Mode != "fail" {
+		t.Fatalf("retried monitor = %#v", retried)
+	}
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if server.lastExecuteMode != "fail" {
+		t.Fatalf("retry execute mode = %q, want fail", server.lastExecuteMode)
+	}
+}
+
 type serviceSpugServer struct {
 	*httptest.Server
 	mu         sync.Mutex
@@ -134,6 +265,8 @@ type serviceSpugServer struct {
 		HostIDs []int64 `json:"host_ids"`
 		Extra   []any   `json:"extra"`
 	}
+	lastExecuteMode string
+	requestStatus   string
 }
 
 func newServiceSpugServer(t *testing.T) *serviceSpugServer {
@@ -193,7 +326,27 @@ func newServiceSpugServer(t *testing.T) *serviceSpugServer {
 		write(w, nil)
 	})
 	mux.HandleFunc("/api/deploy/request/100/", func(w http.ResponseWriter, r *http.Request) {
-		write(w, map[string]any{"id": 100, "deploy_id": 12, "status": "1", "host_ids": []int64{1, 2}})
+		if r.Method == http.MethodPost {
+			var payload struct {
+				Mode string `json:"mode"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			state.mu.Lock()
+			state.lastExecuteMode = payload.Mode
+			state.mu.Unlock()
+			write(w, nil)
+			return
+		}
+		state.mu.Lock()
+		status := state.requestStatus
+		state.mu.Unlock()
+		if status == "" {
+			status = "1"
+		}
+		write(w, map[string]any{"id": 100, "deploy_id": 12, "status": status, "host_ids": []int64{1, 2}})
 	})
 	server := httptest.NewServer(mux)
 	state.Server = server

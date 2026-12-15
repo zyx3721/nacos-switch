@@ -30,6 +30,8 @@ export type EnvironmentForm = {
   spugBindings: SpugBinding[];
   spugHostAliases: Record<string, string>;
   spugRequireOffline: boolean;
+  spugPollIntervalSec: number;
+  spugPollMaxMinutes: number;
   enabled: boolean;
   remark: string;
 };
@@ -56,6 +58,8 @@ export const emptyEnvironmentForm: EnvironmentForm = {
   spugBindings: [],
   spugHostAliases: {},
   spugRequireOffline: true,
+  spugPollIntervalSec: 3,
+  spugPollMaxMinutes: 30,
   enabled: true,
   remark: '',
 };
@@ -365,18 +369,57 @@ export function EnvironmentDialog({
             </div>
           </FormRow>
           {spugDeployCount > 0 ? (
-            <FormRow label="发布联动校验">
-              <div className="flex flex-wrap items-center gap-3 pt-1.5">
-                <Switch
-                  checked={form.spugRequireOffline}
-                  onChange={value => update('spugRequireOffline', value)}
-                  label="服务实例下线后才能执行"
-                />
-                <span className="text-xs text-[var(--ns-text-muted)]">
-                  开启后，所选实例必须全部离线才能打开发布联动；关闭后允许在线实例创建发布申请
-                </span>
-              </div>
-            </FormRow>
+            <>
+              <FormRow label="发布联动校验">
+                <div className="flex flex-wrap items-center gap-3 pt-1.5">
+                  <Switch
+                    checked={form.spugRequireOffline}
+                    onChange={value => update('spugRequireOffline', value)}
+                    label="服务实例下线后才能执行"
+                  />
+                  <span className="text-xs text-[var(--ns-text-muted)]">
+                    开启后，所选实例必须全部离线才能打开发布联动；关闭后允许在线实例创建发布申请
+                  </span>
+                </div>
+              </FormRow>
+              <FormRow label="发布监控">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-xs text-[var(--ns-text-muted)]">
+                    轮询间隔
+                    <span className="w-24">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={form.spugPollIntervalSec}
+                        onChange={event =>
+                          update('spugPollIntervalSec', Number(event.target.value) || 1)
+                        }
+                      />
+                    </span>
+                    秒
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-[var(--ns-text-muted)]">
+                    最长等待
+                    <span className="w-24">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={1440}
+                        value={form.spugPollMaxMinutes}
+                        onChange={event =>
+                          update('spugPollMaxMinutes', Number(event.target.value) || 1)
+                        }
+                      />
+                    </span>
+                    分钟
+                  </label>
+                  <span className="text-xs text-[var(--ns-text-muted)]">
+                    自动执行后按此频率查询 Spug 发布状态与日志
+                  </span>
+                </div>
+              </FormRow>
+            </>
           ) : null}
           <FormRow
             label="nginx 目标"

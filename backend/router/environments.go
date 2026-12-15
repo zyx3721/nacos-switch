@@ -67,6 +67,8 @@ type environmentRequest struct {
 	SpugBindings             []domain.SpugAppBinding `json:"spugBindings"`
 	SpugHostAliases          map[string]string       `json:"spugHostAliases"`
 	SpugRequireOffline       *bool                   `json:"spugRequireOffline"`
+	SpugPollIntervalSec      *int                    `json:"spugPollIntervalSec"`
+	SpugPollMaxMinutes       *int                    `json:"spugPollMaxMinutes"`
 	Enabled                  *bool                   `json:"enabled"`
 	Remark                   string                  `json:"remark"`
 }
@@ -626,6 +628,24 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 	} else if existing != nil {
 		spugRequireOffline = existing.SpugRequireOffline
 	}
+	spugPollIntervalSec := 3
+	if request.SpugPollIntervalSec != nil {
+		spugPollIntervalSec = *request.SpugPollIntervalSec
+	} else if existing != nil && existing.SpugPollIntervalSec > 0 {
+		spugPollIntervalSec = existing.SpugPollIntervalSec
+	}
+	if spugPollIntervalSec < 1 || spugPollIntervalSec > 60 {
+		return domain.Environment{}, errors.New("Spug 轮询间隔必须在 1-60 秒之间")
+	}
+	spugPollMaxMinutes := 30
+	if request.SpugPollMaxMinutes != nil {
+		spugPollMaxMinutes = *request.SpugPollMaxMinutes
+	} else if existing != nil && existing.SpugPollMaxMinutes > 0 {
+		spugPollMaxMinutes = existing.SpugPollMaxMinutes
+	}
+	if spugPollMaxMinutes < 1 || spugPollMaxMinutes > 1440 {
+		return domain.Environment{}, errors.New("Spug 最长轮询时长必须在 1-1440 分钟之间")
+	}
 
 	return domain.Environment{
 		Name:                     name,
@@ -655,6 +675,8 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		SpugBindings:             spugBindings,
 		SpugHostAliases:          spugHostAliases,
 		SpugRequireOffline:       spugRequireOffline,
+		SpugPollIntervalSec:      spugPollIntervalSec,
+		SpugPollMaxMinutes:       spugPollMaxMinutes,
 		HasSpugBinding:           len(spugBindings) > 0,
 		NginxTargetID:            domain.PrimaryNginxTargetID(nginxTargetIDs),
 		NginxTargetIDs:           nginxTargetIDs,
@@ -749,6 +771,12 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	}
 	if before.SpugRequireOffline != after.SpugRequireOffline {
 		changes = append(changes, "发布联动校验")
+	}
+	if before.SpugPollIntervalSec != after.SpugPollIntervalSec {
+		changes = append(changes, "Spug 轮询间隔")
+	}
+	if before.SpugPollMaxMinutes != after.SpugPollMaxMinutes {
+		changes = append(changes, "Spug 最长轮询时长")
 	}
 	if !sameStringMap(before.SpugHostAliases, after.SpugHostAliases) {
 		changes = append(changes, "Spug 主机别名")

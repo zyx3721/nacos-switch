@@ -134,9 +134,12 @@ func main() {
 
 	go markStaleAgents(store)
 	go cleanupLoop(store, cfg.AuditLogRetentionDays)
+	monitorCtx, stopMonitor := context.WithCancel(context.Background())
+	go app.StartSpugMonitor(monitorCtx)
 
 	<-stop
 	log.Println("shutting down server")
+	stopMonitor()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	if err := server.Shutdown(ctx); err != nil {

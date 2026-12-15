@@ -299,6 +299,21 @@ func (s *OperationService) publish(operationID int64, eventType string, data any
 	s.events.Publish(operationID, Event{Type: eventType, Data: data})
 }
 
+// RestoreNginxAddress 恢复单个地址在指定 nginx 目标上的注释。
+func (s *OperationService) RestoreNginxAddress(targetID int64, address string, operationID int64) (domain.NginxTargetResult, error) {
+	target, err := s.store.GetNginxTarget(targetID)
+	if err != nil {
+		return domain.NginxTargetResult{}, fmt.Errorf("读取 nginx 目标 #%d 失败: %w", targetID, err)
+	}
+	if !target.Enabled {
+		return domain.NginxTargetResult{}, fmt.Errorf("nginx 目标 %s 已停用", target.Name)
+	}
+	if !s.agents.hub.Online(target.AgentID) {
+		return domain.NginxTargetResult{}, fmt.Errorf("nginx 目标 %s 所属 Agent 不在线", target.Name)
+	}
+	return s.callNginxTarget(target, "enable", address, operationID), nil
+}
+
 func (s *OperationService) callNginx(target *domain.NginxTarget, taskType, address string, operationID int64) (NginxTaskResult, error) {
 	payload := map[string]any{
 		"confPath":   target.ConfPath,
