@@ -542,7 +542,6 @@ export function BatchPlanDialog({
                         key={serviceName}
                         variant="outline"
                         size="sm"
-                        className="ns-btn-transparent"
                         onClick={() => restoreService(serviceName)}
                       >
                         <RotateCcw /> 恢复 {serviceName}
