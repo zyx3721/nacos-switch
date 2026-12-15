@@ -59,14 +59,14 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 	username := strings.TrimSpace(input.Username)
 	if authMode == "token" {
 		if (input.Token == "" || input.Token == "******") && existing.TokenCipher == "" {
-			return errors.New("Spug X-Token 不能为空")
+			return errors.New("X-Token 不能为空")
 		}
 	} else {
 		if username == "" {
-			return errors.New("Spug 用户名不能为空")
+			return errors.New("用户名不能为空")
 		}
 		if (input.Password == "" || input.Password == "******") && existing.PasswordCipher == "" {
-			return errors.New("Spug 密码不能为空")
+			return errors.New("密码不能为空")
 		}
 	}
 	parsed, parseErr := url.Parse(baseURL)

@@ -88,39 +88,44 @@ export function SpugConfigDialog({
     onError: error => toast.error((error as Error).message),
   });
 
-  const handleSave = () => {
+  const validateForm = () => {
     if (!form.baseUrl.trim()) {
       toast.error('Spug 地址不能为空');
-      return;
+      return false;
     }
     if (form.authMode === 'password') {
       if (!form.username.trim()) {
         toast.error('用户名不能为空');
-        return;
+        return false;
       }
       if (!form.password && !config.data?.hasPassword) {
         toast.error('密码不能为空');
-        return;
+        return false;
       }
     } else if (!form.token && !config.data?.hasToken) {
       toast.error('X-Token 不能为空');
-      return;
+      return false;
     }
     if (!isSpugUrl(form.baseUrl.trim())) {
       toast.error('Spug 地址格式不正确');
-      return;
+      return false;
     }
-    save.mutate();
+    return true;
+  };
+
+  const handleSave = () => {
+    if (validateForm()) save.mutate();
   };
 
   const test = useMutation({
     mutationFn: () => api.post<SpugVersionInfo>('/api/spug/test', form),
-    onSuccess: result =>
-      toast.success(
-        `连接成功：Spug ${result.family}，${result.capabilities.supportsGray ? '支持灰度' : '不支持灰度'}`
-      ),
+    onSuccess: () => toast.success('测试连接成功'),
     onError: error => toast.error((error as Error).message),
   });
+
+  const handleTest = () => {
+    if (validateForm()) test.mutate();
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -208,8 +213,8 @@ export function SpugConfigDialog({
         </DialogBody>
         <DialogFooter>
           <Button
-            variant="outline"
-            onClick={() => test.mutate()}
+            variant="success"
+            onClick={handleTest}
             disabled={test.isPending || save.isPending}
           >
             {test.isPending ? <Spinner /> : <Link2 />}

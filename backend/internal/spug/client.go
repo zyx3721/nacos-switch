@@ -80,8 +80,7 @@ func (c *Client) Ping(ctx context.Context) (VersionInfo, error) {
 			family = detected
 		}
 	} else if known && detected != family {
-		return VersionInfo{}, fmt.Errorf("检测到 Spug 实际为 %s，与版本策略 %s 不一致，请将版本策略改为自动探测或 %s",
-			detected, family, detected)
+		return VersionInfo{}, fmt.Errorf("Spug 实际为 %s，与版本策略 %s 不一致", detected, family)
 	}
 	c.mu.Lock()
 	c.endpoint = endpoint
