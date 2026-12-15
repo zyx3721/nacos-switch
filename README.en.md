@@ -549,7 +549,7 @@ An environment can bind a Spug application and map Nacos services to Spug deploy
 
 | Table | Purpose |
 | --- | --- |
-| `nacos_env` | Nacos environments, encrypted credentials, instance batch plans and batch progress, Spug release bindings grouped by application with service mappings |
+| `nacos_env` | Nacos environments, encrypted credentials, instance batch plans and batch progress, Spug release bindings with application grouping, service mappings and instance offline checks |
 | `environment_nginx_target` | Bindings between an environment and multiple nginx targets |
 | `nginx_target` | nginx targets bound to agents |
 | `agent` | Agent registration, heartbeat and version |

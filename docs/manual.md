@@ -1158,7 +1158,8 @@ server {
 - 拖动应用卡片左侧手柄可调整卡片顺序，常用应用可放在最前
 - Spug 没有应用时显示空态提示，不展示绑定表单
 - 实例页的发布联动只对配置了绑定的环境显示
-- 发布联动要求所选实例全部处于离线状态；任一实例仍在线时点击「发布联动」会直接提示先下线
+- 发布联动默认要求所选实例全部处于离线状态；任一实例仍在线时点击「发布联动」会直接提示先下线
+- 可在环境配置的「发布联动校验」关闭该要求，关闭后允许在线实例创建发布申请
 - 清除绑定后保存环境生效，不会删除 Spug 侧数据
 
 实例页创建发布申请时：
@@ -1320,6 +1321,7 @@ Spug 连接配置支持 `cacheMinutes`：
 环境新增/更新请求支持可选字段：
 
 - `spugBindings`：`[{"appId": 1, "serviceDeploys": {"服务名": 发布配置 ID}}]`，按 Spug 应用分组绑定服务与发布配置，数组顺序即应用卡片顺序；传 `[]` 表示清除绑定
+- `spugRequireOffline`：是否要求所选实例全部离线后才能执行发布联动，默认 `true`；关闭后允许在线实例创建发布申请
 - `spugHostAliases`：`{"实例 IP": "Spug 主机 IP"}`，用于实例 IP 与主机连接地址不一致的场景
 - 兼容字段 `spugAppId` 与 `spugDeployMap`：未传 `spugBindings` 时按单应用绑定处理
 
@@ -1339,7 +1341,7 @@ Spug 连接配置支持 `cacheMinutes`：
 
 | 表 | 主要字段 |
 | --- | --- |
-| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个）、分批计划 `batch_plan_json` 与批次进度 `batch_plan_state_json`、Spug 发布绑定 `spug_bindings_json`（兼容 `spug_app_id`、`spug_deploy_map_json`）与主机别名 `spug_host_alias_json` |
+| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个）、分批计划 `batch_plan_json` 与批次进度 `batch_plan_state_json`、Spug 发布绑定 `spug_bindings_json`（兼容 `spug_app_id`、`spug_deploy_map_json`）、实例下线校验 `spug_require_offline` 与主机别名 `spug_host_alias_json` |
 | `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | 名称、Agent、配置文件、启用、备注 |
 | `agent` | UUID、主机、平台/架构、版本、IP、主角色、角色集合、日志路径、本机 IP、状态、自动更新、心跳 |
