@@ -182,7 +182,11 @@ func (a *App) createSpugRelease(w http.ResponseWriter, r *http.Request) {
 	requestIDs := make([]string, 0, len(result.Links))
 	hostCount := 0
 	for _, link := range result.Links {
-		requestIDs = append(requestIDs, strconv.FormatInt(link.RequestID, 10))
+		if link.RequestID > 0 {
+			requestIDs = append(requestIDs, strconv.FormatInt(link.RequestID, 10))
+		} else {
+			requestIDs = append(requestIDs, "待确认")
+		}
 		hostCount += len(link.HostIDs)
 	}
 	a.recordAudit(r, service.AuditModuleSpug, "创建 Spug 发布申请",
