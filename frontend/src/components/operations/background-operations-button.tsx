@@ -368,9 +368,9 @@ export function BackgroundOperationsButton() {
       />
       <ConfirmDialog
         open={confirmClear}
-        title="清空已结束的发布联动任务"
-        description="只清空已结束的发布监控记录，监控中的任务不会受影响"
-        detail="Spug 侧日志不会被删除，仍可在 Spug 保留期内查看；清空后顶栏后台任务不再显示这些已结束记录。"
+        title="清空发布联动任务"
+        description="只清空已结束的任务，监控中的任务不会受影响"
+        detail="确认清空已结束的 Spug 发布联动任务吗？清空后顶栏后台任务不再显示这些已结束记录。"
         confirmText="清空已结束"
         busy={clearReleases.isPending}
         onOpenChange={setConfirmClear}
