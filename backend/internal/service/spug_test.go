@@ -170,7 +170,7 @@ func newServiceSpugServer(t *testing.T) *serviceSpugServer {
 	mux.HandleFunc("/api/deploy/request/", func(w http.ResponseWriter, r *http.Request) {
 		state.mu.Lock()
 		defer state.mu.Unlock()
-		write(w, append([]map[string]any{{"id": 1, "deploy": 12, "name": "old", "host_ids": []int64{1}, "status": "1"}}, state.requests...))
+		write(w, append([]map[string]any{{"id": 1, "deploy_id": 12, "name": "old", "host_ids": []int64{1}, "status": "1"}}, state.requests...))
 	})
 	mux.HandleFunc("/api/deploy/request/ext1/", func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
@@ -187,13 +187,13 @@ func newServiceSpugServer(t *testing.T) *serviceSpugServer {
 		state.lastCreate.HostIDs = payload.HostIDs
 		state.lastCreate.Extra = payload.Extra
 		state.requests = append(state.requests, map[string]any{
-			"id": 100, "deploy": 12, "name": payload.Name, "host_ids": payload.HostIDs, "status": "1",
+			"id": 100, "deploy_id": 12, "name": payload.Name, "host_ids": payload.HostIDs, "status": "1",
 		})
 		state.mu.Unlock()
 		write(w, nil)
 	})
 	mux.HandleFunc("/api/deploy/request/100/", func(w http.ResponseWriter, r *http.Request) {
-		write(w, map[string]any{"id": 100, "deploy": 12, "status": "1", "host_ids": []int64{1, 2}})
+		write(w, map[string]any{"id": 100, "deploy_id": 12, "status": "1", "host_ids": []int64{1, 2}})
 	})
 	server := httptest.NewServer(mux)
 	state.Server = server

@@ -146,7 +146,7 @@ func newTestServer(t *testing.T, modern bool) *testServer {
 		state.mu.Lock()
 		defer state.mu.Unlock()
 		state.lastToken = r.Header.Get("X-Token")
-		items := []map[string]any{{"id": 1, "deploy": 12, "name": "old", "host_ids": []int64{1}, "status": "1"}}
+		items := []map[string]any{{"id": 1, "deploy_id": 12, "name": "old", "host_ids": []int64{1}, "status": "1"}}
 		if len(state.requests) > 0 {
 			items = append(items, state.requests...)
 		}
@@ -164,7 +164,7 @@ func newTestServer(t *testing.T, modern bool) *testServer {
 		state.mu.Lock()
 		state.lastCreate = payload
 		state.requests = append(state.requests, map[string]any{
-			"id": 100, "deploy": 12, "name": payload.Name, "host_ids": payload.HostIDs, "status": "1",
+			"id": 100, "deploy_id": 12, "name": payload.Name, "host_ids": payload.HostIDs, "status": "1",
 		})
 		state.mu.Unlock()
 		write(w, nil)
@@ -174,7 +174,7 @@ func newTestServer(t *testing.T, modern bool) *testServer {
 			write(w, map[string]any{"outputs": map[string]any{}})
 			return
 		}
-		write(w, map[string]any{"id": 100, "deploy": 12, "status": "1", "host_ids": []int64{1, 2}})
+		write(w, map[string]any{"id": 100, "deploy_id": 12, "status": "1", "host_ids": []int64{1, 2}})
 	})
 	server := httptest.NewServer(mux)
 	state.Server = server

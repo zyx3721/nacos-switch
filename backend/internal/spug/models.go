@@ -70,7 +70,7 @@ type Versions struct {
 // Request 是 Spug 发布申请。
 type Request struct {
 	ID           int64          `json:"id"`
-	DeployID     int64          `json:"deploy"`
+	DeployID     int64          `json:"deploy_id"`
 	AppID        int64          `json:"app_id"`
 	EnvID        int64          `json:"env_id"`
 	Name         string         `json:"name"`
