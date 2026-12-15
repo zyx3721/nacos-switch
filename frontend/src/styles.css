@@ -244,6 +244,32 @@ body {
   background: radial-gradient(circle at 100% 0%, rgba(59, 130, 246, 0.14), transparent 42%);
 }
 
+.ns-task-tab {
+  cursor: pointer;
+  background: transparent;
+  color: var(--ns-text-muted);
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
+}
+
+.ns-task-tab:hover {
+  background: var(--ns-hover);
+  color: var(--ns-text);
+}
+
+.ns-task-tab-active,
+.ns-task-tab-active:hover {
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--ns-accent-strong);
+  font-weight: 500;
+}
+
+:root[data-theme='dark'] .ns-task-tab-active,
+:root[data-theme='dark'] .ns-task-tab-active:hover {
+  background: rgba(59, 130, 246, 0.22);
+}
+
 /* 后台任务卡片：左侧强调条与悬浮抬升 */
 .ns-task-card {
   position: relative;
@@ -742,18 +768,6 @@ body tbody tr.ns-table-row-selected:hover {
 .ns-btn-ghost:hover:not(:disabled) {
   background: var(--ns-accent-soft);
   color: var(--ns-accent);
-}
-
-.ns-btn-danger-ghost {
-  background: transparent;
-  border-color: transparent;
-  color: var(--ns-danger);
-  box-shadow: none;
-}
-
-.ns-btn.ns-btn-danger-ghost:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.1);
-  color: var(--ns-danger);
 }
 
 .ns-btn-warning {

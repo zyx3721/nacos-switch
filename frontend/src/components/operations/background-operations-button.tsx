@@ -278,9 +278,9 @@ export function BackgroundOperationsButton() {
             />
             {tab === 'releases' ? (
               <Button
-                variant="ghost"
+                variant="danger"
                 size="sm"
-                className="ns-btn-danger-ghost ml-auto"
+                className="ml-auto"
                 onClick={() => setConfirmClear(true)}
               >
                 <Trash2 />
@@ -398,10 +398,8 @@ function TaskTabButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors',
-        active
-          ? 'bg-[var(--ns-control-bg)] font-medium text-[var(--ns-text)]'
-          : 'text-[var(--ns-text-muted)] hover:text-[var(--ns-text)]'
+        'ns-task-tab flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs',
+        active && 'ns-task-tab-active'
       )}
     >
       {label}
