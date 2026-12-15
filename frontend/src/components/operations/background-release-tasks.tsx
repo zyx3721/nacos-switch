@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import type { SpugReleaseMonitor } from '@/lib/api';
 import { monitorStatusLabel, monitorTone, restoreStatusLabel, restoreTone } from '@/lib/spug';
 import { formatTime } from '@/lib/utils';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { SpugLogo } from '@/components/SpugLogo';
 import { Badge, EmptyState } from '@/components/ui/primitives';
 
@@ -77,12 +78,11 @@ function ReleaseTaskCard({ item, onOpen }: { item: SpugReleaseMonitor; onOpen: (
       </div>
 
       {item.lastError ? (
-        <p
-          className="mt-2 truncate rounded-md bg-[var(--ns-danger-soft)] px-2 py-1 text-[11px] text-[var(--ns-danger)]"
-          title={item.lastError}
-        >
-          {item.lastError}
-        </p>
+        <AppTooltip label={item.lastError} placement="top" maxWidth={480} className="block">
+          <span className="mt-2 block cursor-help truncate rounded-md bg-red-500/10 px-2 py-1 text-[11px] text-[var(--ns-danger)]">
+            {item.lastError}
+          </span>
+        </AppTooltip>
       ) : null}
     </button>
   );

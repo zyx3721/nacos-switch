@@ -7,6 +7,7 @@ import {
   restoreTone,
   spugRequestTone,
 } from '@/lib/spug';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { Button } from '@/components/ui/button';
 import { Badge, Spinner } from '@/components/ui/primitives';
 
@@ -67,12 +68,16 @@ export function SpugReleaseResult({
                 </Badge>
                 {monitor.attempts > 0 ? <span>已轮询 {monitor.attempts} 次</span> : null}
                 {monitor.lastError ? (
-                  <span
-                    className="max-w-full truncate text-[var(--ns-danger)]"
-                    title={monitor.lastError}
+                  <AppTooltip
+                    label={monitor.lastError}
+                    placement="top"
+                    maxWidth={520}
+                    className="min-w-0 max-w-full"
                   >
-                    {monitor.lastError}
-                  </span>
+                    <span className="block max-w-full cursor-help truncate text-[var(--ns-danger)]">
+                      {monitor.lastError}
+                    </span>
+                  </AppTooltip>
                 ) : null}
               </div>
             ) : null}

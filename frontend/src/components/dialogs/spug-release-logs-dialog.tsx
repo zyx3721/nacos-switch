@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, ArrowLeft } from 'lucide-react';
 import { monitorStatusLabel, monitorTone, spugRequestTone } from '@/lib/spug';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { SpugLogo } from '@/components/SpugLogo';
 import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
 import { Button } from '@/components/ui/button';
@@ -107,12 +108,6 @@ export function SpugReleaseLogsDialog({
           )}
         </DialogBody>
         <DialogFooter className="flex-wrap">
-          {onBack ? (
-            <Button variant="outline" onClick={handleBack}>
-              <ArrowLeft />
-              返回
-            </Button>
-          ) : null}
           <span className="mr-auto flex items-center gap-1.5 text-xs text-[var(--ns-text-muted)]">
             <Activity className="h-3.5 w-3.5" />
             关闭后可在顶栏「后台任务」继续查看
@@ -129,6 +124,12 @@ export function SpugReleaseLogsDialog({
               disabled={logs.isFetching}
             >
               加载完整日志
+            </Button>
+          ) : null}
+          {onBack ? (
+            <Button variant="outline" onClick={handleBack}>
+              <ArrowLeft />
+              返回
             </Button>
           ) : null}
           <Button
@@ -157,17 +158,18 @@ function LogOutputPanel({ output }: { output: SpugReleaseLogItem }) {
         {output.key === 'local' ? <Badge tone="purple">构建</Badge> : null}
         {output.status ? <Badge tone={outputTone(output.status)}>{output.status}</Badge> : null}
         {output.step > 0 ? (
-          <span
-            className="text-[var(--ns-text-muted)]"
-            title="Spug 返回的当前阶段进度，不代表剩余时间"
+          <AppTooltip
+            label="Spug 返回的当前阶段进度，不代表剩余时间"
+            placement="top"
+            maxWidth={360}
           >
-            进度 {output.step}%
-          </span>
+            <span className="cursor-help text-[var(--ns-text-muted)]">进度 {output.step}%</span>
+          </AppTooltip>
         ) : null}
         {output.truncated ? (
-          <span className="text-[var(--ns-warning)]" title="日志超过单主机 256 KB，已截断展示">
-            已截断
-          </span>
+          <AppTooltip label="日志超过单主机 256 KB，已截断展示" placement="top" maxWidth={320}>
+            <span className="cursor-help text-[var(--ns-warning)]">已截断</span>
+          </AppTooltip>
         ) : null}
       </div>
       <pre
