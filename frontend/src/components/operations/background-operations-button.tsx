@@ -18,16 +18,66 @@ function progressOf(operation: Operation) {
   return { processed, percent };
 }
 
-function phaseOf(operation: Operation): string {
+function phaseOf(operation: Operation, remainingSec = operation.remainingSec): string {
   const { processed } = progressOf(operation);
   if (operation.verifyStatus === 'pending') {
     const total = operation.verifyTotalAttempts || operation.verifyMaxAttempts;
     const round = Math.max(operation.verifyRound, 1);
     const roundText = total > 0 ? `第 ${round}/${total} 轮` : '检查中';
-    const remainingText = operation.remainingSec > 0 ? ` · 剩余 ${operation.remainingSec} 秒` : '';
+    const remainingText = remainingSec > 0 ? ` · 剩余 ${remainingSec} 秒` : '';
     return `日志检查 · ${roundText}${remainingText}`;
   }
   return `执行中 · 已处理 ${processed}/${operation.total}`;
+}
+
+function useVerifyRemaining(operation: Operation): number {
+  const pending = operation.verifyStatus === 'pending';
+  const [remaining, setRemaining] = useState(operation.remainingSec);
+  const lastRound = useRef(operation.verifyRound);
+  const lastPhase = useRef(operation.verifyPhase);
+  const lastPending = useRef(pending);
+
+  useEffect(() => {
+    if (!pending) {
+      setRemaining(0);
+      lastRound.current = 0;
+      lastPhase.current = '';
+      lastPending.current = false;
+      return;
+    }
+    const entered = !lastPending.current;
+    const roundChanged = operation.verifyRound !== lastRound.current;
+    const phaseChanged = operation.verifyPhase !== lastPhase.current;
+    if (entered || roundChanged || phaseChanged) {
+      const next =
+        operation.verifyPhase === 'buffer' && operation.verifyBufferSec > 0
+          ? operation.verifyBufferSec
+          : operation.verifyPhase === 'check' && operation.verifyIntervalSec > 0
+            ? operation.verifyIntervalSec
+            : operation.remainingSec;
+      setRemaining(Math.max(0, next));
+    }
+    lastRound.current = operation.verifyRound;
+    lastPhase.current = operation.verifyPhase;
+    lastPending.current = true;
+  }, [
+    pending,
+    operation.verifyRound,
+    operation.verifyPhase,
+    operation.verifyIntervalSec,
+    operation.remainingSec,
+  ]);
+
+  const counting = pending && remaining > 0;
+  useEffect(() => {
+    if (!counting) return;
+    const timer = window.setInterval(() => {
+      setRemaining(value => (value > 1 ? value - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [counting]);
+
+  return pending ? remaining : 0;
 }
 
 export function BackgroundOperationsButton() {
@@ -189,6 +239,7 @@ function OperationCard({ operation, onOpen }: { operation: Operation; onOpen: ()
   const offline = operation.action === 'offline';
   const accent = offline ? '#f59e0b' : '#10b981';
   const note = operation.note?.trim();
+  const remaining = useVerifyRemaining(operation);
 
   return (
     <button
@@ -247,7 +298,7 @@ function OperationCard({ operation, onOpen }: { operation: Operation; onOpen: ()
             className="ns-task-pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ background: accent }}
           />
-          <span className="truncate">{phaseOf(operation)}</span>
+          <span className="truncate">{phaseOf(operation, remaining)}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1">
           <span className="truncate">{operation.sourceIp || '-'}</span>

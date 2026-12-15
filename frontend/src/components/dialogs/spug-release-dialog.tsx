@@ -261,7 +261,7 @@ export function SpugReleaseDialog({
                   ))}
                 </div>
               ) : null}
-              <div className="space-y-3">
+              <div className="ns-scroll-visible max-h-[40vh] space-y-3 overflow-y-auto overscroll-contain pr-2">
                 {previewServices.map(service => (
                   <ServiceCard key={service.serviceName} service={service} />
                 ))}

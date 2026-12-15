@@ -78,7 +78,7 @@ export function SpugReleaseLogsDialog({
           ) : (
             <div
               ref={scrollRef}
-              className="ns-select-scrollbar max-h-[60vh] space-y-3 overflow-y-auto overscroll-contain pr-2"
+              className="ns-scroll-visible max-h-[60vh] space-y-3 overflow-y-auto overscroll-contain pr-2"
             >
               {logs.data?.truncated ? (
                 <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-[var(--ns-warning)]">

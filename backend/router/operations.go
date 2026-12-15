@@ -3,6 +3,7 @@ package router
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"time"
 
@@ -164,7 +165,7 @@ func (a *App) applyVerifyRemaining(operation *domain.Operation) {
 	if err != nil {
 		return
 	}
-	remaining := int(time.Until(deadline).Seconds())
+	remaining := int(math.Ceil(time.Until(deadline).Seconds()))
 	if remaining < 0 {
 		remaining = 0
 	}
