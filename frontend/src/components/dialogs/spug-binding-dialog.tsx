@@ -34,6 +34,7 @@ type DraftRow = {
 };
 
 const EMPTY_ROWS: DraftRow[] = [];
+const EMPTY_DEPLOYS: SpugDeploy[] = [];
 
 export function SpugBindingDialog({
   open,
@@ -71,6 +72,21 @@ export function SpugBindingDialog({
     enabled: open && Boolean(environmentId),
     retry: false,
   });
+
+  const deploys = useQuery({
+    queryKey: ['spug-deploys'],
+    queryFn: () => api.get<SpugDeploy[]>('/api/spug/deploys'),
+    enabled: open,
+    retry: false,
+  });
+
+  const deploysByApp = useMemo(() => {
+    const grouped: Record<number, SpugDeploy[]> = {};
+    for (const deploy of deploys.data ?? []) {
+      (grouped[deploy.app_id] ??= []).push(deploy);
+    }
+    return grouped;
+  }, [deploys.data]);
 
   const serviceNames = useMemo(
     () =>
@@ -326,6 +342,11 @@ export function SpugBindingDialog({
                 dragIndex !== null && 'select-none'
               )}
             >
+              {deploys.error ? (
+                <ErrorBox
+                  message={`读取 Spug 发布配置失败：${(deploys.error as Error).message}`}
+                />
+              ) : null}
               {order.map((appId, index) => {
                 const app = appItems.find(item => item.id === appId);
                 if (!app) return null;
@@ -336,6 +357,8 @@ export function SpugBindingDialog({
                     index={index}
                     rows={rowsByApp[app.id] ?? EMPTY_ROWS}
                     serviceNames={serviceNames}
+                    deployOptions={deploysByApp[app.id] ?? EMPTY_DEPLOYS}
+                    deploysLoading={deploys.isLoading}
                     position={index + 1}
                     total={order.length}
                     dragging={dragIndex === index}
@@ -373,6 +396,8 @@ const BindingCard = memo(function BindingCard({
   index,
   rows,
   serviceNames,
+  deployOptions,
+  deploysLoading,
   position,
   total,
   dragging,
@@ -388,6 +413,8 @@ const BindingCard = memo(function BindingCard({
   index: number;
   rows: DraftRow[];
   serviceNames: string[];
+  deployOptions: SpugDeploy[];
+  deploysLoading: boolean;
   position: number;
   total: number;
   dragging: boolean;
@@ -399,12 +426,6 @@ const BindingCard = memo(function BindingCard({
   onUpdate: (appId: number, key: number, patch: Partial<DraftRow>) => void;
   onStartDrag: (index: number) => void;
 }) {
-  const deploys = useQuery({
-    queryKey: ['spug-deploys', app.id],
-    queryFn: () => api.get<SpugDeploy[]>(`/api/spug/deploys?appId=${app.id}`),
-    retry: false,
-  });
-
   return (
     <section
       data-app-card={index}
@@ -492,15 +513,15 @@ const BindingCard = memo(function BindingCard({
               />
               <Select
                 value={row.deployId > 0 ? row.deployId : ''}
-                placeholder={deploys.isLoading ? '加载中' : '请选择发布配置'}
+                placeholder={deploysLoading ? '加载中' : '请选择发布配置'}
                 emptyText="暂无发布配置"
                 viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
                 onChange={event =>
                   onUpdate(app.id, row.key, { deployId: Number(event.target.value) || 0 })
                 }
-                disabled={deploys.isLoading}
+                disabled={deploysLoading}
               >
-                {(deploys.data ?? []).map(deploy => (
+                {deployOptions.map(deploy => (
                   <option key={deploy.id} value={deploy.id}>
                     {deploy.env_name || `配置 #${deploy.id}`} ·{' '}
                     {deploy.host_ids?.length ?? 0} 台
@@ -521,11 +542,6 @@ const BindingCard = memo(function BindingCard({
           ))
         )}
       </div>
-      {deploys.error ? (
-        <p className="mt-2 text-xs text-[var(--ns-danger)]">
-          读取发布配置失败：{(deploys.error as Error).message}
-        </p>
-      ) : null}
     </section>
   );
 });
