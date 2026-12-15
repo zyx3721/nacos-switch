@@ -441,6 +441,7 @@ export function EnvironmentsPage() {
         open={spugBindingOpen}
         environmentId={editing?.id ?? null}
         form={form}
+        cacheMinutes={spugConfig.data?.cacheMinutes ?? 60}
         onOpenChange={setSpugBindingOpen}
         onSave={bindings => {
           update('spugBindings', bindings);

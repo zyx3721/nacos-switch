@@ -89,6 +89,7 @@ export function SpugConfigDialog({
       toast.success('Spug 连接配置已保存');
       void queryClient.invalidateQueries({ queryKey: ['spug-config'] });
       void queryClient.invalidateQueries({ queryKey: ['spug-apps'] });
+      void queryClient.invalidateQueries({ queryKey: ['spug-deploys'] });
       onOpenChange(false);
     },
     onError: error => toast.error((error as Error).message),
@@ -184,7 +185,7 @@ export function SpugConfigDialog({
           </FormRow>
           <FormRow
             label="缓存时长"
-            hint="Spug 客户端与 Token 的缓存时长，范围为：1-1440，默认 60 分钟；Token 过期后下次请求会自动重新登录"
+            hint="Spug 客户端、Token 与应用/发布配置/主机/环境/版本列表的缓存时长，单位为分钟，范围为：1-1440，默认 60；Token 过期后下次请求会自动重新登录"
           >
             <Input
               type="number"

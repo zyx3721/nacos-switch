@@ -37,6 +37,14 @@ type SpugService struct {
 	cachedInfo   spug.VersionInfo
 	cacheKey     string
 	cacheAt      time.Time
+
+	dataMu sync.Mutex
+	data   map[string]spugDataEntry
+}
+
+type spugDataEntry struct {
+	value     any
+	expiresAt time.Time
 }
 
 // NewSpugService 创建 Spug 服务。
@@ -104,6 +112,7 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 		return err
 	}
 	s.invalidateClient()
+	s.clearData()
 	return nil
 }
 
@@ -132,7 +141,7 @@ func (s *SpugService) Apps(ctx context.Context) ([]spug.App, spug.VersionInfo, e
 	if err != nil {
 		return nil, spug.VersionInfo{}, err
 	}
-	items, err := client.ListApps(ctx)
+	items, err := s.cachedApps(ctx, client)
 	return items, info, err
 }
 
@@ -142,7 +151,7 @@ func (s *SpugService) Deploys(ctx context.Context, appID int64) ([]spug.Deploy, 
 	if err != nil {
 		return nil, err
 	}
-	return s.deployList(ctx, client, appID)
+	return s.cachedDeployList(ctx, client, appID)
 }
 
 func (s *SpugService) deployList(ctx context.Context, client *spug.Client, appID int64) ([]spug.Deploy, error) {
@@ -150,7 +159,7 @@ func (s *SpugService) deployList(ctx context.Context, client *spug.Client, appID
 	if err != nil {
 		return nil, err
 	}
-	envs, err := client.ListEnvironments(ctx)
+	envs, err := s.cachedEnvironments(ctx, client)
 	if err != nil {
 		return deploys, nil
 	}
@@ -170,7 +179,7 @@ func (s *SpugService) Hosts(ctx context.Context) ([]spug.Host, error) {
 	if err != nil {
 		return nil, err
 	}
-	return client.ListHosts(ctx)
+	return s.cachedHosts(ctx, client)
 }
 
 // Versions 返回指定发布配置的分支与标签。
@@ -179,7 +188,7 @@ func (s *SpugService) Versions(ctx context.Context, deployID int64) (spug.Versio
 	if err != nil {
 		return spug.Versions{}, err
 	}
-	return client.ListVersions(ctx, deployID)
+	return s.cachedVersions(ctx, client, deployID)
 }
 
 // SpugHostMatch 是单个实例与 Spug 主机的匹配结果。
@@ -274,26 +283,21 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 		return SpugPreviewResult{}, err
 	}
 	var (
-		hosts        []spug.Host
-		deploys      []spug.Deploy
-		environments []spug.Environment
-		requests     []spug.Request
-		hostsErr     error
-		deploysErr   error
+		hosts      []spug.Host
+		deploys    []spug.Deploy
+		requests   []spug.Request
+		hostsErr   error
+		deploysErr error
 	)
 	var wg sync.WaitGroup
-	wg.Add(4)
+	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		hosts, hostsErr = client.ListHosts(ctx)
+		hosts, hostsErr = s.cachedHosts(ctx, client)
 	}()
 	go func() {
 		defer wg.Done()
-		deploys, deploysErr = client.ListDeploys(ctx, 0)
-	}()
-	go func() {
-		defer wg.Done()
-		environments, _ = client.ListEnvironments(ctx)
+		deploys, deploysErr = s.cachedDeployList(ctx, client, 0)
 	}()
 	go func() {
 		defer wg.Done()
@@ -306,13 +310,8 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 	if deploysErr != nil {
 		return SpugPreviewResult{}, fmt.Errorf("读取 Spug 发布配置失败: %w", deploysErr)
 	}
-	envNames := make(map[int64]string, len(environments))
-	for _, item := range environments {
-		envNames[item.ID] = item.Name
-	}
 	deployByID := make(map[int64]spug.Deploy, len(deploys))
 	for _, deploy := range deploys {
-		deploy.EnvName = envNames[deploy.Env]
 		deployByID[deploy.ID] = deploy
 	}
 	serviceDeploys := make(map[string]int64)
@@ -341,7 +340,6 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 		serviceNames = append(serviceNames, name)
 	}
 	sort.Strings(serviceNames)
-	versionsByDeploy := make(map[int64]spug.Versions)
 	for _, serviceName := range serviceNames {
 		deployID, ok := serviceDeploys[serviceName]
 		if !ok || deployID <= 0 {
@@ -412,15 +410,9 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 		}
 		sort.Slice(preview.HostIDs, func(i, j int) bool { return preview.HostIDs[i] < preview.HostIDs[j] })
 		if preview.VersionRequired {
-			versions, cached := versionsByDeploy[deploy.ID]
-			if !cached {
-				versions, err = client.ListVersions(ctx, deploy.ID)
-				if err != nil {
-					preview.Warnings = append(preview.Warnings, fmt.Sprintf("服务 %s 获取发布版本失败: %v", serviceName, err))
-				} else {
-					versionsByDeploy[deploy.ID] = versions
-					result.Versions[fmt.Sprintf("%d", deploy.ID)] = versions
-				}
+			versions, err := s.cachedVersions(ctx, client, deploy.ID)
+			if err != nil {
+				preview.Warnings = append(preview.Warnings, fmt.Sprintf("服务 %s 获取发布版本失败: %v", serviceName, err))
 			} else {
 				result.Versions[fmt.Sprintf("%d", deploy.ID)] = versions
 			}
@@ -601,6 +593,133 @@ func (s *SpugService) invalidateClient() {
 	s.cacheKey = ""
 	s.cacheAt = time.Time{}
 	s.mu.Unlock()
+}
+
+func (s *SpugService) dataKey(kind string) string {
+	s.mu.Lock()
+	key := s.cacheKey
+	s.mu.Unlock()
+	if key == "" {
+		key = "default"
+	}
+	return key + "|" + kind
+}
+
+func (s *SpugService) cacheTTL() time.Duration {
+	cfg, err := s.store.GetSpugConfig()
+	if err != nil {
+		return time.Minute
+	}
+	minutes := cfg.CacheMinutes
+	if minutes <= 0 {
+		minutes = 60
+	}
+	return time.Duration(minutes) * time.Minute
+}
+
+func (s *SpugService) getData(key string) (any, bool) {
+	s.dataMu.Lock()
+	defer s.dataMu.Unlock()
+	entry, ok := s.data[key]
+	if !ok {
+		return nil, false
+	}
+	if time.Now().After(entry.expiresAt) {
+		delete(s.data, key)
+		return nil, false
+	}
+	return entry.value, true
+}
+
+func (s *SpugService) setData(key string, value any) {
+	ttl := s.cacheTTL()
+	s.dataMu.Lock()
+	if s.data == nil {
+		s.data = make(map[string]spugDataEntry)
+	}
+	s.data[key] = spugDataEntry{value: value, expiresAt: time.Now().Add(ttl)}
+	s.dataMu.Unlock()
+}
+
+func (s *SpugService) clearData() {
+	s.dataMu.Lock()
+	s.data = nil
+	s.dataMu.Unlock()
+}
+
+func (s *SpugService) cachedApps(ctx context.Context, client *spug.Client) ([]spug.App, error) {
+	key := s.dataKey("apps")
+	if value, ok := s.getData(key); ok {
+		if items, ok := value.([]spug.App); ok {
+			return items, nil
+		}
+	}
+	items, err := client.ListApps(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.setData(key, items)
+	return items, nil
+}
+
+func (s *SpugService) cachedHosts(ctx context.Context, client *spug.Client) ([]spug.Host, error) {
+	key := s.dataKey("hosts")
+	if value, ok := s.getData(key); ok {
+		if items, ok := value.([]spug.Host); ok {
+			return items, nil
+		}
+	}
+	items, err := client.ListHosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.setData(key, items)
+	return items, nil
+}
+
+func (s *SpugService) cachedEnvironments(ctx context.Context, client *spug.Client) ([]spug.Environment, error) {
+	key := s.dataKey("environments")
+	if value, ok := s.getData(key); ok {
+		if items, ok := value.([]spug.Environment); ok {
+			return items, nil
+		}
+	}
+	items, err := client.ListEnvironments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.setData(key, items)
+	return items, nil
+}
+
+func (s *SpugService) cachedDeployList(ctx context.Context, client *spug.Client, appID int64) ([]spug.Deploy, error) {
+	key := s.dataKey(fmt.Sprintf("deploys:%d", appID))
+	if value, ok := s.getData(key); ok {
+		if items, ok := value.([]spug.Deploy); ok {
+			return items, nil
+		}
+	}
+	items, err := s.deployList(ctx, client, appID)
+	if err != nil {
+		return nil, err
+	}
+	s.setData(key, items)
+	return items, nil
+}
+
+func (s *SpugService) cachedVersions(ctx context.Context, client *spug.Client, deployID int64) (spug.Versions, error) {
+	key := s.dataKey(fmt.Sprintf("versions:%d", deployID))
+	if value, ok := s.getData(key); ok {
+		if versions, ok := value.(spug.Versions); ok {
+			return versions, nil
+		}
+	}
+	versions, err := client.ListVersions(ctx, deployID)
+	if err != nil {
+		return spug.Versions{}, err
+	}
+	s.setData(key, versions)
+	return versions, nil
 }
 
 func (s *SpugService) connectionConfig(input SpugConnectionInput) (spug.Config, error) {

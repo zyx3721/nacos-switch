@@ -41,12 +41,14 @@ export function SpugBindingDialog({
   open,
   environmentId,
   form,
+  cacheMinutes = 60,
   onOpenChange,
   onSave,
 }: {
   open: boolean;
   environmentId: number | null;
   form: EnvironmentForm;
+  cacheMinutes?: number;
   onOpenChange: (open: boolean) => void;
   onSave: (bindings: SpugBinding[]) => void;
 }) {
@@ -58,12 +60,14 @@ export function SpugBindingDialog({
   const listRef = useRef<HTMLDivElement | null>(null);
   const pointerYRef = useRef(0);
   const overIndexRef = useRef<number | null>(null);
+  const cacheStaleTime = Math.max(1, cacheMinutes) * 60_000;
 
   const apps = useQuery({
     queryKey: ['spug-apps'],
     queryFn: () => api.get<{ items: SpugApp[]; versionInfo: SpugVersionInfo }>('/api/spug/apps'),
     enabled: open,
     retry: false,
+    staleTime: cacheStaleTime,
   });
 
   const instances = useQuery({
@@ -79,6 +83,7 @@ export function SpugBindingDialog({
     queryFn: () => api.get<SpugDeploy[]>('/api/spug/deploys'),
     enabled: open,
     retry: false,
+    staleTime: cacheStaleTime,
   });
 
   const deploysByApp = useMemo(() => {
