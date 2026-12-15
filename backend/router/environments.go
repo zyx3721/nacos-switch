@@ -737,7 +737,7 @@ func environmentChangeItems(before, after domain.Environment) []string {
 		changes = append(changes, "实例分批计划")
 	}
 	if !sameSpugBindings(before.SpugBindings, after.SpugBindings) {
-		changes = append(changes, "Spug 发布绑定")
+		changes = append(changes, "Spug 发布联动")
 	}
 	if !sameStringMap(before.SpugHostAliases, after.SpugHostAliases) {
 		changes = append(changes, "Spug 主机别名")
