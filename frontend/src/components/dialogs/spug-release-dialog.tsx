@@ -104,10 +104,22 @@ export function SpugReleaseDialog({
   );
   const commitSelectOptions = useMemo(
     () =>
-      commitSource.map(item => ({
-        value: item.id,
-        label: `${item.id.slice(0, 8)} · ${item.message || item.author}`,
-      })),
+      commitSource.map(item => {
+        const lines = (item.message || '').trim().split(/\r?\n/);
+        const title = (lines[0] ?? '').trim();
+        const rest = lines.slice(1).join(' ').replace(/\s+/g, ' ').trim();
+        const shortId = item.id.slice(0, 8);
+        const author = item.author || '';
+        const label = [shortId, author, title].filter(Boolean).join(' · ');
+        const tooltip = [
+          title ? `${shortId} · ${title}` : shortId,
+          author,
+          rest,
+        ]
+          .filter(Boolean)
+          .join('\n');
+        return { value: item.id, label, tooltip };
+      }),
     [commitSource]
   );
   const tagSelectOptions = useMemo(

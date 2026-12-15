@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 export type ComboboxOption = {
   value: string;
   label: string;
+  tooltip?: string;
 };
 
 type Position = {
@@ -223,7 +224,7 @@ export function OptionCombobox({
                     onClick={() => choose(option)}
                   >
                     <AppTooltip
-                      label={option.label}
+                      label={option.tooltip ?? option.label}
                       wrap
                       align="start"
                       anchorRef={dropdownRef}
