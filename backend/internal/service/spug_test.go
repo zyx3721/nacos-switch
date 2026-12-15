@@ -148,7 +148,7 @@ func newServiceSpugServer(t *testing.T) *serviceSpugServer {
 	})
 	mux.HandleFunc("/api/app/deploy/", func(w http.ResponseWriter, r *http.Request) {
 		write(w, []map[string]any{{
-			"id": 12, "app": 1, "env": 2, "host_ids": []int64{1, 2},
+			"id": 12, "app_id": 1, "env_id": 2, "host_ids": []int64{1, 2},
 			"extend": "1", "is_audit": false, "app_name": "erp-ad",
 		}})
 	})

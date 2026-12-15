@@ -30,6 +30,13 @@ func TestPingDetects3xAndListsResources(t *testing.T) {
 	if err != nil || len(hosts) != 2 {
 		t.Fatalf("hosts = %#v, err = %v", hosts, err)
 	}
+	deploys, err := client.ListDeploys(context.Background(), 1)
+	if err != nil || len(deploys) != 1 {
+		t.Fatalf("deploys = %#v, err = %v", deploys, err)
+	}
+	if deploys[0].App != 1 || deploys[0].Env != 2 || len(deploys[0].HostIDs) != 2 {
+		t.Fatalf("deploy = %#v, want app 1 env 2 hosts 2", deploys[0])
+	}
 }
 
 func TestPingDetects4xByDeployStatus(t *testing.T) {
@@ -118,7 +125,10 @@ func newTestServer(t *testing.T, modern bool) *testServer {
 		write(w, []map[string]any{{"id": 1, "name": "erp-ad", "key": "erp-ad"}})
 	})
 	mux.HandleFunc("/api/app/deploy/", func(w http.ResponseWriter, r *http.Request) {
-		write(w, []map[string]any{{"id": 12, "app": 1, "env": 2, "host_ids": []int64{1, 2}, "extend": "1", "is_audit": false, "app_name": "erp-ad"}})
+		write(w, []map[string]any{{"id": 12, "app_id": 1, "env_id": 2, "host_ids": []int64{1, 2}, "extend": "1", "is_audit": false, "app_name": "erp-ad"}})
+	})
+	mux.HandleFunc("/api/config/environment/", func(w http.ResponseWriter, r *http.Request) {
+		write(w, []map[string]any{{"id": 2, "name": "ERP-FUAT", "key": "erp-fuat"}})
 	})
 	mux.HandleFunc("/api/host/", func(w http.ResponseWriter, r *http.Request) {
 		write(w, []map[string]any{

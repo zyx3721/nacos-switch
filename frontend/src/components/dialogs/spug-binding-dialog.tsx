@@ -425,7 +425,8 @@ function BindingCard({
               >
                 {(deploys.data ?? []).map(deploy => (
                   <option key={deploy.id} value={deploy.id} title={`配置 #${deploy.id}`}>
-                    {deploy.env_name || `配置 #${deploy.id}`}
+                    {deploy.env_name || `配置 #${deploy.id}`} ·{' '}
+                    {deploy.host_ids?.length ?? 0} 台
                     {deploy.is_audit ? ' · 需审核' : ''}
                   </option>
                 ))}

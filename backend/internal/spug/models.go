@@ -22,8 +22,8 @@ type Environment struct {
 // Deploy 是 Spug 发布配置。
 type Deploy struct {
 	ID        int64   `json:"id"`
-	App       int64   `json:"app"`
-	Env       int64   `json:"env"`
+	App       int64   `json:"app_id"`
+	Env       int64   `json:"env_id"`
 	HostIDs   []int64 `json:"host_ids"`
 	Extend    string  `json:"extend"`
 	IsAudit   bool    `json:"is_audit"`

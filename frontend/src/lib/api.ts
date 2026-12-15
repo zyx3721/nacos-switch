@@ -87,8 +87,8 @@ export type SpugApp = {
 
 export type SpugDeploy = {
   id: number;
-  app: number;
-  env: number;
+  app_id: number;
+  env_id: number;
   host_ids: number[];
   extend: string;
   is_audit: boolean;
