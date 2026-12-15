@@ -748,7 +748,7 @@ func environmentChangeItems(before, after domain.Environment) []string {
 		changes = append(changes, "Spug 发布联动")
 	}
 	if before.SpugRequireOffline != after.SpugRequireOffline {
-		changes = append(changes, "实例下线后发布")
+		changes = append(changes, "发布联动校验")
 	}
 	if !sameStringMap(before.SpugHostAliases, after.SpugHostAliases) {
 		changes = append(changes, "Spug 主机别名")
