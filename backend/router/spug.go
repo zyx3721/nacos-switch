@@ -298,7 +298,7 @@ func (a *App) clearSpugReleaseMonitors(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	a.recordAudit(r, service.AuditModuleSpug, "清空发布联动任务", "已结束",
+	a.recordAudit(r, service.AuditModuleSpug, "清空发布联动任务", fmt.Sprintf("%d 条", cleared),
 		fmt.Sprintf("已清空 %d 条已结束的发布联动任务", cleared), service.AuditResultSuccess)
 	writeOK(w, map[string]int64{"cleared": cleared})
 }

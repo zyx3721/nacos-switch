@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, ArrowLeft } from 'lucide-react';
+import { Activity, ArrowLeft, RefreshCw } from 'lucide-react';
 import { monitorStatusLabel, monitorTone, spugRequestTone } from '@/lib/spug';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { SpugLogo } from '@/components/SpugLogo';
@@ -78,32 +78,51 @@ export function SpugReleaseLogsDialog({
             ) : null}
           </div>
           <DialogDescription>
-            {full
-              ? '完整日志模式，已暂停自动刷新'
-              : logs.data?.statusTerminal
-                ? '发布已结束，日志停止刷新'
-                : '发布进行中，按环境配置的轮询间隔自动刷新日志'}
+            {logs.error
+              ? logs.data
+                ? '日志刷新失败，当前显示上一次读取内容'
+                : '读取 Spug 日志失败，请检查 Spug 连接后重试'
+              : full
+                ? '完整日志模式，已暂停自动刷新'
+                : logs.data?.statusTerminal
+                  ? '发布已结束，日志停止刷新'
+                  : '发布进行中，按环境配置的轮询间隔自动刷新日志'}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex min-h-0 flex-1 flex-col" style={{ overflow: 'hidden' }}>
-          {logs.error ? (
-            <ErrorBox message={(logs.error as Error).message} />
+          {logs.error && !logs.data ? (
+            <div className="flex flex-1 flex-col items-start gap-3">
+              <ErrorBox message={(logs.error as Error).message} />
+              <Button
+                variant="outline"
+                onClick={() => void logs.refetch()}
+                disabled={logs.isFetching}
+              >
+                <RefreshCw />
+                {logs.isFetching ? '重试中' : '重试'}
+              </Button>
+            </div>
           ) : logs.isLoading ? (
             <div className="flex flex-1 items-center justify-center gap-2 text-sm text-[var(--ns-text-muted)]">
               <Spinner /> 正在读取 Spug 发布日志
             </div>
-          ) : !outputs.length ? (
-            <EmptyState title="暂无发布日志" description="Spug 尚未产生日志，稍后会自动刷新" />
           ) : (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
-              {logs.data?.truncated ? (
-                <div className="shrink-0 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-[var(--ns-warning)]">
-                  日志内容较大，已按单主机 512 KB、单次 2 MB 截断
-                </div>
-              ) : null}
-              {outputs.map(output => (
-                <LogOutputPanel key={output.key} output={output} />
-              ))}
+              {logs.error ? <ErrorBox message={(logs.error as Error).message} /> : null}
+              {!outputs.length ? (
+                <EmptyState title="暂无发布日志" description="Spug 尚未产生日志，稍后会自动刷新" />
+              ) : (
+                <>
+                  {logs.data?.truncated ? (
+                    <div className="shrink-0 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-[var(--ns-warning)]">
+                      日志内容较大，已按单主机 512 KB、单次 2 MB 截断
+                    </div>
+                  ) : null}
+                  {outputs.map(output => (
+                    <LogOutputPanel key={output.key} output={output} />
+                  ))}
+                </>
+              )}
             </div>
           )}
         </DialogBody>
