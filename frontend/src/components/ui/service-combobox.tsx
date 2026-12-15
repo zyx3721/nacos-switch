@@ -136,7 +136,7 @@ export function ServiceCombobox({
         ? createPortal(
             <div
               ref={dropdownRef}
-              className="ns-scroll-visible pointer-events-auto fixed z-[1000] max-h-52 overflow-y-auto overscroll-contain rounded-lg border p-1"
+              className="ns-scroll-visible pointer-events-auto fixed z-[1000] max-h-52 cursor-pointer overflow-y-auto overscroll-contain rounded-lg border p-1"
               style={{
                 left: position.left,
                 top: position.top,

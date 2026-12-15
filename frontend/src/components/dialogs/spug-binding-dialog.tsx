@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { GripVertical, Link2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -32,6 +32,8 @@ type DraftRow = {
   serviceName: string;
   deployId: number;
 };
+
+const EMPTY_ROWS: DraftRow[] = [];
 
 export function SpugBindingDialog({
   open,
@@ -111,24 +113,40 @@ export function SpugBindingDialog({
     setInitialized(true);
   }, [apps.data, form.spugBindings, initialized, open]);
 
-  const updateRows = (appId: number, updater: (rows: DraftRow[]) => DraftRow[]) =>
-    setRowsByApp(previous => ({ ...previous, [appId]: updater(previous[appId] ?? []) }));
+  const updateRows = useCallback(
+    (appId: number, updater: (rows: DraftRow[]) => DraftRow[]) => {
+      setRowsByApp(previous => ({ ...previous, [appId]: updater(previous[appId] ?? []) }));
+    },
+    []
+  );
 
-  const addRow = (appId: number) =>
-    updateRows(appId, rows => [
-      ...rows,
-      { key: Date.now() + rows.length, serviceName: '', deployId: 0 },
-    ]);
+  const addRow = useCallback(
+    (appId: number) =>
+      updateRows(appId, rows => [
+        ...rows,
+        { key: Date.now() + rows.length, serviceName: '', deployId: 0 },
+      ]),
+    [updateRows]
+  );
 
-  const updateRow = (appId: number, key: number, patch: Partial<DraftRow>) =>
-    updateRows(appId, rows => rows.map(row => (row.key === key ? { ...row, ...patch } : row)));
+  const updateRow = useCallback(
+    (appId: number, key: number, patch: Partial<DraftRow>) =>
+      updateRows(appId, rows => rows.map(row => (row.key === key ? { ...row, ...patch } : row))),
+    [updateRows]
+  );
 
-  const removeRow = (appId: number, key: number) =>
-    updateRows(appId, rows => rows.filter(row => row.key !== key));
+  const removeRow = useCallback(
+    (appId: number, key: number) =>
+      updateRows(appId, rows => rows.filter(row => row.key !== key)),
+    [updateRows]
+  );
 
-  const clearRows = (appId: number) => updateRows(appId, () => []);
+  const clearRows = useCallback(
+    (appId: number) => updateRows(appId, () => []),
+    [updateRows]
+  );
 
-  const reorder = (from: number, to: number) => {
+  const reorder = useCallback((from: number, to: number) => {
     if (from === to) return;
     setOrder(previous => {
       const next = [...previous];
@@ -136,12 +154,37 @@ export function SpugBindingDialog({
       next.splice(to, 0, moved);
       return next;
     });
-  };
+  }, []);
 
-  const clearDragState = () => {
+  const clearDragState = useCallback(() => {
     setDragIndex(null);
     setOverIndex(null);
-  };
+  }, []);
+
+  const handleDragStart = useCallback((index: number) => {
+    setDragIndex(index);
+    setOverIndex(index);
+  }, []);
+
+  const handleDragOver = useCallback((index: number) => setOverIndex(index), []);
+
+  const handleDragLeave = useCallback((index: number) => {
+    setOverIndex(current => (current === index ? null : current));
+  }, []);
+
+  const handleDrop = useCallback(
+    (index: number) => {
+      if (dragIndex !== null) reorder(dragIndex, index);
+      setDragIndex(null);
+      setOverIndex(null);
+    },
+    [dragIndex, reorder]
+  );
+
+  const handleMove = useCallback(
+    (index: number, target: number) => reorder(index, target - 1),
+    [reorder]
+  );
 
   const totalServices = order.reduce(
     (total, appId) => total + (rowsByApp[appId]?.length ?? 0),
@@ -237,30 +280,23 @@ export function SpugBindingDialog({
                   <BindingCard
                     key={app.id}
                     app={app}
-                    rows={rowsByApp[app.id] ?? []}
+                    index={index}
+                    rows={rowsByApp[app.id] ?? EMPTY_ROWS}
                     serviceNames={serviceNames}
                     position={index + 1}
                     total={order.length}
                     dragging={dragIndex === index}
                     dragOver={overIndex === index && dragIndex !== index}
-                    onMove={target => reorder(index, target - 1)}
-                    onAdd={() => addRow(app.id)}
-                    onClear={() => clearRows(app.id)}
-                    onRemove={key => removeRow(app.id, key)}
-                    onUpdate={(key, patch) => updateRow(app.id, key, patch)}
-                    onDragStart={() => {
-                      setDragIndex(index);
-                      setOverIndex(index);
-                    }}
+                    onMove={handleMove}
+                    onAdd={addRow}
+                    onClear={clearRows}
+                    onRemove={removeRow}
+                    onUpdate={updateRow}
+                    onDragStart={handleDragStart}
                     onDragEnd={clearDragState}
-                    onDragOver={() => setOverIndex(index)}
-                    onDragLeave={() => {
-                      if (overIndex === index) setOverIndex(null);
-                    }}
-                    onDrop={() => {
-                      if (dragIndex !== null) reorder(dragIndex, index);
-                      clearDragState();
-                    }}
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
                   />
                 );
               })}
@@ -283,8 +319,9 @@ export function SpugBindingDialog({
   );
 }
 
-function BindingCard({
+const BindingCard = memo(function BindingCard({
   app,
+  index,
   rows,
   serviceNames,
   position,
@@ -303,22 +340,23 @@ function BindingCard({
   onDrop,
 }: {
   app: SpugApp;
+  index: number;
   rows: DraftRow[];
   serviceNames: string[];
   position: number;
   total: number;
   dragging: boolean;
   dragOver: boolean;
-  onMove: (target: number) => void;
-  onAdd: () => void;
-  onClear: () => void;
-  onRemove: (key: number) => void;
-  onUpdate: (key: number, patch: Partial<DraftRow>) => void;
-  onDragStart: () => void;
+  onMove: (index: number, target: number) => void;
+  onAdd: (appId: number) => void;
+  onClear: (appId: number) => void;
+  onRemove: (appId: number, key: number) => void;
+  onUpdate: (appId: number, key: number, patch: Partial<DraftRow>) => void;
+  onDragStart: (index: number) => void;
   onDragEnd: () => void;
-  onDragOver: () => void;
-  onDragLeave: () => void;
-  onDrop: () => void;
+  onDragOver: (index: number) => void;
+  onDragLeave: (index: number) => void;
+  onDrop: (index: number) => void;
 }) {
   const deploys = useQuery({
     queryKey: ['spug-deploys', app.id],
@@ -336,15 +374,15 @@ function BindingCard({
       onDragOver={event => {
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
-        onDragOver();
+        onDragOver(index);
       }}
       onDragLeave={event => {
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-        onDragLeave();
+        onDragLeave(index);
       }}
       onDrop={event => {
         event.preventDefault();
-        onDrop();
+        onDrop(index);
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -358,7 +396,7 @@ function BindingCard({
               onDragStart={event => {
                 event.dataTransfer.effectAllowed = 'move';
                 event.dataTransfer.setData('text/plain', String(app.id));
-                onDragStart();
+                onDragStart(index);
               }}
               onDragEnd={onDragEnd}
             >
@@ -379,7 +417,7 @@ function BindingCard({
             className="w-32"
             value={String(position)}
             viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
-            onChange={event => onMove(Number(event.target.value))}
+            onChange={event => onMove(index, Number(event.target.value))}
           >
             {Array.from({ length: total }, (_value, index) => (
               <option key={index} value={String(index + 1)}>
@@ -387,11 +425,21 @@ function BindingCard({
               </option>
             ))}
           </Select>
-          <Button variant="outline" size="sm" className="ns-btn-accent-outline" onClick={onAdd}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="ns-btn-accent-outline"
+            onClick={() => onAdd(app.id)}
+          >
             <Plus /> 添加服务
           </Button>
           {rows.length > 0 ? (
-            <Button variant="outline" size="sm" className="ns-btn-danger" onClick={onClear}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="ns-btn-danger"
+              onClick={() => onClear(app.id)}
+            >
               <Trash2 /> 清空绑定
             </Button>
           ) : null}
@@ -410,7 +458,7 @@ function BindingCard({
             >
               <ServiceCombobox
                 value={row.serviceName}
-                onChange={value => onUpdate(row.key, { serviceName: value })}
+                onChange={value => onUpdate(app.id, row.key, { serviceName: value })}
                 options={serviceNames}
                 ariaLabel={`${app.name} Nacos 服务名`}
               />
@@ -420,12 +468,12 @@ function BindingCard({
                 emptyText="暂无发布配置"
                 viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
                 onChange={event =>
-                  onUpdate(row.key, { deployId: Number(event.target.value) || 0 })
+                  onUpdate(app.id, row.key, { deployId: Number(event.target.value) || 0 })
                 }
                 disabled={deploys.isLoading}
               >
                 {(deploys.data ?? []).map(deploy => (
-                  <option key={deploy.id} value={deploy.id} title={`配置 #${deploy.id}`}>
+                  <option key={deploy.id} value={deploy.id}>
                     {deploy.env_name || `配置 #${deploy.id}`} ·{' '}
                     {deploy.host_ids?.length ?? 0} 台
                     {deploy.is_audit ? ' · 需审核' : ''}
@@ -437,7 +485,7 @@ function BindingCard({
                 size="icon"
                 className="ns-btn-danger"
                 aria-label={`删除 ${row.serviceName || app.name}`}
-                onClick={() => onRemove(row.key)}
+                onClick={() => onRemove(app.id, row.key)}
               >
                 <Trash2 />
               </Button>
@@ -452,4 +500,4 @@ function BindingCard({
       ) : null}
     </section>
   );
-}
+});
