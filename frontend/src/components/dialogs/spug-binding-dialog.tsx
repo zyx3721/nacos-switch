@@ -54,6 +54,8 @@ export function SpugBindingDialog({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const pointerYRef = useRef(0);
+  const overIndexRef = useRef<number | null>(null);
 
   const apps = useQuery({
     queryKey: ['spug-apps'],
@@ -156,30 +158,70 @@ export function SpugBindingDialog({
     });
   }, []);
 
-  const clearDragState = useCallback(() => {
+  const resetDrag = useCallback(() => {
     setDragIndex(null);
     setOverIndex(null);
+    overIndexRef.current = null;
   }, []);
 
-  const handleDragStart = useCallback((index: number) => {
+  const startDrag = useCallback((index: number) => {
+    overIndexRef.current = index;
     setDragIndex(index);
     setOverIndex(index);
   }, []);
 
-  const handleDragOver = useCallback((index: number) => setOverIndex(index), []);
+  useEffect(() => {
+    if (dragIndex === null) return;
+    const findTarget = (x: number, y: number) => {
+      const element = document.elementFromPoint(x, y)?.closest('[data-app-card]');
+      if (!(element instanceof HTMLElement)) return null;
+      const target = Number(element.dataset.appCard);
+      return Number.isNaN(target) ? null : target;
+    };
+    const handlePointerMove = (event: PointerEvent) => {
+      pointerYRef.current = event.clientY;
+      event.preventDefault();
+      const target = findTarget(event.clientX, event.clientY);
+      if (target !== null) {
+        overIndexRef.current = target;
+        setOverIndex(target);
+      }
+    };
+    const handlePointerUp = (event: PointerEvent) => {
+      const target = findTarget(event.clientX, event.clientY) ?? overIndexRef.current;
+      if (target !== null) reorder(dragIndex, target);
+      resetDrag();
+    };
+    const handlePointerCancel = () => resetDrag();
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [dragIndex, reorder, resetDrag]);
 
-  const handleDragLeave = useCallback((index: number) => {
-    setOverIndex(current => (current === index ? null : current));
-  }, []);
-
-  const handleDrop = useCallback(
-    (index: number) => {
-      if (dragIndex !== null) reorder(dragIndex, index);
-      setDragIndex(null);
-      setOverIndex(null);
-    },
-    [dragIndex, reorder]
-  );
+  useEffect(() => {
+    if (dragIndex === null) return;
+    let frame = 0;
+    const tick = () => {
+      const container = listRef.current;
+      if (container) {
+        const rect = container.getBoundingClientRect();
+        const y = pointerYRef.current;
+        if (y > 0 && y < rect.top + 48) {
+          container.scrollTop -= 12;
+        } else if (y > rect.bottom - 48) {
+          container.scrollTop += 12;
+        }
+      }
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [dragIndex]);
 
   const handleMove = useCallback(
     (index: number, target: number) => reorder(index, target - 1),
@@ -280,20 +322,10 @@ export function SpugBindingDialog({
           ) : (
             <div
               ref={listRef}
-              className="ns-scroll-visible min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
-              onDragOver={event => {
-                if (dragIndex === null) return;
-                const container = listRef.current;
-                if (!container) return;
-                event.preventDefault();
-                const rect = container.getBoundingClientRect();
-                const threshold = 56;
-                if (event.clientY < rect.top + threshold) {
-                  container.scrollTop -= 18;
-                } else if (event.clientY > rect.bottom - threshold) {
-                  container.scrollTop += 18;
-                }
-              }}
+              className={cn(
+                'ns-scroll-visible min-h-0 flex-1 space-y-3 overflow-y-auto pr-1',
+                dragIndex !== null && 'select-none'
+              )}
             >
               {order.map((appId, index) => {
                 const app = appItems.find(item => item.id === appId);
@@ -314,11 +346,7 @@ export function SpugBindingDialog({
                     onClear={clearRows}
                     onRemove={removeRow}
                     onUpdate={updateRow}
-                    onDragStart={handleDragStart}
-                    onDragEnd={clearDragState}
-                    onDragOver={handleDragOver}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
+                    onStartDrag={startDrag}
                   />
                 );
               })}
@@ -355,11 +383,7 @@ const BindingCard = memo(function BindingCard({
   onClear,
   onRemove,
   onUpdate,
-  onDragStart,
-  onDragEnd,
-  onDragOver,
-  onDragLeave,
-  onDrop,
+  onStartDrag,
 }: {
   app: SpugApp;
   index: number;
@@ -374,11 +398,7 @@ const BindingCard = memo(function BindingCard({
   onClear: (appId: number) => void;
   onRemove: (appId: number, key: number) => void;
   onUpdate: (appId: number, key: number, patch: Partial<DraftRow>) => void;
-  onDragStart: (index: number) => void;
-  onDragEnd: () => void;
-  onDragOver: (index: number) => void;
-  onDragLeave: (index: number) => void;
-  onDrop: (index: number) => void;
+  onStartDrag: (index: number) => void;
 }) {
   const deploys = useQuery({
     queryKey: ['spug-deploys', app.id],
@@ -388,39 +408,25 @@ const BindingCard = memo(function BindingCard({
 
   return (
     <section
+      data-app-card={index}
       className={cn(
         'rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)] p-3 transition',
         dragOver && 'border-[var(--ns-accent)] bg-[var(--ns-accent-soft)]',
         dragging && 'opacity-50'
       )}
-      onDragOver={event => {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
-        onDragOver(index);
-      }}
-      onDragLeave={event => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-        onDragLeave(index);
-      }}
-      onDrop={event => {
-        event.preventDefault();
-        onDrop(index);
-      }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <AppTooltip label="拖动调整应用顺序" placement="top">
             <button
               type="button"
-              draggable
               aria-label={`拖动调整 ${app.name} 顺序`}
-              className="cursor-grab rounded p-0.5 text-[var(--ns-text-muted)] transition hover:bg-[var(--ns-accent-soft)] hover:text-[var(--ns-accent)] active:cursor-grabbing"
-              onDragStart={event => {
-                event.dataTransfer.effectAllowed = 'move';
-                event.dataTransfer.setData('text/plain', String(app.id));
-                onDragStart(index);
+              className="cursor-grab touch-none rounded p-0.5 text-[var(--ns-text-muted)] transition hover:bg-[var(--ns-accent-soft)] hover:text-[var(--ns-accent)] active:cursor-grabbing"
+              onPointerDown={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                onStartDrag(index);
               }}
-              onDragEnd={onDragEnd}
             >
               <GripVertical className="h-3.5 w-3.5" />
             </button>
@@ -434,19 +440,20 @@ const BindingCard = memo(function BindingCard({
           <Badge tone="blue">{rows.length} 个服务</Badge>
         </div>
         <div className="flex items-center gap-2">
-          <Select
-            aria-label={`${app.name} 排序`}
-            className="w-32"
-            value={String(position)}
-            viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
-            onChange={event => onMove(index, Number(event.target.value))}
-          >
-            {Array.from({ length: total }, (_value, index) => (
-              <option key={index} value={String(index + 1)}>
-                第 {index + 1} 位
-              </option>
-            ))}
-          </Select>
+          <div className="w-32 shrink-0">
+            <Select
+              aria-label={`${app.name} 排序`}
+              value={String(position)}
+              viewportClassName="ns-select-scrollbar max-h-102 overflow-y-auto overscroll-contain"
+              onChange={event => onMove(index, Number(event.target.value))}
+            >
+              {Array.from({ length: total }, (_value, index) => (
+                <option key={index} value={String(index + 1)}>
+                  第 {index + 1} 位
+                </option>
+              ))}
+            </Select>
+          </div>
           <Button
             variant="outline"
             size="sm"
