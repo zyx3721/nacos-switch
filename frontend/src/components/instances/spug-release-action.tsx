@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Rocket } from 'lucide-react';
 import type { Instance } from '@/lib/api';
+import { SpugLogo } from '@/components/SpugLogo';
 import { Button } from '@/components/ui/button';
 import { SpugReleaseDialog } from '@/components/dialogs/spug-release-dialog';
 
@@ -25,7 +25,7 @@ export function SpugReleaseAction({
         onClick={() => setOpen(true)}
         disabled={!instances.length}
       >
-        <Rocket /> 发布联动
+        <SpugLogo size={16} /> 发布联动
       </Button>
       <SpugReleaseDialog
         open={open}

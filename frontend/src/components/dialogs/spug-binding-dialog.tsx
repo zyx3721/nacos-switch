@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { GripVertical, Link2, Plus, Trash2 } from 'lucide-react';
+import { GripVertical, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
@@ -11,6 +11,7 @@ import {
   type SpugVersionInfo,
 } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { SpugLogo } from '@/components/SpugLogo';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -309,7 +310,7 @@ export function SpugBindingDialog({
       <DialogContent className="h-[88vh] max-h-[900px] max-w-[1120px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <Link2 size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
+            <SpugLogo size={20} className="text-[var(--ns-accent-strong)]" />
             <DialogTitle>Spug 发布联动</DialogTitle>
             {apps.data?.versionInfo.family ? (
               <Badge tone="blue">{apps.data.versionInfo.family}</Badge>

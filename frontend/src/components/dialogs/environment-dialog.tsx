@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Copy, Layers, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Copy, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { BatchPlan, Environment, NginxTarget, SpugBinding } from '@/lib/api';
+import { SpugLogo } from '@/components/SpugLogo';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
@@ -340,7 +341,7 @@ export function EnvironmentDialog({
                 onClick={onOpenSpugBinding}
                 disabled={!spugEnabled || saving || spugTesting || testing}
               >
-                {spugTesting ? <Spinner /> : <Link2 />}
+                {spugTesting ? <Spinner /> : <SpugLogo size={16} />}
                 配置联动
               </Button>
               {spugDeployCount > 0 ? (

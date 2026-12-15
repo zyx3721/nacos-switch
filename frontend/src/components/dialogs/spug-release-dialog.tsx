@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ExternalLink, Rocket, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,6 +9,7 @@ import {
   type SpugPreviewResult,
   type SpugServicePreview,
 } from '@/lib/api';
+import { SpugLogo } from '@/components/SpugLogo';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -20,6 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
+import { OptionCombobox } from '@/components/ui/option-combobox';
 import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
 
 type VersionMode = 'branch' | 'tag';
@@ -80,7 +82,10 @@ export function SpugReleaseDialog({
   const firstVersions = versionServices.length
     ? preview.data?.versions[String(versionServices[0].deployId)]
     : undefined;
-  const commitOptions = branch ? (firstVersions?.branches[branch] ?? []) : [];
+  const commitSource = useMemo(
+    () => (branch ? (firstVersions?.branches[branch] ?? []) : []),
+    [branch, firstVersions]
+  );
   const tagOptions = useMemo(() => {
     const names = new Set<string>();
     for (const service of versionServices) {
@@ -89,6 +94,22 @@ export function SpugReleaseDialog({
     }
     return Array.from(names);
   }, [preview.data, versionServices]);
+  const branchSelectOptions = useMemo(
+    () => branchOptions.map(name => ({ value: name, label: name })),
+    [branchOptions]
+  );
+  const commitSelectOptions = useMemo(
+    () =>
+      commitSource.map(item => ({
+        value: item.id,
+        label: `${item.id.slice(0, 8)} · ${item.message || item.author}`,
+      })),
+    [commitSource]
+  );
+  const tagSelectOptions = useMemo(
+    () => tagOptions.map(name => ({ value: name, label: name })),
+    [tagOptions]
+  );
 
   const blocked = previewServices.some(service =>
     service.hosts.some(host => host.status !== 'matched')
@@ -138,7 +159,7 @@ export function SpugReleaseDialog({
       <DialogContent className="max-w-[1000px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <Rocket size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
+            <SpugLogo size={20} className="text-[var(--ns-accent-strong)]" />
             <DialogTitle>Spug 发布联动</DialogTitle>
             {preview.data?.versionInfo.family ? (
               <Badge tone="blue">{preview.data.versionInfo.family}</Badge>
@@ -213,49 +234,41 @@ export function SpugReleaseDialog({
                     {versionMode === 'branch' ? (
                       <>
                         <Field label="分支" required>
-                          <Select
+                          <OptionCombobox
                             value={branch}
-                            onChange={event => {
-                              setBranch(event.target.value);
+                            options={branchSelectOptions}
+                            onChange={next => {
+                              setBranch(next);
                               setCommit('');
                             }}
-                          >
-                            <option value="">请选择分支</option>
-                            {branchOptions.map(item => (
-                              <option key={item} value={item}>
-                                {item}
-                              </option>
-                            ))}
-                          </Select>
+                            placeholder="搜索或选择分支"
+                            ariaLabel="分支"
+                            emptyText="没有匹配的分支"
+                          />
                         </Field>
                         <Field label="提交" required>
-                          <Select
+                          <OptionCombobox
                             value={commit}
-                            onChange={event => setCommit(event.target.value)}
+                            options={commitSelectOptions}
+                            onChange={setCommit}
+                            placeholder="搜索或选择提交"
+                            ariaLabel="提交"
+                            emptyText="没有匹配的提交"
                             disabled={!branch}
-                          >
-                            <option value="">请选择提交</option>
-                            {commitOptions.map(item => (
-                              <option key={item.id} value={item.id}>
-                                {item.id.slice(0, 8)} · {item.message || item.author}
-                              </option>
-                            ))}
-                          </Select>
+                          />
                         </Field>
                       </>
                     ) : (
                       <Field label="标签" required>
-                        <Input
-                          list="spug-tag-options"
+                        <OptionCombobox
                           value={tag}
-                          onChange={event => setTag(event.target.value)}
-                          placeholder="如 v1.2.3"
+                          options={tagSelectOptions}
+                          onChange={setTag}
+                          placeholder="输入或选择标签"
+                          ariaLabel="标签"
+                          emptyText="没有匹配的标签"
+                          allowCustom
                         />
-                        <datalist id="spug-tag-options">
-                          {tagOptions.map(item => (
-                            <option key={item} value={item} />
-                          ))}
-                        </datalist>
                       </Field>
                     )}
                     {versionServices.length > 1 ? (
@@ -330,7 +343,7 @@ export function SpugReleaseDialog({
   );
 }
 
-function ServiceCard({ service }: { service: SpugServicePreview }) {
+const ServiceCard = memo(function ServiceCard({ service }: { service: SpugServicePreview }) {
   const matched = service.hosts.filter(host => host.status === 'matched').length;
   return (
     <div className="overflow-hidden rounded-xl border border-[var(--ns-border)]">
@@ -343,7 +356,7 @@ function ServiceCard({ service }: { service: SpugServicePreview }) {
           主机 {matched}/{service.hosts.length} 台已匹配
         </span>
       </div>
-      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_minmax(0,1.2fr)] gap-3 border-b border-[var(--ns-border)] px-4 py-2 text-xs text-[var(--ns-text-muted)]">
+      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_minmax(0,1.2fr)] gap-3 border-b border-[var(--ns-border)] bg-[var(--ns-table-head-bg)] px-4 py-2 text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
         <span>实例</span>
         <span>Spug 主机</span>
         <span>状态</span>
@@ -353,13 +366,15 @@ function ServiceCard({ service }: { service: SpugServicePreview }) {
         {service.hosts.map(host => (
           <div
             key={host.instance}
-            className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_minmax(0,1.2fr)] items-center gap-3 px-4 py-2 text-xs"
+            className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_minmax(0,1.2fr)] items-center gap-3 px-4 py-2 text-center text-xs"
           >
             <span className="truncate text-[var(--ns-text)]">{host.instance}</span>
             <span className="truncate text-[var(--ns-text-muted)]">
               {host.hostId > 0 ? `#${host.hostId} ${host.hostName}` : host.hostName || '-'}
             </span>
-            <Badge tone={hostTone(host.status)}>{hostStatusLabel(host.status)}</Badge>
+            <Badge tone={hostTone(host.status)} className="justify-self-center">
+              {hostStatusLabel(host.status)}
+            </Badge>
             <span className="truncate text-[var(--ns-text-muted)]" title={host.message}>
               {host.message || '-'}
             </span>
@@ -368,7 +383,7 @@ function ServiceCard({ service }: { service: SpugServicePreview }) {
       </div>
     </div>
   );
-}
+});
 
 function Field({
   label,

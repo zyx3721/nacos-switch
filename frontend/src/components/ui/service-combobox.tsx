@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 
@@ -30,6 +31,7 @@ export function ServiceCombobox({
   const [position, setPosition] = useState<Position | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const stepperRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) setQuery(value);
@@ -60,7 +62,11 @@ export function ServiceCombobox({
     if (!open) return;
     const handleOutside = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (inputRef.current?.contains(target) || dropdownRef.current?.contains(target)) {
+      if (
+        inputRef.current?.contains(target) ||
+        dropdownRef.current?.contains(target) ||
+        stepperRef.current?.contains(target)
+      ) {
         return;
       }
       setOpen(false);
@@ -92,6 +98,15 @@ export function ServiceCombobox({
     setOpen(false);
   };
 
+  const toggle = () => {
+    if (disabled) return;
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+  };
+
   return (
     <div className="relative">
       <Input
@@ -102,6 +117,7 @@ export function ServiceCombobox({
         value={query}
         disabled={disabled}
         placeholder={placeholder}
+        className="ns-input-stepper"
         onChange={event => {
           const next = event.target.value;
           setQuery(next);
@@ -132,6 +148,19 @@ export function ServiceCombobox({
           }
         }}
       />
+      <button
+        ref={stepperRef}
+        type="button"
+        tabIndex={-1}
+        aria-label={open ? '收起选项' : '展开选项'}
+        className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center text-[var(--ns-text-muted)] transition hover:text-[var(--ns-accent)]"
+        onPointerDown={event => event.preventDefault()}
+        onClick={toggle}
+      >
+        <ChevronDown
+          className={cn('h-4 w-4 transition-transform', open && 'rotate-180')}
+        />
+      </button>
       {open && !disabled && position
         ? createPortal(
             <div
