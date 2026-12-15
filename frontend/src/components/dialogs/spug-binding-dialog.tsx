@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { GripVertical, Link2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -51,6 +51,7 @@ export function SpugBindingDialog({
   const [initialized, setInitialized] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   const apps = useQuery({
     queryKey: ['spug-apps'],
@@ -212,34 +213,57 @@ export function SpugBindingDialog({
               />
             </div>
           ) : (
-            <div className="ns-scroll-visible min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-              {appItems.map((app, index) => (
-                <BindingCard
-                  key={app.id}
-                  app={app}
-                  rows={rowsByApp[app.id] ?? []}
-                  serviceNames={serviceNames}
-                  dragging={dragIndex === index}
-                  dragOver={overIndex === index && dragIndex !== index}
-                  onAdd={() => addRow(app.id)}
-                  onClear={() => clearRows(app.id)}
-                  onRemove={key => removeRow(app.id, key)}
-                  onUpdate={(key, patch) => updateRow(app.id, key, patch)}
-                  onDragStart={() => {
-                    setDragIndex(index);
-                    setOverIndex(index);
-                  }}
-                  onDragEnd={clearDragState}
-                  onDragOver={() => setOverIndex(index)}
-                  onDragLeave={() => {
-                    if (overIndex === index) setOverIndex(null);
-                  }}
-                  onDrop={() => {
-                    if (dragIndex !== null) reorder(dragIndex, index);
-                    clearDragState();
-                  }}
-                />
-              ))}
+            <div
+              ref={listRef}
+              className="ns-scroll-visible min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
+              onDragOver={event => {
+                if (dragIndex === null) return;
+                const container = listRef.current;
+                if (!container) return;
+                event.preventDefault();
+                const rect = container.getBoundingClientRect();
+                const threshold = 56;
+                if (event.clientY < rect.top + threshold) {
+                  container.scrollTop -= 18;
+                } else if (event.clientY > rect.bottom - threshold) {
+                  container.scrollTop += 18;
+                }
+              }}
+            >
+              {order.map((appId, index) => {
+                const app = appItems.find(item => item.id === appId);
+                if (!app) return null;
+                return (
+                  <BindingCard
+                    key={app.id}
+                    app={app}
+                    rows={rowsByApp[app.id] ?? []}
+                    serviceNames={serviceNames}
+                    position={index + 1}
+                    total={order.length}
+                    dragging={dragIndex === index}
+                    dragOver={overIndex === index && dragIndex !== index}
+                    onMove={target => reorder(index, target - 1)}
+                    onAdd={() => addRow(app.id)}
+                    onClear={() => clearRows(app.id)}
+                    onRemove={key => removeRow(app.id, key)}
+                    onUpdate={(key, patch) => updateRow(app.id, key, patch)}
+                    onDragStart={() => {
+                      setDragIndex(index);
+                      setOverIndex(index);
+                    }}
+                    onDragEnd={clearDragState}
+                    onDragOver={() => setOverIndex(index)}
+                    onDragLeave={() => {
+                      if (overIndex === index) setOverIndex(null);
+                    }}
+                    onDrop={() => {
+                      if (dragIndex !== null) reorder(dragIndex, index);
+                      clearDragState();
+                    }}
+                  />
+                );
+              })}
             </div>
           )}
         </DialogBody>
@@ -263,8 +287,11 @@ function BindingCard({
   app,
   rows,
   serviceNames,
+  position,
+  total,
   dragging,
   dragOver,
+  onMove,
   onAdd,
   onClear,
   onRemove,
@@ -278,8 +305,11 @@ function BindingCard({
   app: SpugApp;
   rows: DraftRow[];
   serviceNames: string[];
+  position: number;
+  total: number;
   dragging: boolean;
   dragOver: boolean;
+  onMove: (target: number) => void;
   onAdd: () => void;
   onClear: () => void;
   onRemove: (key: number) => void;
@@ -344,6 +374,18 @@ function BindingCard({
           <Badge tone="blue">{rows.length} 个服务</Badge>
         </div>
         <div className="flex items-center gap-2">
+          <Select
+            aria-label={`${app.name} 排序`}
+            className="w-24"
+            value={String(position)}
+            onChange={event => onMove(Number(event.target.value))}
+          >
+            {Array.from({ length: total }, (_value, index) => (
+              <option key={index} value={String(index + 1)}>
+                第 {index + 1} 位
+              </option>
+            ))}
+          </Select>
           <Button variant="outline" size="sm" className="ns-btn-accent-outline" onClick={onAdd}>
             <Plus /> 添加服务
           </Button>
