@@ -115,29 +115,3 @@ func TestAddOperationItemReturnsID(t *testing.T) {
 		t.Fatalf("stored item id = %d, want %d", items[0].ID, itemID)
 	}
 }
-
-func TestListActiveNginxChangeAddresses(t *testing.T) {
-	store, err := Open(filepath.Join(t.TempDir(), "nginx-active.db"))
-	if err != nil {
-		t.Fatalf("open store: %v", err)
-	}
-	defer store.Close()
-	changes := []domain.NginxChange{
-		{TargetID: 1, Address: "10.0.0.1:8080", State: "disabled"},
-		{TargetID: 1, Address: "10.0.0.1:8080", State: "disabled"},
-		{TargetID: 1, Address: "10.0.0.2:8080", State: "restored"},
-		{TargetID: 2, Address: "10.0.0.3:8080", State: "disabled"},
-	}
-	for _, change := range changes {
-		if err := store.AddNginxChange(change); err != nil {
-			t.Fatalf("add nginx change: %v", err)
-		}
-	}
-	addresses, err := store.ListActiveNginxChangeAddresses(1)
-	if err != nil {
-		t.Fatalf("list active addresses: %v", err)
-	}
-	if len(addresses) != 1 || addresses[0] != "10.0.0.1:8080" {
-		t.Fatalf("active addresses = %#v", addresses)
-	}
-}

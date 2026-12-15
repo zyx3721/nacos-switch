@@ -268,19 +268,7 @@ func (m *SpugMonitorService) restoreAddresses(item *domain.SpugReleaseMonitor, t
 	restored := make(map[string]bool)
 	failures := make([]string, 0)
 	for _, targetID := range targetIDs {
-		activeAddresses, err := m.store.ListActiveNginxChangeAddresses(targetID)
-		if err != nil {
-			failures = append(failures, fmt.Sprintf("目标 %d 读取 nginx 注释记录失败: %v", targetID, err))
-			continue
-		}
-		active := make(map[string]bool, len(activeAddresses))
-		for _, address := range activeAddresses {
-			active[address] = true
-		}
 		for _, address := range item.Addresses {
-			if !active[address] {
-				continue
-			}
 			result, err := m.operations.RestoreNginxAddress(targetID, address, item.OperationID)
 			if err != nil {
 				failures = append(failures, fmt.Sprintf("%s@%d: %v", address, targetID, err))
@@ -290,7 +278,9 @@ func (m *SpugMonitorService) restoreAddresses(item *domain.SpugReleaseMonitor, t
 				failures = append(failures, fmt.Sprintf("%s@%d: %s", address, targetID, strings.TrimSpace(result.Message)))
 				continue
 			}
-			restored[address] = true
+			if result.Result == "restored" {
+				restored[address] = true
+			}
 		}
 	}
 	return restored, failures

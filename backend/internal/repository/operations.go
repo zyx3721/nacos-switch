@@ -324,26 +324,6 @@ func (s *Store) ListNginxChanges(targetID int64, activeOnly bool) ([]domain.Ngin
 	return result, rows.Err()
 }
 
-// ListActiveNginxChangeAddresses 返回目标上仍处于注释状态的地址。
-func (s *Store) ListActiveNginxChangeAddresses(targetID int64) ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT address FROM nginx_change WHERE target_id=? AND state='disabled'`, targetID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make([]string, 0)
-	for rows.Next() {
-		var address string
-		if err := rows.Scan(&address); err != nil {
-			return nil, err
-		}
-		if address != "" {
-			result = append(result, address)
-		}
-	}
-	return result, rows.Err()
-}
-
 // CountActiveNginxChanges 统计全部未恢复的 nginx 注释地址数。
 func (s *Store) CountActiveNginxChanges() (int, error) {
 	var count int
