@@ -58,16 +58,28 @@ export function ServiceCombobox({
 
   useEffect(() => {
     if (!open) return;
-    const handleOutside = (event: MouseEvent) => {
+    const handleOutside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (inputRef.current?.contains(target) || dropdownRef.current?.contains(target)) {
         return;
       }
       setOpen(false);
     };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('pointerdown', handleOutside, true);
+    return () => document.removeEventListener('pointerdown', handleOutside, true);
   }, [open]);
+
+  useEffect(() => {
+    const element = dropdownRef.current;
+    if (!open || !element) return;
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      element.scrollTop += event.deltaY;
+    };
+    element.addEventListener('wheel', handleWheel, { passive: false });
+    return () => element.removeEventListener('wheel', handleWheel);
+  }, [open, position]);
 
   const keyword = query.trim().toLowerCase();
   const filtered = options
@@ -142,7 +154,7 @@ export function ServiceCombobox({
                     key={option}
                     type="button"
                     className={cn(
-                      'flex h-9 w-full items-center rounded-md px-3 text-left text-sm text-[var(--ns-text)]',
+                      'flex h-9 w-full cursor-pointer items-center rounded-md px-3 text-left text-sm text-[var(--ns-text)]',
                       index === active ? 'bg-teal-500/10' : 'hover:bg-[var(--ns-surface-soft)]'
                     )}
                     onMouseEnter={() => setActive(index)}

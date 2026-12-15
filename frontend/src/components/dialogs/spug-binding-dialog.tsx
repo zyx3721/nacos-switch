@@ -369,7 +369,6 @@ function BindingCard({
                 value={row.serviceName}
                 onChange={value => onUpdate(row.key, { serviceName: value })}
                 options={serviceNames}
-                placeholder="如 ad-server"
                 ariaLabel={`${app.name} Nacos 服务名`}
               />
               <Select
