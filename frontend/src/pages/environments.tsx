@@ -122,7 +122,7 @@ export function EnvironmentsPage() {
           ...payload,
           envId,
         },
-        { timeoutMs: 5000 }
+        { timeoutMs: 10000 }
       ),
     onSuccess: result => {
       if (!result.ok) {
@@ -135,7 +135,7 @@ export function EnvironmentsPage() {
   });
 
   const spugBindingCheckMutation = useMutation({
-    mutationFn: () => api.post<SpugVersionInfo>('/api/spug/test', {}, { timeoutMs: 5000 }),
+    mutationFn: () => api.post<SpugVersionInfo>('/api/spug/test', {}, { timeoutMs: 10000 }),
     onSuccess: () => setSpugBindingOpen(true),
     onError: error => toast.error((error as Error).message),
   });
