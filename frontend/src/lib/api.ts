@@ -228,6 +228,7 @@ export type SpugReleaseLogs = {
   statusLabel: string;
   outputs: SpugReleaseLogItem[];
   truncated: boolean;
+  full: boolean;
   pollIntervalSec: number;
   deadlineAt: string;
   releaseStatus: string;

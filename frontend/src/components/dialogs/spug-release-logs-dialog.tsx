@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { monitorStatusLabel, monitorTone, spugRequestTone } from '@/lib/spug';
 import { SpugLogo } from '@/components/SpugLogo';
@@ -24,22 +24,35 @@ export function SpugReleaseLogsDialog({
   requestId: number;
   onOpenChange: (open: boolean) => void;
 }) {
+  const [full, setFull] = useState(false);
   const logs = useQuery({
-    queryKey: ['spug-release-logs', requestId],
-    queryFn: () => api.get<SpugReleaseLogs>(`/api/spug/release/${requestId}/logs`),
+    queryKey: ['spug-release-logs', requestId, full],
+    queryFn: () =>
+      api.get<SpugReleaseLogs>(`/api/spug/release/${requestId}/logs${full ? '?full=1' : ''}`),
     enabled: open && requestId > 0,
     retry: false,
     refetchInterval: query => {
+      if (full) return false;
       const data = query.state.data as SpugReleaseLogs | undefined;
       if (!data || data.statusTerminal) return false;
       return Math.max(1, data.pollIntervalSec || 3) * 1000;
     },
   });
 
+  useEffect(() => {
+    setFull(false);
+  }, [open, requestId]);
+
   const outputs = useMemo(() => logs.data?.outputs ?? [], [logs.data]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={next => {
+        if (!next) setFull(false);
+        onOpenChange(next);
+      }}
+    >
       <DialogContent className="h-[88vh] max-w-[1000px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
@@ -55,9 +68,11 @@ export function SpugReleaseLogsDialog({
             ) : null}
           </div>
           <DialogDescription>
-            {logs.data?.statusTerminal
-              ? '发布已结束，日志停止刷新'
-              : '发布进行中，按环境配置的轮询间隔自动刷新日志'}
+            {full
+              ? '完整日志模式，已暂停自动刷新'
+              : logs.data?.statusTerminal
+                ? '发布已结束，日志停止刷新'
+                : '发布进行中，按环境配置的轮询间隔自动刷新日志'}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex min-h-0 flex-1 flex-col" style={{ overflow: 'hidden' }}>
@@ -83,6 +98,20 @@ export function SpugReleaseLogsDialog({
           )}
         </DialogBody>
         <DialogFooter>
+          {full ? (
+            <span className="mr-auto text-xs text-[var(--ns-text-muted)]">
+              完整日志模式，已暂停自动刷新
+            </span>
+          ) : null}
+          {full ? (
+            <Button variant="outline" onClick={() => setFull(false)}>
+              返回实时日志
+            </Button>
+          ) : logs.data?.truncated ? (
+            <Button onClick={() => setFull(true)} disabled={logs.isFetching}>
+              加载完整日志
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             关闭
           </Button>

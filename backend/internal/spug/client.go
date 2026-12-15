@@ -406,7 +406,7 @@ func (c *Client) send(ctx context.Context, method, path string, body any, token 
 		return nil, 0, fmt.Errorf("请求 Spug 失败: %w", err)
 	}
 	defer response.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 32<<20))
 	if err != nil {
 		return nil, response.StatusCode, err
 	}

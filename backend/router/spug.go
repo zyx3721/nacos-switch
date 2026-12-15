@@ -247,7 +247,8 @@ func (a *App) getSpugReleaseLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "发布申请 ID 无效")
 		return
 	}
-	logs, err := a.spug.ReleaseLogs(r.Context(), requestID)
+	full := r.URL.Query().Get("full") == "1" || r.URL.Query().Get("full") == "true"
+	logs, err := a.spug.ReleaseLogs(r.Context(), requestID, full)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return

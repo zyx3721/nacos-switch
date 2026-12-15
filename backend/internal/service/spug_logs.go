@@ -35,6 +35,7 @@ type SpugReleaseLogs struct {
 	StatusLabel    string               `json:"statusLabel"`
 	Outputs        []SpugReleaseLogItem `json:"outputs"`
 	Truncated      bool                 `json:"truncated"`
+	Full           bool                 `json:"full"`
 	PollInterval   int                  `json:"pollIntervalSec"`
 	DeadlineAt     string               `json:"deadlineAt"`
 	ReleaseStatus  string               `json:"releaseStatus"`
@@ -44,7 +45,7 @@ type SpugReleaseLogs struct {
 }
 
 // ReleaseLogs 查询 Spug 发布申请的实时日志与监控状态。
-func (s *SpugService) ReleaseLogs(ctx context.Context, requestID int64) (SpugReleaseLogs, error) {
+func (s *SpugService) ReleaseLogs(ctx context.Context, requestID int64, full bool) (SpugReleaseLogs, error) {
 	request, err := s.Request(ctx, requestID)
 	if err != nil {
 		return SpugReleaseLogs{}, err
@@ -55,6 +56,7 @@ func (s *SpugService) ReleaseLogs(ctx context.Context, requestID int64) (SpugRel
 		StatusLabel:  SpugStatusLabel(request.Status),
 		Outputs:      make([]SpugReleaseLogItem, 0, len(request.Outputs)),
 		PollInterval: 3,
+		Full:         full,
 		UpdatedAt:    repository.Now(),
 	}
 	if result.StatusLabel == "未知状态" && strings.TrimSpace(request.StatusAlias) != "" {
@@ -79,22 +81,24 @@ func (s *SpugService) ReleaseLogs(ctx context.Context, requestID int64) (SpugRel
 		output := request.Outputs[key]
 		text := outputText(output.Data)
 		truncated := false
-		if len(text) > spugLogOutputLimit {
-			text = text[:spugLogOutputLimit]
-			truncated = true
-		}
-		if len(text) > remaining {
-			text = text[:remaining]
-			truncated = true
-			result.Truncated = true
-		}
-		remaining -= len(text)
-		if remaining < 0 {
-			remaining = 0
-		}
-		if truncated {
-			text += "\n...（日志已截断）"
-			result.Truncated = true
+		if !full {
+			if len(text) > spugLogOutputLimit {
+				text = text[:spugLogOutputLimit]
+				truncated = true
+			}
+			if len(text) > remaining {
+				text = text[:remaining]
+				truncated = true
+				result.Truncated = true
+			}
+			remaining -= len(text)
+			if remaining < 0 {
+				remaining = 0
+			}
+			if truncated {
+				text += "\n...（日志已截断）"
+				result.Truncated = true
+			}
 		}
 		result.Outputs = append(result.Outputs, SpugReleaseLogItem{
 			Key:       key,

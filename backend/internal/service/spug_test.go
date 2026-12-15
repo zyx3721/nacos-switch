@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -271,6 +272,55 @@ func TestSpugMonitorPollingAndRetry(t *testing.T) {
 	}
 }
 
+func TestReleaseLogsFullMode(t *testing.T) {
+	server := newServiceSpugServer(t)
+	store, err := repository.Open(filepath.Join(t.TempDir(), "spug-logs.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	cipher, err := security.NewCipher("test-secret")
+	if err != nil {
+		t.Fatalf("cipher: %v", err)
+	}
+	passwordCipher, err := cipher.Encrypt("secret")
+	if err != nil {
+		t.Fatalf("encrypt: %v", err)
+	}
+	if err := store.SaveSpugConfig(domain.SpugConfig{
+		BaseURL: server.URL, Username: "admin",
+		PasswordCipher: passwordCipher, Version: "3.x", Enabled: true,
+	}); err != nil {
+		t.Fatalf("save spug config: %v", err)
+	}
+	logText := strings.Repeat("x", spugLogOutputLimit+128)
+	server.mu.Lock()
+	server.requestOutputs = map[string]any{
+		"local": map[string]any{
+			"id": "local", "title": "构建", "status": "running", "step": 20, "data": logText,
+		},
+	}
+	server.mu.Unlock()
+	service := NewSpugService(store, cipher)
+	truncated, err := service.ReleaseLogs(context.Background(), 100, false)
+	if err != nil {
+		t.Fatalf("release logs: %v", err)
+	}
+	if !truncated.Truncated || len(truncated.Outputs) != 1 {
+		t.Fatalf("truncated logs = %#v", truncated)
+	}
+	if !strings.Contains(truncated.Outputs[0].Data, "日志已截断") {
+		t.Fatalf("truncated data missing marker")
+	}
+	full, err := service.ReleaseLogs(context.Background(), 100, true)
+	if err != nil {
+		t.Fatalf("full release logs: %v", err)
+	}
+	if full.Truncated || len(full.Outputs) != 1 || full.Outputs[0].Data != logText {
+		t.Fatalf("full logs = %#v", full)
+	}
+}
+
 type serviceSpugServer struct {
 	*httptest.Server
 	mu         sync.Mutex
@@ -282,6 +332,7 @@ type serviceSpugServer struct {
 	}
 	lastExecuteMode string
 	requestStatus   string
+	requestOutputs  map[string]any
 }
 
 func newServiceSpugServer(t *testing.T) *serviceSpugServer {
@@ -357,11 +408,16 @@ func newServiceSpugServer(t *testing.T) *serviceSpugServer {
 		}
 		state.mu.Lock()
 		status := state.requestStatus
+		outputs := state.requestOutputs
 		state.mu.Unlock()
 		if status == "" {
 			status = "1"
 		}
-		write(w, map[string]any{"id": 100, "deploy_id": 12, "status": status, "host_ids": []int64{1, 2}})
+		payload := map[string]any{"id": 100, "deploy_id": 12, "status": status, "host_ids": []int64{1, 2}}
+		if outputs != nil {
+			payload["outputs"] = outputs
+		}
+		write(w, payload)
 	})
 	server := httptest.NewServer(mux)
 	state.Server = server

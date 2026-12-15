@@ -1182,7 +1182,7 @@ Spug 创建申请接口不返回申请单号，服务端创建后按「发布配
 
 发布监控到达终态后停止轮询；超过环境配置的最长等待时间仍无终态时标记「结果未知」，保留 nginx 注释并提示到 Spug 查看。nginx 恢复失败时发布结果仍记为成功，但单独标记恢复失败并写入审计，需要人工到 nginx 配置页处理。
 
-发布日志弹窗固定高度，构建日志与每台主机日志高度一致并各自使用独立滚动条；有新日志输出时自动滚动到当前日志底部。日志只从 Spug 实时读取，不写入 nacos-switch 数据库，依赖 Spug 约 2 周保留；超过单主机 256 KB 或单次 1 MB 时显示「已截断」，仅影响界面展示，不影响 Spug 侧原始日志。
+发布日志弹窗固定高度，构建日志与每台主机日志高度一致并各自使用独立滚动条；有新日志输出时自动滚动到当前日志底部。日志只从 Spug 实时读取，不写入 nacos-switch 数据库，依赖 Spug 约 2 周保留；超过单主机 256 KB 或单次 1 MB 时显示「已截断」，可点击「加载完整日志」一次性获取完整内容，完整模式会暂停自动刷新，点击「返回实时日志」恢复轮询。截断只影响默认展示，不影响 Spug 侧原始日志。
 
 多服务、多实例、多主机与不同发布配置组合下的申请数量、主机合并和异常处理，见 [Spug 发布申请创建场景说明](spug-release-scenarios.md)。正常上下线与发布联动的 nginx 注释恢复判断、多目标效果和边界，见 [nginx 注释恢复场景说明](nginx-restore-scenarios.md)。
 
@@ -1320,7 +1320,7 @@ Spug 创建申请接口不返回申请单号，服务端创建后按「发布配
 | POST | `/api/spug/release/preview` | 传 `envId` 与 `instances`，返回服务匹配、主机状态、告警与可复用申请 |
 | POST | `/api/spug/release` | 按匹配结果创建发布申请，支持 `name`、`desc`、`branch`、`commit`、`tag`、`execute`；`execute=true` 时首次按 `mode=all` 自动执行 |
 | GET | `/api/spug/release/{requestId}` | 查询 Spug 发布申请状态 |
-| GET | `/api/spug/release/{requestId}/logs` | 读取发布日志与监控状态，单主机 256 KB、单次 1 MB 截断 |
+| GET | `/api/spug/release/{requestId}/logs` | 读取发布日志与监控状态，默认单主机 256 KB、单次 1 MB 截断；传 `full=1` 返回完整日志并暂停前端自动刷新 |
 | POST | `/api/spug/release/{requestId}/retry` | 发布失败后按 `mode=fail` 补偿重试，仅重试失败主机 |
 | GET | `/api/spug/release/batch/{batchId}` | 查询一次创建产生的全部发布监控任务 |
 | GET | `/api/spug/release/monitors?limit=` | 查询最近的发布监控任务（默认 30，最大 100），用于后台任务面板 |
