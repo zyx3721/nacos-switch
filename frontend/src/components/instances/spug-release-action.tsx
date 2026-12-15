@@ -21,7 +21,7 @@ export function SpugReleaseAction({
     const online = instances.find(instance => instance.enabled);
     if (online) {
       toast.error(
-        `所选实例中 ${online.serviceName} ${online.ip}:${online.port} 仍在线，请先下线后再创建发布申请`
+        `服务 ${online.serviceName} 的实例 ${online.ip}:${online.port} 仍在线，请先下线后再创建发布申请`
       );
       return;
     }
