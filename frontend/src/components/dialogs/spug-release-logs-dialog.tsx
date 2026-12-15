@@ -40,7 +40,7 @@ export function SpugReleaseLogsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="h-[80vh] max-w-[1000px]">
+      <DialogContent className="h-[88vh] max-w-[1000px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <SpugLogo size={20} className="text-[var(--ns-accent-strong)]" />
