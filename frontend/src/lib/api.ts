@@ -54,12 +54,10 @@ export type Environment = {
 
 export type SpugConfig = {
   baseUrl: string;
-  authMode: 'password' | 'token' | string;
   username: string;
   version: 'auto' | '3.x' | '4.x' | string;
   enabled: boolean;
   hasPassword: boolean;
-  hasToken: boolean;
   lastCheckAt: string;
   updatedAt: string;
 };

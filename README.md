@@ -560,7 +560,7 @@ server {
 | `nginx_change` | nginx 注释/恢复记录 |
 | `audit_log` | 配置与操作审计（含模块、操作、目标、详情、结果与关联批次） |
 | `app_secret` | 凭据加密密钥（首次启动生成并持久化） |
-| `spug_config` | Spug 地址、认证方式、加密凭据、版本策略与启用状态 |
+| `spug_config` | Spug 地址、用户名、加密密码、版本策略与启用状态 |
 | `spug_release_link` | Nacos 环境/批次与 Spug 发布申请、目标主机、版本与状态关联 |
 
 ## 常见问题

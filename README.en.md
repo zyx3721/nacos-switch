@@ -561,7 +561,7 @@ An environment can bind a Spug application and map Nacos services to Spug deploy
 | `nginx_change` | nginx comment/restore records |
 | `audit_log` | Configuration and operation audit with module, action, target, detail, result and linked batch |
 | `app_secret` | Credential encryption key generated and persisted on first start |
-| `spug_config` | Spug URL, authentication mode, encrypted credentials, version policy and enabled state |
+| `spug_config` | Spug URL, username, encrypted password, version policy and enabled state |
 | `spug_release_link` | Links between Nacos environments/batches and Spug release requests, hosts, versions and status |
 
 ## FAQ

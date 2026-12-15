@@ -1141,13 +1141,14 @@ server {
 
 「环境配置」页右上角「Spug 设置」用于保存全局连接：
 
-- Spug 地址、版本策略（自动 / 3.x / 4.x）、认证方式（用户名密码或 X-Token）
-- Spug 地址、用户名、密码、X-Token 为必填项；已有密码或 Token 时可留空沿用
-- 用户名密码与 Token 使用 AES-256-GCM 加密存储，接口只返回是否已设置
+- Spug 地址、版本策略（自动 / 3.x / 4.x）、用户名与密码
+- Spug 地址、用户名、密码为必填项；已有密码时可留空沿用
+- 密码使用 AES-256-GCM 加密存储，接口只返回是否已设置
+- 使用用户名密码登录换取访问令牌，不接受 Spug 系统设置中的开放服务访问凭据
 - 「测试连接」会登录并探测发布申请端点，返回实际识别的版本与能力
 - 自动探测在登录后请求 `/api/deploy/request/`，返回 404 时回退 `/api/app/release/`；申请列表含 `deploy_status` 时按 4.x 处理，否则按 3.x 处理
 - 手动指定 3.x 或 4.x 时会比对实际探测结果，版本不一致直接报错，需改为自动探测或正确版本
-- 保存连接配置时按 Spug 地址、版本策略、认证方式、用户名、密码或 X-Token、启用的顺序记录变更；无任何变更不写审计
+- 保存连接配置时按 Spug 地址、版本策略、用户名、密码、启用的顺序记录变更；无任何变更不写审计
 
 环境弹窗中的「Spug 发布联动」按 Spug 应用分组展示全部应用卡片，在卡片内按 Nacos 服务名绑定 Spug 发布配置：
 
@@ -1296,7 +1297,7 @@ server {
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/spug/config` | 读取 Spug 连接配置，凭据只返回是否已设置 |
-| PUT | `/api/spug/config` | 保存地址、认证方式、用户名、密码或 Token、版本策略与启用状态 |
+| PUT | `/api/spug/config` | 保存地址、用户名、密码、版本策略与启用状态 |
 | POST | `/api/spug/test` | 登录并探测 Spug 版本与能力，返回 `family`、`endpoint`、`capabilities` |
 | GET | `/api/spug/apps` | 获取 Spug 应用列表与版本信息 |
 | GET | `/api/spug/deploys?appId=` | 获取指定应用的发布配置 |
@@ -1341,7 +1342,7 @@ server {
 | `nginx_change` | 目标、批次、地址、类型、行号、备份文件、状态 |
 | `audit_log` | 时间、模块、来源 IP、操作、目标、详情、结果、关联批次 ID |
 | `app_secret` | 凭据加密密钥（首次启动生成并持久化） |
-| `spug_config` | Spug 地址、认证方式、加密密码/Token、版本策略、启用状态与最近测试时间 |
+| `spug_config` | Spug 地址、用户名、加密密码、版本策略、启用状态与最近测试时间 |
 | `spug_release_link` | 环境、批次、Spug 应用/发布配置、申请单号、目标主机、版本、状态与来源 IP |
 
 所有时间使用 UTC RFC3339 字符串；SQLite 开启 WAL、`busy_timeout=5000`、`foreign_keys=ON`。

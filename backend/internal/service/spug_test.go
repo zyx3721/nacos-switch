@@ -51,7 +51,7 @@ func TestPreviewAndCreateRelease(t *testing.T) {
 		t.Fatalf("encrypt: %v", err)
 	}
 	if err := store.SaveSpugConfig(domain.SpugConfig{
-		BaseURL: server.URL, AuthMode: "password", Username: "admin",
+		BaseURL: server.URL, Username: "admin",
 		PasswordCipher: passwordCipher, Version: "3.x", Enabled: true,
 	}); err != nil {
 		t.Fatalf("save spug config: %v", err)

@@ -18,10 +18,8 @@ import (
 // SpugConnectionInput 是保存或测试 Spug 连接的入参。
 type SpugConnectionInput struct {
 	BaseURL  string
-	AuthMode string
 	Username string
 	Password string
-	Token    string
 	Version  string
 	Enabled  bool
 }
@@ -52,29 +50,18 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 	if baseURL == "" {
 		return errors.New("Spug 地址不能为空")
 	}
-	authMode := strings.ToLower(strings.TrimSpace(input.AuthMode))
-	if authMode != "token" {
-		authMode = "password"
-	}
 	username := strings.TrimSpace(input.Username)
-	if authMode == "token" {
-		if (input.Token == "" || input.Token == "******") && existing.TokenCipher == "" {
-			return errors.New("X-Token 不能为空")
-		}
-	} else {
-		if username == "" {
-			return errors.New("用户名不能为空")
-		}
-		if (input.Password == "" || input.Password == "******") && existing.PasswordCipher == "" {
-			return errors.New("密码不能为空")
-		}
+	if username == "" {
+		return errors.New("用户名不能为空")
+	}
+	if (input.Password == "" || input.Password == "******") && existing.PasswordCipher == "" {
+		return errors.New("密码不能为空")
 	}
 	parsed, parseErr := url.Parse(baseURL)
 	if parseErr != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return errors.New("Spug 地址格式不正确")
 	}
 	passwordCipher := existing.PasswordCipher
-	tokenCipher := existing.TokenCipher
 	if input.Password != "" && input.Password != "******" {
 		encrypted, err := s.cipher.Encrypt(input.Password)
 		if err != nil {
@@ -82,19 +69,10 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 		}
 		passwordCipher = encrypted
 	}
-	if input.Token != "" && input.Token != "******" {
-		encrypted, err := s.cipher.Encrypt(input.Token)
-		if err != nil {
-			return fmt.Errorf("加密 Spug Token 失败: %w", err)
-		}
-		tokenCipher = encrypted
-	}
 	cfg := domain.SpugConfig{
 		BaseURL:        baseURL,
-		AuthMode:       authMode,
 		Username:       username,
 		PasswordCipher: passwordCipher,
-		TokenCipher:    tokenCipher,
 		Version:        strings.ToLower(strings.TrimSpace(input.Version)),
 		Enabled:        input.Enabled,
 		LastCheckAt:    existing.LastCheckAt,
@@ -506,7 +484,6 @@ func (s *SpugService) client(ctx context.Context) (*spug.Client, spug.VersionInf
 	}
 	connection, err := s.connectionConfig(SpugConnectionInput{
 		BaseURL:  cfg.BaseURL,
-		AuthMode: cfg.AuthMode,
 		Username: cfg.Username,
 		Version:  cfg.Version,
 		Enabled:  cfg.Enabled,
@@ -531,10 +508,6 @@ func (s *SpugService) connectionConfig(input SpugConnectionInput) (spug.Config, 
 	if baseURL == "" {
 		baseURL = stored.BaseURL
 	}
-	authMode := strings.ToLower(strings.TrimSpace(input.AuthMode))
-	if authMode == "" {
-		authMode = stored.AuthMode
-	}
 	username := strings.TrimSpace(input.Username)
 	if username == "" {
 		username = stored.Username
@@ -546,23 +519,14 @@ func (s *SpugService) connectionConfig(input SpugConnectionInput) (spug.Config, 
 			return spug.Config{}, fmt.Errorf("读取 Spug 密码失败: %w", err)
 		}
 	}
-	token := input.Token
-	if token == "" || token == "******" {
-		token, err = s.cipher.Decrypt(stored.TokenCipher)
-		if err != nil {
-			return spug.Config{}, fmt.Errorf("读取 Spug Token 失败: %w", err)
-		}
-	}
 	version := strings.ToLower(strings.TrimSpace(input.Version))
 	if version == "" {
 		version = stored.Version
 	}
 	return spug.NormalizeConfig(spug.Config{
 		BaseURL:  baseURL,
-		AuthMode: authMode,
 		Username: username,
 		Password: password,
-		Token:    token,
 		Version:  version,
 	}), nil
 }

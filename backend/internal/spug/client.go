@@ -310,15 +310,6 @@ func (c *Client) ensureToken(ctx context.Context) error {
 	if token != "" {
 		return nil
 	}
-	if c.cfg.AuthMode == "token" {
-		if strings.TrimSpace(c.cfg.Token) == "" {
-			return errors.New("Spug Token 不能为空")
-		}
-		c.mu.Lock()
-		c.token = strings.TrimSpace(c.cfg.Token)
-		c.mu.Unlock()
-		return nil
-	}
 	return c.login(ctx)
 }
 
@@ -373,7 +364,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (json.Ra
 		if err != nil {
 			return nil, err
 		}
-		if status == http.StatusUnauthorized && c.cfg.AuthMode == "password" && attempt == 0 {
+		if status == http.StatusUnauthorized && attempt == 0 {
 			c.mu.Lock()
 			c.token = ""
 			c.mu.Unlock()

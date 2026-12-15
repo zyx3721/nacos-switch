@@ -77,14 +77,11 @@ type Environment struct {
 // SpugConfig 是保存到 SQLite 的 Spug 连接配置。
 type SpugConfig struct {
 	BaseURL        string `json:"baseUrl"`
-	AuthMode       string `json:"authMode"`
 	Username       string `json:"username"`
 	PasswordCipher string `json:"-"`
-	TokenCipher    string `json:"-"`
 	Version        string `json:"version"`
 	Enabled        bool   `json:"enabled"`
 	HasPassword    bool   `json:"hasPassword"`
-	HasToken       bool   `json:"hasToken"`
 	LastCheckAt    string `json:"lastCheckAt"`
 	UpdatedAt      string `json:"updatedAt"`
 }

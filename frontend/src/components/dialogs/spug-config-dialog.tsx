@@ -18,20 +18,16 @@ import { Spinner, Switch } from '@/components/ui/primitives';
 
 type Form = {
   baseUrl: string;
-  authMode: 'password' | 'token';
   username: string;
   password: string;
-  token: string;
   version: 'auto' | '3.x' | '4.x';
   enabled: boolean;
 };
 
 const emptyForm: Form = {
   baseUrl: '',
-  authMode: 'password',
   username: '',
   password: '',
-  token: '',
   version: 'auto',
   enabled: false,
 };
@@ -61,10 +57,8 @@ export function SpugConfigDialog({
     if (!config.data || loaded) return;
     setForm({
       baseUrl: config.data.baseUrl ?? '',
-      authMode: config.data.authMode === 'token' ? 'token' : 'password',
       username: config.data.username ?? '',
       password: '',
-      token: '',
       version:
         config.data.version === '3.x' || config.data.version === '4.x'
           ? config.data.version
@@ -93,17 +87,12 @@ export function SpugConfigDialog({
       toast.error('Spug 地址不能为空');
       return false;
     }
-    if (form.authMode === 'password') {
-      if (!form.username.trim()) {
-        toast.error('用户名不能为空');
-        return false;
-      }
-      if (!form.password && !config.data?.hasPassword) {
-        toast.error('密码不能为空');
-        return false;
-      }
-    } else if (!form.token && !config.data?.hasToken) {
-      toast.error('X-Token 不能为空');
+    if (!form.username.trim()) {
+      toast.error('用户名不能为空');
+      return false;
+    }
+    if (!form.password && !config.data?.hasPassword) {
+      toast.error('密码不能为空');
       return false;
     }
     if (!isSpugUrl(form.baseUrl.trim())) {
@@ -159,43 +148,21 @@ export function SpugConfigDialog({
               <option value="4.x">Spug 4.x</option>
             </Select>
           </FormRow>
-          <FormRow label="认证方式">
-            <Select
-              value={form.authMode}
-              onChange={event => update('authMode', event.target.value as Form['authMode'])}
-            >
-              <option value="password">用户名与密码</option>
-              <option value="token">X-Token</option>
-            </Select>
+          <FormRow label="用户名" required>
+            <Input
+              value={form.username}
+              onChange={event => update('username', event.target.value)}
+              placeholder="建议使用发布专用账号"
+            />
           </FormRow>
-          {form.authMode === 'password' ? (
-            <>
-              <FormRow label="用户名" required>
-                <Input
-                  value={form.username}
-                  onChange={event => update('username', event.target.value)}
-                  placeholder="建议使用发布专用账号"
-                />
-              </FormRow>
-              <FormRow label="密码" required hint="留空沿用已保存密码">
-                <Input
-                  type="password"
-                  value={form.password}
-                  onChange={event => update('password', event.target.value)}
-                  placeholder={config.data?.hasPassword ? '已设置，留空保持不变' : '请输入密码'}
-                />
-              </FormRow>
-            </>
-          ) : (
-            <FormRow label="X-Token" required hint="Spug 登录后的 access_token，长期未使用会失效">
-              <Input
-                type="password"
-                value={form.token}
-                onChange={event => update('token', event.target.value)}
-                placeholder={config.data?.hasToken ? '已设置，留空保持不变' : '请输入 X-Token'}
-              />
-            </FormRow>
-          )}
+          <FormRow label="密码" required hint="留空沿用已保存密码">
+            <Input
+              type="password"
+              value={form.password}
+              onChange={event => update('password', event.target.value)}
+              placeholder={config.data?.hasPassword ? '已设置，留空保持不变' : '请输入密码'}
+            />
+          </FormRow>
           <FormRow label="启用">
             <div className="flex items-center gap-3 pt-1.5">
               <Switch

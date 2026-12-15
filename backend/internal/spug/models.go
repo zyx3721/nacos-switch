@@ -119,20 +119,14 @@ type CreateRequestInput struct {
 // Config 是 Spug 连接配置。
 type Config struct {
 	BaseURL  string
-	AuthMode string
 	Username string
 	Password string
-	Token    string
 	Version  string
 }
 
 // NormalizeConfig 清理并补全配置默认值。
 func NormalizeConfig(cfg Config) Config {
 	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
-	cfg.AuthMode = strings.ToLower(strings.TrimSpace(cfg.AuthMode))
-	if cfg.AuthMode != "token" {
-		cfg.AuthMode = "password"
-	}
 	cfg.Username = strings.TrimSpace(cfg.Username)
 	cfg.Version = strings.ToLower(strings.TrimSpace(cfg.Version))
 	switch cfg.Version {

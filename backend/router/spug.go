@@ -14,10 +14,8 @@ import (
 
 type spugConnectionRequest struct {
 	BaseURL  string `json:"baseUrl"`
-	AuthMode string `json:"authMode"`
 	Username string `json:"username"`
 	Password string `json:"password"`
-	Token    string `json:"token"`
 	Version  string `json:"version"`
 	Enabled  bool   `json:"enabled"`
 }
@@ -61,10 +59,8 @@ func (a *App) saveSpugConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.spug.SaveConnection(service.SpugConnectionInput{
 		BaseURL:  request.BaseURL,
-		AuthMode: request.AuthMode,
 		Username: request.Username,
 		Password: request.Password,
-		Token:    request.Token,
 		Version:  request.Version,
 		Enabled:  request.Enabled,
 	}); err != nil {
@@ -78,7 +74,7 @@ func (a *App) saveSpugConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if changes := service.SpugConnectionChangeItems(before, cfg); len(changes) > 0 {
 		a.recordAudit(r, service.AuditModuleSpug, "更新 Spug 连接配置", cfg.BaseURL,
-			service.SpugConnectionAuditDetail(changes, cfg.AuthMode, cfg.Version),
+			service.SpugConnectionAuditDetail(changes, cfg.Version),
 			service.AuditResultSuccess)
 	}
 	writeOK(w, cfg)
@@ -91,10 +87,8 @@ func (a *App) testSpugConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := a.spug.TestConnection(r.Context(), service.SpugConnectionInput{
 		BaseURL:  request.BaseURL,
-		AuthMode: request.AuthMode,
 		Username: request.Username,
 		Password: request.Password,
-		Token:    request.Token,
 		Version:  request.Version,
 		Enabled:  request.Enabled,
 	})

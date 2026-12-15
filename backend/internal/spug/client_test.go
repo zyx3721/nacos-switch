@@ -11,7 +11,7 @@ import (
 
 func TestPingDetects3xAndListsResources(t *testing.T) {
 	server := newTestServer(t, false)
-	client := NewClient(Config{BaseURL: server.URL, AuthMode: "password", Username: "admin", Password: "secret", Version: "auto"})
+	client := NewClient(Config{BaseURL: server.URL, Username: "admin", Password: "secret", Version: "auto"})
 	info, err := client.Ping(context.Background())
 	if err != nil {
 		t.Fatalf("ping: %v", err)
@@ -41,7 +41,7 @@ func TestPingDetects3xAndListsResources(t *testing.T) {
 
 func TestPingDetects4xByDeployStatus(t *testing.T) {
 	server := newTestServer(t, true)
-	client := NewClient(Config{BaseURL: server.URL, AuthMode: "token", Token: "token-123456789012345678901234567890", Version: "auto"})
+	client := NewClient(Config{BaseURL: server.URL, Username: "admin", Password: "secret", Version: "auto"})
 	info, err := client.Ping(context.Background())
 	if err != nil {
 		t.Fatalf("ping: %v", err)
@@ -56,7 +56,7 @@ func TestPingDetects4xByDeployStatus(t *testing.T) {
 
 func TestCreateRequestSendsHostIDsAndFindsRequest(t *testing.T) {
 	server := newTestServer(t, false)
-	client := NewClient(Config{BaseURL: server.URL, AuthMode: "token", Token: "token-123456789012345678901234567890", Version: "3.x"})
+	client := NewClient(Config{BaseURL: server.URL, Username: "admin", Password: "secret", Version: "3.x"})
 	if _, err := client.Ping(context.Background()); err != nil {
 		t.Fatalf("ping: %v", err)
 	}
@@ -84,9 +84,9 @@ func TestCreateRequestSendsHostIDsAndFindsRequest(t *testing.T) {
 	}
 }
 
-func TestTokenModeUsesXTokenHeader(t *testing.T) {
+func TestLoginTokenUsesXTokenHeader(t *testing.T) {
 	server := newTestServer(t, false)
-	client := NewClient(Config{BaseURL: server.URL, AuthMode: "token", Token: "token-123456789012345678901234567890", Version: "3.x"})
+	client := NewClient(Config{BaseURL: server.URL, Username: "admin", Password: "secret", Version: "3.x"})
 	if _, err := client.ListApps(context.Background()); err != nil {
 		t.Fatalf("list apps: %v", err)
 	}
