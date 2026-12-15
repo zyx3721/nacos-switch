@@ -708,6 +708,15 @@ body tbody tr.ns-table-row-selected:hover {
   color: var(--ns-accent);
 }
 
+/* 恢复按钮：默认透明背景，悬停时显示浅色反馈 */
+.ns-btn-transparent {
+  background: transparent;
+}
+
+.ns-btn-transparent:hover:not(:disabled) {
+  background: var(--ns-accent-soft);
+}
+
 .ns-btn-accent-outline {
   background: var(--ns-control-bg);
   border-color: rgba(59, 130, 246, 0.5);

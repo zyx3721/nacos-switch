@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { GripVertical, Layers, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
+import { GripVertical, Layers, Plus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type BatchPlan, type Instance, type InstanceLoadResult } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -43,6 +43,7 @@ export function BatchPlanDialog({
 }) {
   const [draft, setDraft] = useState<DraftMap>({});
   const [missing, setMissing] = useState<string[]>([]);
+  const [draftReady, setDraftReady] = useState(false);
   const [dragItem, setDragItem] = useState<{ serviceName: string; index: number } | null>(null);
   const [dragOver, setDragOver] = useState<{ serviceName: string; index: number } | null>(null);
   const [addressDrag, setAddressDrag] = useState<{
@@ -97,6 +98,7 @@ export function BatchPlanDialog({
     if (!open) {
       setDraft({});
       setMissing([]);
+      setDraftReady(false);
       return;
     }
     if (!preview.data) return;
@@ -126,11 +128,17 @@ export function BatchPlanDialog({
     }
     setDraft(next);
     setMissing(missingAddresses);
+    setDraftReady(true);
   }, [addressesByService, open, plan, preview.data, services]);
 
   const errors = useMemo(
     () => validateDraft(draft, addressesByService),
     [addressesByService, draft]
+  );
+
+  const removedServices = useMemo(
+    () => (draftReady ? services.filter(serviceName => !draft[serviceName]) : []),
+    [draft, draftReady, services]
   );
 
   const moveAddress = (serviceName: string, address: string, target: number) => {
@@ -173,6 +181,16 @@ export function BatchPlanDialog({
   };
 
   const applyDefault = (serviceName: string) => {
+    setDraft(previous => ({
+      ...previous,
+      [serviceName]: {
+        groups: defaultGroups(addressesByService[serviceName] ?? []),
+        unassigned: [],
+      },
+    }));
+  };
+
+  const restoreService = (serviceName: string) => {
     setDraft(previous => ({
       ...previous,
       [serviceName]: {
@@ -273,7 +291,7 @@ export function BatchPlanDialog({
               ) : null}
               {Object.keys(draft).length === 0 ? (
                 <div className="rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-4 py-8 text-center text-sm text-[var(--ns-text-muted)]">
-                  已移除全部分批服务，点击「应用分组」将清除该环境的计划
+                  已移除全部分批服务，可在下方恢复单个服务，或点击「应用分组」清除该环境的计划
                 </div>
               ) : null}
               {services.map(serviceName => {
@@ -310,14 +328,16 @@ export function BatchPlanDialog({
                         >
                           <Plus /> 新增分组
                         </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="ns-btn-danger"
-                          onClick={() => removeService(serviceName)}
-                        >
-                          <Trash2 /> 移除分批
-                        </Button>
+                        <AppTooltip label="移除后可在尾处恢复" placement="top">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="ns-btn-danger"
+                            onClick={() => removeService(serviceName)}
+                          >
+                            <Trash2 /> 移除分批
+                          </Button>
+                        </AppTooltip>
                       </div>
                     </div>
                     <div className="mt-3 grid gap-2 lg:grid-cols-2">
@@ -326,6 +346,7 @@ export function BatchPlanDialog({
                           key={groupIndex}
                           className={cn(
                             'rounded-lg border border-[var(--ns-border)] bg-[var(--ns-popover-bg)] p-2.5 transition',
+                            group.length === 0 && 'border-dashed border-[var(--ns-warning)]',
                             dragOver?.serviceName === serviceName &&
                               dragOver.index === groupIndex &&
                               'border-[var(--ns-accent)] bg-[var(--ns-accent-soft)]',
@@ -411,16 +432,24 @@ export function BatchPlanDialog({
                             </div>
                             <div className="flex items-center gap-1.5">
                               <Badge tone="slate">{group.length} 个</Badge>
-                              {current.groups.length > 2 ? (
+                              <AppTooltip
+                                label={
+                                  current.groups.length <= 2
+                                    ? '至少保留 2 个批次'
+                                    : '删除该批次'
+                                }
+                                placement="top"
+                              >
                                 <Button
                                   variant="ghost"
                                   size="sm"
                                   aria-label={`删除第 ${groupIndex + 1} 批`}
                                   onClick={() => removeGroup(serviceName, groupIndex)}
+                                  disabled={current.groups.length <= 2}
                                 >
                                   <Trash2 />
                                 </Button>
-                              ) : null}
+                              </AppTooltip>
                             </div>
                           </div>
                           <div className="mt-2 space-y-1.5">
@@ -502,6 +531,26 @@ export function BatchPlanDialog({
                   </section>
                 );
               })}
+              {removedServices.length > 0 ? (
+                <div className="rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)] p-3">
+                  <p className="text-xs font-medium text-[var(--ns-text-muted)]">
+                    已移除分批的服务，可点击恢复
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {removedServices.map(serviceName => (
+                      <Button
+                        key={serviceName}
+                        variant="outline"
+                        size="sm"
+                        className="ns-btn-transparent"
+                        onClick={() => restoreService(serviceName)}
+                      >
+                        <RotateCcw /> 恢复 {serviceName}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {errors.length > 0 ? (
                 <div className="ns-operation-banner ns-operation-banner-danger">
                   <p className="font-medium">保存前请修正：</p>
