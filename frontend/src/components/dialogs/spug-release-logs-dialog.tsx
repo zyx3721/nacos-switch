@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { api, type SpugReleaseLogs } from '@/lib/api';
+import { api, type SpugReleaseLogItem, type SpugReleaseLogs } from '@/lib/api';
 
 export function SpugReleaseLogsDialog({
   open,
@@ -24,7 +24,6 @@ export function SpugReleaseLogsDialog({
   requestId: number;
   onOpenChange: (open: boolean) => void;
 }) {
-  const scrollRef = useRef<HTMLDivElement>(null);
   const logs = useQuery({
     queryKey: ['spug-release-logs', requestId],
     queryFn: () => api.get<SpugReleaseLogs>(`/api/spug/release/${requestId}/logs`),
@@ -39,15 +38,9 @@ export function SpugReleaseLogsDialog({
 
   const outputs = useMemo(() => logs.data?.outputs ?? [], [logs.data]);
 
-  useEffect(() => {
-    if (!open) return;
-    const container = scrollRef.current;
-    if (container) container.scrollTop = container.scrollHeight;
-  }, [open, logs.data?.updatedAt]);
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[1000px]">
+      <DialogContent className="h-[80vh] max-w-[1000px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <SpugLogo size={20} className="text-[var(--ns-accent-strong)]" />
@@ -67,49 +60,24 @@ export function SpugReleaseLogsDialog({
               : '发布进行中，按环境配置的轮询间隔自动刷新日志'}
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="min-h-[320px]">
+        <DialogBody className="flex min-h-0 flex-1 flex-col" style={{ overflow: 'hidden' }}>
           {logs.error ? (
             <ErrorBox message={(logs.error as Error).message} />
           ) : logs.isLoading ? (
-            <div className="flex min-h-[260px] items-center justify-center gap-2 text-sm text-[var(--ns-text-muted)]">
+            <div className="flex flex-1 items-center justify-center gap-2 text-sm text-[var(--ns-text-muted)]">
               <Spinner /> 正在读取 Spug 发布日志
             </div>
           ) : !outputs.length ? (
             <EmptyState title="暂无发布日志" description="Spug 尚未产生日志，稍后会自动刷新" />
           ) : (
-            <div
-              ref={scrollRef}
-              className="ns-scroll-visible max-h-[60vh] space-y-3 overflow-y-auto overscroll-contain pr-2"
-            >
+            <div className="flex min-h-0 flex-1 flex-col gap-3">
               {logs.data?.truncated ? (
-                <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-[var(--ns-warning)]">
+                <div className="shrink-0 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-[var(--ns-warning)]">
                   日志内容较大，已按单主机 256 KB、单次 1 MB 截断
                 </div>
               ) : null}
               {outputs.map(output => (
-                <div
-                  key={output.key}
-                  className="overflow-hidden rounded-xl border border-[var(--ns-border)]"
-                >
-                  <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-3 py-2 text-xs">
-                    <span className="font-medium text-[var(--ns-text)]">
-                      {output.title || output.key}
-                    </span>
-                    {output.key === 'local' ? <Badge tone="purple">构建</Badge> : null}
-                    {output.status ? (
-                      <Badge tone={outputTone(output.status)}>{output.status}</Badge>
-                    ) : null}
-                    {output.step > 0 ? (
-                      <span className="text-[var(--ns-text-muted)]">进度 {output.step}%</span>
-                    ) : null}
-                    {output.truncated ? (
-                      <span className="text-[var(--ns-warning)]">已截断</span>
-                    ) : null}
-                  </div>
-                  <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words bg-[var(--ns-surface)] px-3 py-2 text-xs leading-5 text-[var(--ns-text)]">
-                    {output.data || '暂无日志'}
-                  </pre>
-                </div>
+                <LogOutputPanel key={output.key} output={output} />
               ))}
             </div>
           )}
@@ -121,6 +89,37 @@ export function SpugReleaseLogsDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function LogOutputPanel({ output }: { output: SpugReleaseLogItem }) {
+  const contentRef = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    const element = contentRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [output.data]);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ns-border)]">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-3 py-2 text-xs">
+        <span className="font-medium text-[var(--ns-text)]">{output.title || output.key}</span>
+        {output.key === 'local' ? <Badge tone="purple">构建</Badge> : null}
+        {output.status ? <Badge tone={outputTone(output.status)}>{output.status}</Badge> : null}
+        {output.step > 0 ? (
+          <span className="text-[var(--ns-text-muted)]">进度 {output.step}%</span>
+        ) : null}
+        {output.truncated ? (
+          <span className="text-[var(--ns-warning)]" title="日志超过单主机 256 KB，已截断展示">
+            已截断
+          </span>
+        ) : null}
+      </div>
+      <pre
+        ref={contentRef}
+        className="ns-scroll-visible min-h-0 flex-1 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words bg-[var(--ns-surface)] px-3 py-2 text-xs leading-5 text-[var(--ns-text)]"
+      >
+        {output.data || '暂无日志'}
+      </pre>
+    </div>
   );
 }
 
