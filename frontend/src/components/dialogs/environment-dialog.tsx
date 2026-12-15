@@ -29,6 +29,7 @@ export type EnvironmentForm = {
   batchPlan: BatchPlan;
   spugBindings: SpugBinding[];
   spugHostAliases: Record<string, string>;
+  spugRequireOffline: boolean;
   enabled: boolean;
   remark: string;
 };
@@ -54,6 +55,7 @@ export const emptyEnvironmentForm: EnvironmentForm = {
   batchPlan: {},
   spugBindings: [],
   spugHostAliases: {},
+  spugRequireOffline: true,
   enabled: true,
   remark: '',
 };
@@ -360,6 +362,18 @@ export function EnvironmentDialog({
                   ? '选择 Spug 应用并为服务绑定发布配置，实例页可按批次创建发布申请'
                   : '启用 Spug 后可配置联动'}
               </span>
+            </div>
+          </FormRow>
+          <FormRow
+            label="发布联动校验"
+            hint="开启后，所选实例必须全部离线才能打开发布联动；关闭后允许在线实例创建发布申请"
+          >
+            <div className="flex items-center gap-3 pt-1.5">
+              <Switch
+                checked={form.spugRequireOffline}
+                onChange={value => update('spugRequireOffline', value)}
+                label="服务实例下线后才能执行"
+              />
             </div>
           </FormRow>
           <FormRow

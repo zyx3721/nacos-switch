@@ -66,6 +66,7 @@ type environmentRequest struct {
 	SpugDeployMap            map[string]int64        `json:"spugDeployMap"`
 	SpugBindings             []domain.SpugAppBinding `json:"spugBindings"`
 	SpugHostAliases          map[string]string       `json:"spugHostAliases"`
+	SpugRequireOffline       *bool                   `json:"spugRequireOffline"`
 	Enabled                  *bool                   `json:"enabled"`
 	Remark                   string                  `json:"remark"`
 }
@@ -619,6 +620,12 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 	} else if existing != nil {
 		spugHostAliases = existing.SpugHostAliases
 	}
+	spugRequireOffline := true
+	if request.SpugRequireOffline != nil {
+		spugRequireOffline = *request.SpugRequireOffline
+	} else if existing != nil {
+		spugRequireOffline = existing.SpugRequireOffline
+	}
 
 	return domain.Environment{
 		Name:                     name,
@@ -647,6 +654,7 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		SpugDeployMap:            spugDeployMap,
 		SpugBindings:             spugBindings,
 		SpugHostAliases:          spugHostAliases,
+		SpugRequireOffline:       spugRequireOffline,
 		HasSpugBinding:           len(spugBindings) > 0,
 		NginxTargetID:            domain.PrimaryNginxTargetID(nginxTargetIDs),
 		NginxTargetIDs:           nginxTargetIDs,
@@ -738,6 +746,9 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	}
 	if !sameSpugBindings(before.SpugBindings, after.SpugBindings) {
 		changes = append(changes, "Spug 发布联动")
+	}
+	if before.SpugRequireOffline != after.SpugRequireOffline {
+		changes = append(changes, "实例下线后发布")
 	}
 	if !sameStringMap(before.SpugHostAliases, after.SpugHostAliases) {
 		changes = append(changes, "Spug 主机别名")

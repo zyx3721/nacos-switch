@@ -56,6 +56,7 @@ type Environment struct {
 	SpugDeployMap            map[string]int64  `json:"spugDeployMap,omitempty"`
 	SpugBindings             []SpugAppBinding  `json:"spugBindings,omitempty"`
 	SpugHostAliases          map[string]string `json:"spugHostAliases,omitempty"`
+	SpugRequireOffline       bool              `json:"spugRequireOffline"`
 	HasSpugBinding           bool              `json:"hasSpugBinding"`
 	Enabled                  bool              `json:"enabled"`
 	SortOrder                int               `json:"sortOrder"`

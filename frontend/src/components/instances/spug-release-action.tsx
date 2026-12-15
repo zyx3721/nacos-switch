@@ -8,16 +8,22 @@ import { SpugReleaseDialog } from '@/components/dialogs/spug-release-dialog';
 export function SpugReleaseAction({
   envId,
   instances,
+  requireOffline = true,
   enabled,
 }: {
   envId: number;
   instances: Instance[];
+  requireOffline?: boolean;
   enabled: boolean;
 }) {
   const [open, setOpen] = useState(false);
   if (!enabled) return null;
 
   const openRelease = () => {
+    if (!requireOffline) {
+      setOpen(true);
+      return;
+    }
     const online = instances.find(instance => instance.enabled);
     if (online) {
       toast.error(

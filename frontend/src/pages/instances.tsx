@@ -333,6 +333,7 @@ export function InstancesPage() {
             <SpugReleaseAction
               envId={selectedEnvId ?? 0}
               instances={selectedInstances}
+              requireOffline={environment?.spugRequireOffline ?? true}
               enabled={Boolean(environment?.hasSpugBinding && selectedEnvId)}
             />
             <Button

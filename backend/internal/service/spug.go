@@ -279,7 +279,7 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 		return SpugPreviewResult{}, errors.New("请先选择实例")
 	}
 	for _, instance := range instances {
-		if instance.Enabled {
+		if instance.Enabled && env.SpugRequireOffline {
 			return SpugPreviewResult{}, fmt.Errorf("服务 %s 的实例 %s 仍在线，请先下线后再创建发布申请", instance.ServiceName, instanceAddress(instance.IP, instance.Port))
 		}
 	}

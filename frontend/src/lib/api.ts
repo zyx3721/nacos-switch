@@ -44,6 +44,7 @@ export type Environment = {
   spugDeployMap?: Record<string, number>;
   spugBindings?: SpugBinding[];
   spugHostAliases?: Record<string, string>;
+  spugRequireOffline?: boolean;
   hasSpugBinding?: boolean;
   enabled: boolean;
   sortOrder?: number;

@@ -43,6 +43,7 @@ export function environmentToForm(environment: Environment): EnvironmentForm {
     batchPlan: environment.batchPlan ?? {},
     spugBindings: environmentSpugBindings(environment),
     spugHostAliases: environment.spugHostAliases ?? {},
+    spugRequireOffline: environment.spugRequireOffline ?? true,
     enabled: environment.enabled,
     remark: environment.remark,
   };
@@ -115,6 +116,7 @@ export function enabledPayload(environment: Environment, enabled: boolean) {
     batchPlan: environment.batchPlan ?? {},
     spugBindings: environmentSpugBindings(environment),
     spugHostAliases: environment.spugHostAliases ?? {},
+    spugRequireOffline: environment.spugRequireOffline ?? true,
     enabled,
     remark: environment.remark,
   };
