@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { Input } from '@/components/ui/input';
 
 export type ComboboxOption = {
@@ -221,7 +222,17 @@ export function OptionCombobox({
                     onMouseEnter={() => setActive(index)}
                     onClick={() => choose(option)}
                   >
-                    {option.label}
+                    <AppTooltip
+                      label={option.label}
+                      wrap
+                      align="start"
+                      anchorRef={dropdownRef}
+                      maxWidth={Math.max(160, window.innerWidth - position.left - 16)}
+                      contentClassName="whitespace-pre-wrap leading-5"
+                      className="min-w-0 flex-1"
+                    >
+                      <span className="block truncate text-left">{option.label}</span>
+                    </AppTooltip>
                   </button>
                 ))
               )}
