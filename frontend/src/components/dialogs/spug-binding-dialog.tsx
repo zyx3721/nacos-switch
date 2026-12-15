@@ -376,8 +376,9 @@ function BindingCard({
         <div className="flex items-center gap-2">
           <Select
             aria-label={`${app.name} 排序`}
-            className="w-24"
+            className="w-32"
             value={String(position)}
+            viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
             onChange={event => onMove(Number(event.target.value))}
           >
             {Array.from({ length: total }, (_value, index) => (
