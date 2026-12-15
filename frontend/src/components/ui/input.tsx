@@ -62,6 +62,7 @@ export function Select({
   clearable = false,
   onReorder,
   viewportClassName,
+  emptyText,
   'aria-label': ariaLabel,
 }: {
   value?: string | number | null;
@@ -73,6 +74,7 @@ export function Select({
   clearable?: boolean;
   onReorder?: (values: string[]) => void;
   viewportClassName?: string;
+  emptyText?: React.ReactNode;
   'aria-label'?: string;
 }) {
   const options: SelectOption[] = [];
@@ -163,6 +165,9 @@ export function Select({
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content className="ns-select-content" position="popper" sideOffset={6}>
           <SelectPrimitive.Viewport className={cn('ns-select-viewport', viewportClassName)}>
+            {options.length === 0 && emptyText ? (
+              <div className="px-3 py-2 text-xs text-[var(--ns-text-muted)]">{emptyText}</div>
+            ) : null}
             {options.map(option => (
               <SelectPrimitive.Item
                 key={option.value}

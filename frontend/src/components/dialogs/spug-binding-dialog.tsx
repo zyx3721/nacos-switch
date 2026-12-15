@@ -131,7 +131,7 @@ export function SpugBindingDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[860px]">
+      <DialogContent className="h-[88vh] max-h-[900px] max-w-[960px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Link2 size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
@@ -144,15 +144,16 @@ export function SpugBindingDialog({
             为当前环境选择 Spug 应用，再按 Nacos 服务名绑定发布配置
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="space-y-4">
+        <DialogBody className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
           {apps.error ? (
             <ErrorBox message={`读取 Spug 应用失败：${(apps.error as Error).message}`} />
           ) : null}
-          <div className="grid gap-2 sm:grid-cols-[112px_1fr] sm:items-center sm:gap-4">
+          <div className="grid shrink-0 gap-2 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-4">
             <div className="text-sm text-[var(--ns-text-muted)]">Spug 应用</div>
             <Select
               value={appId > 0 ? appId : ''}
               placeholder={apps.isLoading ? '加载中' : '请选择应用'}
+              emptyText="暂无 Spug 应用"
               viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
               onChange={event => {
                 setAppId(Number(event.target.value) || 0);
@@ -160,7 +161,6 @@ export function SpugBindingDialog({
               }}
               disabled={apps.isLoading}
             >
-              <option value="">请选择应用</option>
               {(apps.data?.items ?? []).map(app => (
                 <option key={app.id} value={app.id}>
                   {app.name}
@@ -170,22 +170,22 @@ export function SpugBindingDialog({
             </Select>
           </div>
 
-          <p className="text-xs leading-5 text-[var(--ns-text-muted)]">
+          <p className="shrink-0 text-xs leading-5 text-[var(--ns-text-muted)]">
             发布配置位于 Spug「应用发布 → 发布配置」中应用下的环境行，例如 erp-ad 下的
             ERP-PRO、ERP-UAT
           </p>
-          <div className="overflow-hidden rounded-xl border border-[var(--ns-border)]">
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] gap-3 border-b border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-3 py-2 text-xs text-[var(--ns-text-muted)]">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ns-border)]">
+            <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] gap-3 border-b border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-3 py-2 text-xs text-[var(--ns-text-muted)]">
               <span>Nacos 服务名</span>
               <span>Spug 发布配置</span>
               <span />
             </div>
             {rows.length === 0 ? (
-              <div className="px-3 py-6 text-center text-sm text-[var(--ns-text-muted)]">
+              <div className="flex flex-1 items-center justify-center px-3 py-6 text-center text-sm text-[var(--ns-text-muted)]">
                 暂无绑定，点击下方添加
               </div>
             ) : (
-              <div className="divide-y divide-[var(--ns-border)]">
+              <div className="ns-hidden-scrollbar min-h-0 flex-1 divide-y divide-[var(--ns-border)] overflow-y-auto">
                 {rows.map(row => (
                   <div
                     key={row.key}
@@ -201,13 +201,13 @@ export function SpugBindingDialog({
                     <Select
                       value={row.deployId > 0 ? row.deployId : ''}
                       placeholder={deploys.isLoading ? '加载中' : '请选择发布配置'}
+                      emptyText="暂无发布配置"
                       viewportClassName="ns-select-scrollbar max-h-52 overflow-y-auto overscroll-contain"
                       onChange={event =>
                         updateRow(row.key, { deployId: Number(event.target.value) || 0 })
                       }
                       disabled={appId <= 0 || deploys.isLoading}
                     >
-                      <option value="">请选择发布配置</option>
                       {(deploys.data ?? []).map(deploy => (
                         <option
                           key={deploy.id}
@@ -234,7 +234,7 @@ export function SpugBindingDialog({
               </div>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
             <Button
               variant="outline"
               className="ns-btn-accent-outline"
