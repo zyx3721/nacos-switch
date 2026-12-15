@@ -2,14 +2,19 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, ChevronRight, Radio, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, type Operation } from '@/lib/api';
+import { api, type Operation, type SpugReleaseMonitor } from '@/lib/api';
+import { monitorStatusLabel, restoreStatusLabel } from '@/lib/spug';
 import { cn, formatTime } from '@/lib/utils';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
+import { SpugReleaseLogsDialog } from '@/components/dialogs/spug-release-logs-dialog';
+import { BackgroundReleaseTasks } from '@/components/operations/background-release-tasks';
 import { Badge, EmptyState, Spinner } from '@/components/ui/primitives';
 import { useOperationProgress } from '@/components/operations/operation-progress-provider';
 
 type ActiveOperationsResponse = { items: Operation[] };
 type OperationDetailResponse = { operation: Operation };
+type ReleaseMonitorsResponse = { items: SpugReleaseMonitor[] };
+type TaskTab = 'operations' | 'releases';
 
 function progressOf(operation: Operation) {
   const processed = operation.success + operation.skipped + operation.failed;
@@ -84,9 +89,13 @@ export function BackgroundOperationsButton() {
   const queryClient = useQueryClient();
   const { openOperation } = useOperationProgress();
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<TaskTab>('operations');
+  const [logsRequestId, setLogsRequestId] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const previousRef = useRef<Map<number, Operation> | null>(null);
   const notifiedRef = useRef<Set<number>>(new Set());
+  const previousReleaseRef = useRef<Map<number, SpugReleaseMonitor> | null>(null);
+  const notifiedReleaseRef = useRef<Set<number>>(new Set());
 
   const activeQuery = useQuery({
     queryKey: ['active-operations'],
@@ -94,9 +103,27 @@ export function BackgroundOperationsButton() {
     refetchInterval: 1000,
     refetchIntervalInBackground: false,
   });
+  const releaseQuery = useQuery({
+    queryKey: ['spug-release-monitors', 'background'],
+    queryFn: () => api.get<ReleaseMonitorsResponse>('/api/spug/release/monitors?limit=30'),
+    refetchInterval: 2000,
+    refetchIntervalInBackground: false,
+  });
 
   const items = activeQuery.data?.items ?? [];
   const runningCount = items.length;
+  const releaseItems = releaseQuery.data?.items ?? [];
+  const activeReleaseCount = releaseItems.filter(
+    item => item.releaseStatus === 'monitoring'
+  ).length;
+  const totalCount = runningCount + activeReleaseCount;
+
+  const toggleOpen = () => {
+    if (!open) {
+      setTab(runningCount > 0 || releaseItems.length === 0 ? 'operations' : 'releases');
+    }
+    setOpen(!open);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -141,25 +168,53 @@ export function BackgroundOperationsButton() {
     previousRef.current = current;
   }, [activeQuery.data, items, queryClient]);
 
+  useEffect(() => {
+    if (!releaseQuery.data) return;
+    const current = new Map(releaseItems.map(item => [item.id, item]));
+    for (const item of releaseItems) {
+      if (item.releaseStatus === 'monitoring') notifiedReleaseRef.current.delete(item.id);
+    }
+    const previous = previousReleaseRef.current;
+    if (previous) {
+      for (const [monitorId, previousItem] of previous) {
+        if (previousItem.releaseStatus !== 'monitoring') continue;
+        if (notifiedReleaseRef.current.has(monitorId)) continue;
+        const item = current.get(monitorId);
+        if (!item || item.releaseStatus === 'monitoring') continue;
+        notifiedReleaseRef.current.add(monitorId);
+        const message = `Spug 发布 #${item.requestId}（${item.envName || `环境 #${item.envId}`}）${monitorStatusLabel(item.releaseStatus)}，nginx ${restoreStatusLabel(item.restoreStatus)}`;
+        if (item.releaseStatus === 'failed') toast.error(message);
+        else if (item.releaseStatus === 'unknown' || item.restoreStatus === 'failed')
+          toast.warning(message);
+        else toast.success(message);
+        void queryClient.invalidateQueries({ queryKey: ['instances'] });
+        void queryClient.invalidateQueries({ queryKey: ['nginx-targets'] });
+        void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+        void queryClient.invalidateQueries({ queryKey: ['spug-release-monitors'] });
+      }
+    }
+    previousReleaseRef.current = current;
+  }, [releaseQuery.data, releaseItems, queryClient]);
+
   return (
     <div ref={rootRef} className="relative">
       <AppTooltip label="后台任务" placement="bottom">
         <button
           type="button"
-          onClick={() => setOpen(value => !value)}
+          onClick={toggleOpen}
           className={cn('ns-btn ns-btn-outline ns-btn-icon relative', open && 'ns-btn-active')}
           aria-label="后台任务"
           aria-expanded={open}
         >
           <Activity />
-          {runningCount > 0 ? (
+          {totalCount > 0 ? (
             <span
-              key={runningCount}
+              key={totalCount}
               className="ns-task-count"
               aria-live="polite"
-              aria-label={`${runningCount} 个后台任务`}
+              aria-label={`${totalCount} 个后台任务`}
             >
-              {runningCount > 9 ? '9+' : runningCount}
+              {totalCount > 9 ? '9+' : totalCount}
             </span>
           ) : null}
         </button>
@@ -180,45 +235,88 @@ export function BackgroundOperationsButton() {
                 关闭执行窗口后仍会持续运行
               </p>
             </div>
-            <Badge tone={runningCount > 0 ? 'blue' : 'slate'} dot>
-              {runningCount > 0 ? `${runningCount} 个执行中` : '空闲'}
+            <Badge tone={totalCount > 0 ? 'blue' : 'slate'} dot>
+              {totalCount > 0 ? `${totalCount} 个任务` : '空闲'}
             </Badge>
           </div>
 
+          <div
+            className="flex items-center gap-1 border-b px-3 py-2"
+            style={{ borderColor: 'var(--ns-border)' }}
+          >
+            <TaskTabButton
+              active={tab === 'operations'}
+              label="执行批次"
+              count={runningCount}
+              onClick={() => setTab('operations')}
+            />
+            <TaskTabButton
+              active={tab === 'releases'}
+              label="发布联动"
+              count={activeReleaseCount}
+              onClick={() => setTab('releases')}
+            />
+          </div>
+
           <div className="ns-scroll-visible min-h-0 flex-1 overflow-y-auto p-3">
-            {activeQuery.isLoading ? (
+            {tab === 'operations' ? (
+              activeQuery.isLoading ? (
+                <div className="flex items-center justify-center gap-2 py-12 text-sm text-[var(--ns-text-muted)]">
+                  <Spinner /> 加载后台任务
+                </div>
+              ) : activeQuery.error ? (
+                <div className="flex flex-col items-center gap-3 py-10">
+                  <p className="text-sm text-[var(--ns-danger)]">后台任务加载失败</p>
+                  <button
+                    type="button"
+                    onClick={() => void activeQuery.refetch()}
+                    className="ns-btn ns-btn-outline ns-btn-sm"
+                  >
+                    <RefreshCw /> 重新加载
+                  </button>
+                </div>
+              ) : items.length === 0 ? (
+                <EmptyState
+                  title="暂无执行批次"
+                  description="发起批量上下线后，可在这里继续查看执行进度"
+                />
+              ) : (
+                <div className="space-y-2.5">
+                  {items.map(operation => (
+                    <OperationCard
+                      key={operation.id}
+                      operation={operation}
+                      onOpen={() => {
+                        openOperation(operation.id);
+                        setOpen(false);
+                      }}
+                    />
+                  ))}
+                </div>
+              )
+            ) : releaseQuery.isLoading ? (
               <div className="flex items-center justify-center gap-2 py-12 text-sm text-[var(--ns-text-muted)]">
-                <Spinner /> 加载后台任务
+                <Spinner /> 加载发布联动任务
               </div>
-            ) : activeQuery.error ? (
+            ) : releaseQuery.error ? (
               <div className="flex flex-col items-center gap-3 py-10">
-                <p className="text-sm text-[var(--ns-danger)]">后台任务加载失败</p>
+                <p className="text-sm text-[var(--ns-danger)]">发布联动任务加载失败</p>
                 <button
                   type="button"
-                  onClick={() => void activeQuery.refetch()}
+                  onClick={() => void releaseQuery.refetch()}
                   className="ns-btn ns-btn-outline ns-btn-sm"
                 >
                   <RefreshCw /> 重新加载
                 </button>
               </div>
-            ) : items.length === 0 ? (
-              <EmptyState
-                title="暂无后台任务"
-                description="发起批量上下线后，可在这里继续查看执行进度"
-              />
             ) : (
-              <div className="space-y-2.5">
-                {items.map(operation => (
-                  <OperationCard
-                    key={operation.id}
-                    operation={operation}
-                    onOpen={() => {
-                      openOperation(operation.id);
-                      setOpen(false);
-                    }}
-                  />
-                ))}
-              </div>
+              <BackgroundReleaseTasks
+                items={releaseItems}
+                onOpen={requestId => {
+                  setLogsRequestId(requestId);
+                  setOpen(false);
+                }}
+              />
             )}
           </div>
 
@@ -226,11 +324,55 @@ export function BackgroundOperationsButton() {
             className="border-t px-4 py-2.5 text-[11px] text-[var(--ns-text-muted)]"
             style={{ borderColor: 'var(--ns-border)' }}
           >
-            任务完成后会自动提示，执行明细仍保留在审计日志
+            任务完成后会自动提示，发布联动可继续查看日志
           </div>
         </div>
       ) : null}
+      <SpugReleaseLogsDialog
+        open={logsRequestId > 0}
+        requestId={logsRequestId}
+        onOpenChange={next => {
+          if (!next) setLogsRequestId(0);
+        }}
+      />
     </div>
+  );
+}
+
+function TaskTabButton({
+  active,
+  label,
+  count,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  count: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors',
+        active
+          ? 'bg-[var(--ns-control-bg)] font-medium text-[var(--ns-text)]'
+          : 'text-[var(--ns-text-muted)] hover:text-[var(--ns-text)]'
+      )}
+    >
+      {label}
+      <span
+        className={cn(
+          'rounded-full px-1.5 py-0.5 text-[10px]',
+          active
+            ? 'bg-[var(--ns-accent-soft)] text-[var(--ns-accent-strong)]'
+            : 'bg-[var(--ns-control-bg)]'
+        )}
+      >
+        {count}
+      </span>
+    </button>
   );
 }
 

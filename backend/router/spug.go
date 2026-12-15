@@ -275,6 +275,22 @@ func (a *App) retrySpugRelease(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, monitor)
 }
 
+func (a *App) listSpugReleaseMonitors(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("limit")))
+	if limit <= 0 {
+		limit = 30
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	items, err := a.spugMonitor.ListRecent(limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeOK(w, map[string]any{"items": items})
+}
+
 func (a *App) getSpugReleaseBatch(w http.ResponseWriter, r *http.Request) {
 	batchID := strings.TrimSpace(chi.URLParam(r, "batchId"))
 	if batchID == "" {

@@ -96,4 +96,11 @@ func TestTrackSpugReleaseMonitor(t *testing.T) {
 	if stored.PollInterval != 5 || len(stored.Addresses) != 1 || stored.Addresses[0] != "10.0.0.1:8080" {
 		t.Fatalf("stored monitor details = %#v", stored)
 	}
+	recent, err := monitor.ListRecent(10)
+	if err != nil {
+		t.Fatalf("list recent monitors: %v", err)
+	}
+	if len(recent) != 1 || recent[0].EnvName != "ERP-PRO" {
+		t.Fatalf("recent monitors = %#v", recent)
+	}
 }

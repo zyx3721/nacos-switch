@@ -1,5 +1,12 @@
 import { ExternalLink } from 'lucide-react';
 import type { SpugCreateResult, SpugReleaseMonitor } from '@/lib/api';
+import {
+  monitorStatusLabel,
+  monitorTone,
+  restoreStatusLabel,
+  restoreTone,
+  spugRequestTone,
+} from '@/lib/spug';
 import { Button } from '@/components/ui/button';
 import { Badge, Spinner } from '@/components/ui/primitives';
 
@@ -34,7 +41,7 @@ export function SpugReleaseResult({
           >
             <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ns-text-muted)]">
               <span className="font-medium text-[var(--ns-text)]">{link.serviceName}</span>
-              <Badge tone={statusTone(link.status)}>
+              <Badge tone={spugRequestTone(link.status)}>
                 {link.requestId > 0 ? `#${link.requestId}` : '待确认'}
               </Badge>
               {link.executed ? <Badge tone="blue">已触发发布</Badge> : null}
@@ -95,57 +102,4 @@ export function SpugReleaseResult({
       })}
     </div>
   );
-}
-
-function monitorStatusLabel(status: string): string {
-  switch (status) {
-    case 'monitoring':
-      return '监控中';
-    case 'success':
-      return '成功';
-    case 'failed':
-      return '失败';
-    case 'unknown':
-      return '结果未知';
-    default:
-      return status;
-  }
-}
-
-function monitorTone(status: string): 'green' | 'red' | 'yellow' | 'blue' | 'slate' {
-  if (status === 'success') return 'green';
-  if (status === 'failed') return 'red';
-  if (status === 'unknown') return 'yellow';
-  if (status === 'monitoring') return 'blue';
-  return 'slate';
-}
-
-function restoreStatusLabel(status: string): string {
-  switch (status) {
-    case 'pending':
-      return '待恢复';
-    case 'restored':
-      return '已恢复';
-    case 'failed':
-      return '恢复失败';
-    case 'skipped':
-      return '保持注释';
-    default:
-      return status;
-  }
-}
-
-function restoreTone(status: string): 'green' | 'red' | 'yellow' | 'blue' | 'slate' {
-  if (status === 'restored') return 'green';
-  if (status === 'failed') return 'red';
-  if (status === 'pending') return 'blue';
-  return 'slate';
-}
-
-function statusTone(status: string): 'green' | 'red' | 'yellow' | 'blue' | 'purple' | 'slate' {
-  if (status === '3') return 'green';
-  if (status === '-3' || status === '-1') return 'red';
-  if (status === '2') return 'blue';
-  if (status === '0' || status === '1') return 'yellow';
-  return 'slate';
 }

@@ -101,6 +101,7 @@ type SpugReleaseMonitor struct {
 	ID             int64    `json:"id"`
 	BatchID        string   `json:"batchId"`
 	EnvID          int64    `json:"envId"`
+	EnvName        string   `json:"envName"`
 	OperationID    int64    `json:"operationId"`
 	RequestID      int64    `json:"requestId"`
 	ServiceNames   []string `json:"serviceNames"`

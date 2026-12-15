@@ -70,7 +70,7 @@
 | 批量上下线 | 跨服务多选/全选，按版本回传原属性；已达标实例跳过；上下线后按环境配置执行日志检查：下线先缓冲再连续 N 轮确认日志静默，上线仅对无 nginx 配置的实例轮询日志写入；支持失败项重试；同一环境不同实例可并行，实例被其他批次占用时自动跳过并说明原因 |
 | 实例分批计划 | 环境配置中服务地址非空时可配置；点击「配置分批」时内置静默测连，成功直接进入分组窗口，失败仅提示；支持拖动分组调整批次顺序、按住地址卡片拖到其他批次（右侧下拉框除外）与清除/移除分批配置；实例页点击实例自动选中同组地址，每台服务一次只操作一个完整分组，并按第 1 批、第 2 批顺序推进；批次徽标悬浮显示可操作、待上线、已完成、已锁定状态 |
 | Spug 发布联动 | 环境可绑定 Spug 应用并按服务映射发布配置；实例页选中批次后按实例 IP 自动匹配 Spug 主机，创建只包含本批主机的发布申请；默认自动执行发布（首次全量、失败补偿），轮询状态与日志，成功后自动恢复本批 nginx 注释并重载；自动识别 Spug 3.x/4.x 接口能力，配置、绑定、建单、执行与恢复写入审计 |
-| 后台任务 | 顶栏常驻后台任务入口，秒级刷新运行中批次并在角标提示；卡片展示环境、动作、发起 IP、处理进度与日志检查阶段；点击重新打开全局执行进度弹窗；成功/跳过/失败摘要卡片可点击筛选结果表 |
+| 后台任务 | 顶栏常驻后台任务入口，秒级刷新运行中批次并在角标提示；面板分「执行批次」与「发布联动」两个页签，发布联动展示最近的自动执行发布、恢复状态与日志入口；成功/跳过/失败摘要卡片可点击筛选结果表 |
 | nginx 联动 | 下线先注释本次批次绑定的全部 nginx 目标，再下线 Nacos；任一台失败回滚且不下线，Nacos 下线失败自动恢复已注释目标；上线先上线 Nacos，再立即恢复全部目标配置，恢复成功的实例跳过日志检查 |
 | 配置保护 | 修改前备份、临时文件原子替换、`nginx -t` 通过后 reload、失败自动回滚并校验；成功 reload 后删除本次备份，失败保留备份用于排查 |
 | Agent 管理 | 注册令牌、心跳、在线状态、版本、任务记录、Linux 二进制托管与推送更新 |
@@ -528,7 +528,7 @@ server {
 | 环境 | `GET/POST /api/environments`、`GET/PUT/DELETE /api/environments/{id}`、`PUT /api/environments/reorder`、`POST /api/environments/test`、`POST /api/environments/preview-instances`、`POST /{id}/test`、`POST /{id}/copy`、`POST /{id}/batch-plan/reset`、`GET /{id}/instances` |
 | nginx 目标 | `GET/POST /api/nginx-targets`、`GET/PUT/DELETE /{id}`、`POST /{id}/probe`、`POST /{id}/scan`、`GET /{id}/changes`、`POST /{id}/restore`、`POST /{id}/test`、`POST /{id}/reload` |
 | 操作 | `POST /api/operations`、`GET /api/operations/active`、`GET /api/operations/{id}`、`GET /api/operations/{id}/events` |
-| Spug 发布联动 | `GET/PUT /api/spug/config`、`POST /api/spug/test`、`GET /api/spug/apps`、`GET /api/spug/deploys`、`GET /api/spug/hosts`、`GET /api/spug/deploy-versions`、`POST /api/spug/release/preview`、`POST /api/spug/release`、`GET /api/spug/release/{requestId}`、`GET /api/spug/release/{requestId}/logs`、`POST /api/spug/release/{requestId}/retry`、`GET /api/spug/release/batch/{batchId}` |
+| Spug 发布联动 | `GET/PUT /api/spug/config`、`POST /api/spug/test`、`GET /api/spug/apps`、`GET /api/spug/deploys`、`GET /api/spug/hosts`、`GET /api/spug/deploy-versions`、`POST /api/spug/release/preview`、`POST /api/spug/release`、`GET /api/spug/release/{requestId}`、`GET /api/spug/release/{requestId}/logs`、`POST /api/spug/release/{requestId}/retry`、`GET /api/spug/release/batch/{batchId}`、`GET /api/spug/release/monitors` |
 | 审计 | `GET /api/audit`、`POST /api/audit`、`POST /api/audit/clear` |
 | Agent | `GET /api/agents`（含 `online` 实时状态）、`GET/POST /api/agents/binaries`、`DELETE /api/agents/binaries/{id}`、`POST /api/agents/push`、`POST /api/agents/{id}/update` |
 | Agent 令牌 | `GET/POST /api/agent-tokens`、`PUT/DELETE /api/agent-tokens/{id}` |

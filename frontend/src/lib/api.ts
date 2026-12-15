@@ -184,6 +184,7 @@ export type SpugReleaseMonitor = {
   id: number;
   batchId: string;
   envId: number;
+  envName?: string;
   operationId: number;
   requestId: number;
   serviceNames: string[];

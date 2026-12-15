@@ -67,6 +67,22 @@ func (s *Store) ListActiveSpugReleaseMonitors() ([]domain.SpugReleaseMonitor, er
 	return scanSpugReleaseMonitors(rows)
 }
 
+// ListSpugReleaseMonitors 返回最近的发布监控任务。
+func (s *Store) ListSpugReleaseMonitors(limit int) ([]domain.SpugReleaseMonitor, error) {
+	if limit <= 0 {
+		limit = 30
+	}
+	rows, err := s.db.Query(`SELECT id,batch_id,env_id,operation_id,request_id,service_names_json,addresses_json,
+		nginx_target_ids_json,release_status,restore_status,mode,attempts,last_status,last_error,poll_interval_sec,
+		deadline_at,last_poll_at,created_at,updated_at,finished_at
+		FROM spug_release_monitor ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanSpugReleaseMonitors(rows)
+}
+
 // UpdateSpugReleaseMonitor 保存监控任务的最新状态。
 func (s *Store) UpdateSpugReleaseMonitor(item domain.SpugReleaseMonitor) error {
 	result, err := s.db.Exec(`UPDATE spug_release_monitor SET

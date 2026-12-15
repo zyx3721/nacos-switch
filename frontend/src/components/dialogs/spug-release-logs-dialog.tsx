@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { monitorStatusLabel, monitorTone, spugRequestTone } from '@/lib/spug';
 import { SpugLogo } from '@/components/SpugLogo';
 import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
 import { Button } from '@/components/ui/button';
@@ -52,11 +53,11 @@ export function SpugReleaseLogsDialog({
             <SpugLogo size={20} className="text-[var(--ns-accent-strong)]" />
             <DialogTitle>发布日志 #{requestId}</DialogTitle>
             {logs.data ? (
-              <Badge tone={releaseTone(logs.data.status)}>{logs.data.statusLabel}</Badge>
+              <Badge tone={spugRequestTone(logs.data.status)}>{logs.data.statusLabel}</Badge>
             ) : null}
             {logs.data?.releaseStatus ? (
               <Badge tone={monitorTone(logs.data.releaseStatus)}>
-                {releaseStatusLabel(logs.data.releaseStatus)}
+                {monitorStatusLabel(logs.data.releaseStatus)}
               </Badge>
             ) : null}
           </div>
@@ -123,40 +124,9 @@ export function SpugReleaseLogsDialog({
   );
 }
 
-function releaseStatusLabel(status: string): string {
-  switch (status) {
-    case 'monitoring':
-      return '发布监控中';
-    case 'success':
-      return '发布成功';
-    case 'failed':
-      return '发布失败';
-    case 'unknown':
-      return '结果未知';
-    default:
-      return status;
-  }
-}
-
-function monitorTone(status: string): 'green' | 'red' | 'yellow' | 'blue' | 'slate' {
-  if (status === 'success') return 'green';
-  if (status === 'failed') return 'red';
-  if (status === 'unknown') return 'yellow';
-  if (status === 'monitoring') return 'blue';
-  return 'slate';
-}
-
 function outputTone(status: string): 'green' | 'red' | 'yellow' | 'blue' | 'slate' {
   if (status === 'success') return 'green';
   if (status === 'failed') return 'red';
   if (status === 'running') return 'blue';
-  return 'slate';
-}
-
-function releaseTone(status: string): 'green' | 'red' | 'yellow' | 'blue' | 'slate' {
-  if (status === '3' || status === '4') return 'green';
-  if (status === '-3' || status === '-1') return 'red';
-  if (status === '2') return 'blue';
-  if (status === '0' || status === '1') return 'yellow';
   return 'slate';
 }

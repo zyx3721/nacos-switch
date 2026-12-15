@@ -90,6 +90,27 @@ func (m *SpugMonitorService) ListByBatch(batchID string) ([]domain.SpugReleaseMo
 	return m.store.ListSpugReleaseMonitorsByBatch(batchID)
 }
 
+// ListRecent 返回最近的发布监控任务并补充环境名称。
+func (m *SpugMonitorService) ListRecent(limit int) ([]domain.SpugReleaseMonitor, error) {
+	items, err := m.store.ListSpugReleaseMonitors(limit)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[int64]string)
+	for index := range items {
+		envID := items[index].EnvID
+		name, ok := names[envID]
+		if !ok {
+			if env, err := m.store.GetEnvironment(envID); err == nil {
+				name = env.Name
+			}
+			names[envID] = name
+		}
+		items[index].EnvName = name
+	}
+	return items, nil
+}
+
 // Retry 对发布失败的申请执行补偿发布。
 func (m *SpugMonitorService) Retry(ctx context.Context, requestID int64) (domain.SpugReleaseMonitor, error) {
 	m.mu.Lock()
