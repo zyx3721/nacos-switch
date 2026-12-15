@@ -212,7 +212,7 @@ export function SpugBindingDialog({
               />
             </div>
           ) : (
-            <div className="ns-hidden-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+            <div className="ns-scroll-visible min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
               {appItems.map((app, index) => (
                 <BindingCard
                   key={app.id}
@@ -336,7 +336,11 @@ function BindingCard({
             </button>
           </AppTooltip>
           <span className="font-medium text-[var(--ns-text)]">{app.name}</span>
-          {app.key ? <Badge tone="slate">{app.key}</Badge> : null}
+          {app.key ? (
+            <AppTooltip label="标识符" placement="top">
+              <Badge tone="green">{app.key}</Badge>
+            </AppTooltip>
+          ) : null}
           <Badge tone="blue">{rows.length} 个服务</Badge>
         </div>
         <div className="flex items-center gap-2">
