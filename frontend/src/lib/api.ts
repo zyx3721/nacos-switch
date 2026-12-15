@@ -442,28 +442,51 @@ export type DashboardData = {
   recentAudits: AuditEntry[];
 };
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  options?: { timeoutMs?: number }
+): Promise<T> {
   const headers = new Headers(init?.headers);
   if (!(init?.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
-  const response = await fetch(path, { ...init, headers });
-  let payload: { code?: number; message?: string; data?: T } = {};
+  const controller = options?.timeoutMs ? new AbortController() : null;
+  const timer = controller
+    ? window.setTimeout(() => controller.abort(), options?.timeoutMs)
+    : null;
   try {
-    payload = await response.json();
-  } catch {
-    payload = {};
+    const response = await fetch(path, {
+      ...init,
+      headers,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    let payload: { code?: number; message?: string; data?: T } = {};
+    try {
+      payload = await response.json();
+    } catch {
+      payload = {};
+    }
+    if (!response.ok || payload.code !== 0) {
+      throw new Error(payload.message || `请求失败（HTTP ${response.status}）`);
+    }
+    return payload.data as T;
+  } catch (error) {
+    if (controller?.signal.aborted) {
+      throw new Error(`请求超时（${Math.round((options?.timeoutMs ?? 0) / 1000)} 秒）`);
+    }
+    throw error;
+  } finally {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+    }
   }
-  if (!response.ok || payload.code !== 0) {
-    throw new Error(payload.message || `请求失败（HTTP ${response.status}）`);
-  }
-  return payload.data as T;
 }
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+  post: <T>(path: string, body?: unknown, options?: { timeoutMs?: number }) =>
+    request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }, options),
   put: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
   del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),

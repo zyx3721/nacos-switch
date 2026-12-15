@@ -116,10 +116,14 @@ export function EnvironmentsPage() {
 
   const batchPlanCheckMutation = useMutation({
     mutationFn: ({ payload, envId }: { payload: EnvironmentForm; envId: number | null }) =>
-      api.post<{ ok: boolean; message: string; elapsedMs: number }>('/api/environments/test', {
-        ...payload,
-        envId,
-      }),
+      api.post<{ ok: boolean; message: string; elapsedMs: number }>(
+        '/api/environments/test',
+        {
+          ...payload,
+          envId,
+        },
+        { timeoutMs: 5000 }
+      ),
     onSuccess: result => {
       if (!result.ok) {
         toast.error(result.message);
@@ -131,7 +135,7 @@ export function EnvironmentsPage() {
   });
 
   const spugBindingCheckMutation = useMutation({
-    mutationFn: () => api.post<SpugVersionInfo>('/api/spug/test', {}),
+    mutationFn: () => api.post<SpugVersionInfo>('/api/spug/test', {}, { timeoutMs: 5000 }),
     onSuccess: () => setSpugBindingOpen(true),
     onError: error => toast.error((error as Error).message),
   });
