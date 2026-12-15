@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bird, Download, Plus, Search } from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
@@ -18,6 +18,7 @@ import {
   type EnvironmentSortKey,
 } from '@/lib/environment';
 import { nextSortState, sortRows, type SortState } from '@/lib/table-sort';
+import { SpugLogo } from '@/components/SpugLogo';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Card, EmptyState, ErrorBox, PageHeader, Spinner } from '@/components/ui/primitives';
@@ -344,7 +345,7 @@ export function EnvironmentsPage() {
             className="ns-btn-accent-outline shrink-0"
             onClick={() => setSpugConfigOpen(true)}
           >
-            <Bird /> Spug 设置
+            <SpugLogo size={16} /> Spug 设置
           </Button>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <Button onClick={openCreate}>

@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link2, PlugZap } from 'lucide-react';
+import { Link2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type SpugConfig, type SpugVersionInfo } from '@/lib/api';
+import { SpugLogo } from '@/components/SpugLogo';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -121,7 +122,7 @@ export function SpugConfigDialog({
       <DialogContent className="max-w-[760px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <PlugZap size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
+            <SpugLogo size={20} className="text-[var(--ns-accent-strong)]" />
             <DialogTitle>Spug 连接设置</DialogTitle>
           </div>
           <DialogDescription>
