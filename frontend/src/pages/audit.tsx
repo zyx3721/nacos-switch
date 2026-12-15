@@ -206,6 +206,7 @@ export function AuditPage() {
               <option value="environments">环境配置</option>
               <option value="nginx">Nginx 配置</option>
               <option value="agents">Agent 管理</option>
+              <option value="spug">Spug 发布</option>
               <option value="audit">审计日志</option>
             </Select>
           </div>

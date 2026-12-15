@@ -135,7 +135,8 @@ func (a *App) createAudit(w http.ResponseWriter, r *http.Request) {
 func validAuditModule(module string) bool {
 	switch module {
 	case service.AuditModuleInstances, service.AuditModuleEnvironments,
-		service.AuditModuleNginx, service.AuditModuleAgents, service.AuditModuleAudit:
+		service.AuditModuleNginx, service.AuditModuleAgents, service.AuditModuleAudit,
+		service.AuditModuleSpug:
 		return true
 	default:
 		return false

@@ -17,40 +17,75 @@ type BatchPlanState map[string]BatchGroupState
 
 // Environment 是保存到 SQLite 的 Nacos 环境配置。
 type Environment struct {
-	ID                       int64          `json:"id"`
-	Name                     string         `json:"name"`
-	Version                  string         `json:"version"`
-	ServerURL                string         `json:"serverUrl"`
-	Namespace                string         `json:"namespace"`
-	Group                    string         `json:"group"`
-	Cluster                  string         `json:"cluster"`
-	Username                 string         `json:"username"`
-	Password                 string         `json:"password,omitempty"`
-	PasswordCipher           string         `json:"-"`
-	HasPassword              bool           `json:"hasPassword"`
-	AccessToken              string         `json:"accessToken,omitempty"`
-	AccessTokenCipher        string         `json:"-"`
-	HasToken                 bool           `json:"hasToken"`
-	Parallel                 int            `json:"parallel"`
-	NginxTargetID            *int64         `json:"nginxTargetId"`
-	NginxTargetIDs           []int64        `json:"nginxTargetIds"`
-	VerifyBufferSec          int            `json:"verifyBufferSec,omitempty"`
-	VerifyIntervalSec        int            `json:"verifyIntervalSec,omitempty"`
-	VerifyMaxAttempts        int            `json:"verifyMaxAttempts,omitempty"`
-	OfflineVerifyBufferSec   int            `json:"offlineVerifyBufferSec"`
-	OfflineVerifyIntervalSec int            `json:"offlineVerifyIntervalSec"`
-	OfflineVerifyMaxAttempts int            `json:"offlineVerifyMaxAttempts"`
-	OfflineVerifyMultiplier  int            `json:"offlineVerifyMultiplier"`
-	OnlineVerifyIntervalSec  int            `json:"onlineVerifyIntervalSec"`
-	OnlineVerifyMaxAttempts  int            `json:"onlineVerifyMaxAttempts"`
-	BatchPlan                BatchPlan      `json:"batchPlan,omitempty"`
-	BatchPlanState           BatchPlanState `json:"-"`
-	HasBatchPlan             bool           `json:"hasBatchPlan"`
-	Enabled                  bool           `json:"enabled"`
-	SortOrder                int            `json:"sortOrder"`
-	Remark                   string         `json:"remark"`
-	CreatedAt                string         `json:"createdAt"`
-	UpdatedAt                string         `json:"updatedAt"`
+	ID                       int64             `json:"id"`
+	Name                     string            `json:"name"`
+	Version                  string            `json:"version"`
+	ServerURL                string            `json:"serverUrl"`
+	Namespace                string            `json:"namespace"`
+	Group                    string            `json:"group"`
+	Cluster                  string            `json:"cluster"`
+	Username                 string            `json:"username"`
+	Password                 string            `json:"password,omitempty"`
+	PasswordCipher           string            `json:"-"`
+	HasPassword              bool              `json:"hasPassword"`
+	AccessToken              string            `json:"accessToken,omitempty"`
+	AccessTokenCipher        string            `json:"-"`
+	HasToken                 bool              `json:"hasToken"`
+	Parallel                 int               `json:"parallel"`
+	NginxTargetID            *int64            `json:"nginxTargetId"`
+	NginxTargetIDs           []int64           `json:"nginxTargetIds"`
+	VerifyBufferSec          int               `json:"verifyBufferSec,omitempty"`
+	VerifyIntervalSec        int               `json:"verifyIntervalSec,omitempty"`
+	VerifyMaxAttempts        int               `json:"verifyMaxAttempts,omitempty"`
+	OfflineVerifyBufferSec   int               `json:"offlineVerifyBufferSec"`
+	OfflineVerifyIntervalSec int               `json:"offlineVerifyIntervalSec"`
+	OfflineVerifyMaxAttempts int               `json:"offlineVerifyMaxAttempts"`
+	OfflineVerifyMultiplier  int               `json:"offlineVerifyMultiplier"`
+	OnlineVerifyIntervalSec  int               `json:"onlineVerifyIntervalSec"`
+	OnlineVerifyMaxAttempts  int               `json:"onlineVerifyMaxAttempts"`
+	BatchPlan                BatchPlan         `json:"batchPlan,omitempty"`
+	BatchPlanState           BatchPlanState    `json:"-"`
+	HasBatchPlan             bool              `json:"hasBatchPlan"`
+	SpugAppID                *int64            `json:"spugAppId,omitempty"`
+	SpugDeployMap            map[string]int64  `json:"spugDeployMap,omitempty"`
+	SpugHostAliases          map[string]string `json:"spugHostAliases,omitempty"`
+	HasSpugBinding           bool              `json:"hasSpugBinding"`
+	Enabled                  bool              `json:"enabled"`
+	SortOrder                int               `json:"sortOrder"`
+	Remark                   string            `json:"remark"`
+	CreatedAt                string            `json:"createdAt"`
+	UpdatedAt                string            `json:"updatedAt"`
+}
+
+// SpugConfig 是保存到 SQLite 的 Spug 连接配置。
+type SpugConfig struct {
+	BaseURL        string `json:"baseUrl"`
+	AuthMode       string `json:"authMode"`
+	Username       string `json:"username"`
+	PasswordCipher string `json:"-"`
+	TokenCipher    string `json:"-"`
+	Version        string `json:"version"`
+	Enabled        bool   `json:"enabled"`
+	HasPassword    bool   `json:"hasPassword"`
+	HasToken       bool   `json:"hasToken"`
+	LastCheckAt    string `json:"lastCheckAt"`
+	UpdatedAt      string `json:"updatedAt"`
+}
+
+// SpugReleaseLink 记录一次 Nacos 批次与 Spug 发布申请的关联。
+type SpugReleaseLink struct {
+	ID          int64   `json:"id"`
+	EnvID       int64   `json:"envId"`
+	OperationID int64   `json:"operationId"`
+	AppID       int64   `json:"appId"`
+	DeployID    int64   `json:"deployId"`
+	RequestID   int64   `json:"requestId"`
+	HostIDs     []int64 `json:"hostIds"`
+	Version     string  `json:"version"`
+	Status      string  `json:"status"`
+	OperatorIP  string  `json:"operatorIp"`
+	CreatedAt   string  `json:"createdAt"`
+	UpdatedAt   string  `json:"updatedAt"`
 }
 
 // NginxTarget 是某个 Agent 上的一份 nginx 配置目标。

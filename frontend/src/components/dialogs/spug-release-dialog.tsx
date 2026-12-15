@@ -1,0 +1,416 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { ExternalLink, Rocket, TriangleAlert } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  api,
+  type Instance,
+  type SpugCreateResult,
+  type SpugPreviewResult,
+  type SpugServicePreview,
+} from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input, Select } from '@/components/ui/input';
+import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
+
+type VersionMode = 'branch' | 'tag';
+
+export function SpugReleaseDialog({
+  open,
+  envId,
+  envName,
+  instances,
+  onOpenChange,
+}: {
+  open: boolean;
+  envId: number;
+  envName: string;
+  instances: Instance[];
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [name, setName] = useState('');
+  const [versionMode, setVersionMode] = useState<VersionMode>('branch');
+  const [branch, setBranch] = useState('');
+  const [commit, setCommit] = useState('');
+  const [tag, setTag] = useState('');
+  const [result, setResult] = useState<SpugCreateResult | null>(null);
+
+  const instanceKey = useMemo(
+    () => instances.map(item => `${item.serviceName}|${item.ip}:${item.port}`).join(','),
+    [instances]
+  );
+
+  const preview = useQuery({
+    queryKey: ['spug-release-preview', envId, instanceKey],
+    queryFn: () =>
+      api.post<SpugPreviewResult>('/api/spug/release/preview', {
+        envId,
+        instances,
+      }),
+    enabled: open && envId > 0 && instances.length > 0,
+    retry: false,
+  });
+
+  const versionServices = useMemo(
+    () => (preview.data?.services ?? []).filter(service => service.versionRequired),
+    [preview.data]
+  );
+
+  const branchOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const service of versionServices) {
+      const versions = preview.data?.versions[String(service.deployId)];
+      for (const name of Object.keys(versions?.branches ?? {})) names.add(name);
+    }
+    return Array.from(names);
+  }, [preview.data, versionServices]);
+
+  const firstVersions = versionServices.length
+    ? preview.data?.versions[String(versionServices[0].deployId)]
+    : undefined;
+  const commitOptions = branch ? (firstVersions?.branches[branch] ?? []) : [];
+  const tagOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const service of versionServices) {
+      const versions = preview.data?.versions[String(service.deployId)];
+      for (const name of Object.keys(versions?.tags ?? {})) names.add(name);
+    }
+    return Array.from(names);
+  }, [preview.data, versionServices]);
+
+  const blocked = (preview.data?.services ?? []).some(service =>
+    service.hosts.some(host => host.status !== 'matched')
+  );
+  const versionReady =
+    versionServices.length === 0 ||
+    (versionMode === 'branch' ? Boolean(branch && commit) : Boolean(tag.trim()));
+
+  useEffect(() => {
+    if (!open) {
+      setResult(null);
+      return;
+    }
+    setName(`${envName} 发布`);
+    setVersionMode('branch');
+    setBranch('');
+    setCommit('');
+    setTag('');
+    setResult(null);
+  }, [open, envName]);
+
+  useEffect(() => {
+    if (!branch && branchOptions.length > 0) {
+      setBranch(branchOptions[0]);
+    }
+  }, [branch, branchOptions]);
+
+  const create = useMutation({
+    mutationFn: () =>
+      api.post<SpugCreateResult>('/api/spug/release', {
+        envId,
+        instances,
+        name,
+        branch: versionMode === 'branch' ? branch : '',
+        commit: versionMode === 'branch' ? commit : '',
+        tag: versionMode === 'tag' ? tag.trim() : '',
+      }),
+    onSuccess: data => {
+      setResult(data);
+      toast.success('Spug 发布申请已创建');
+    },
+    onError: error => toast.error((error as Error).message),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[1000px]">
+        <DialogHeader>
+          <div className="flex items-center gap-2">
+            <Rocket size={18} className="text-[var(--ns-accent-strong)]" aria-hidden="true" />
+            <DialogTitle>Spug 发布联动</DialogTitle>
+            {preview.data?.versionInfo.family ? (
+              <Badge tone="blue">{preview.data.versionInfo.family}</Badge>
+            ) : null}
+          </div>
+          <DialogDescription>
+            将本次选中实例匹配到 Spug 主机，创建只包含这一批主机的发布申请
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
+          {preview.error ? (
+            <ErrorBox message={(preview.error as Error).message} />
+          ) : preview.isLoading ? (
+            <div className="flex items-center gap-2 py-8 text-sm text-[var(--ns-text-muted)]">
+              <Spinner /> 正在匹配 Spug 应用、发布配置与主机
+            </div>
+          ) : !preview.data?.services.length ? (
+            <EmptyState
+              title="没有可发布的匹配结果"
+              description="请先检查环境是否绑定 Spug 应用，以及服务是否绑定发布配置"
+            />
+          ) : (
+            <>
+              {blocked ? (
+                <div className="flex items-start gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-[var(--ns-danger)]">
+                  <TriangleAlert size={16} className="mt-0.5 shrink-0" />
+                  存在冲突、未匹配或不在发布配置主机池中的实例，处理完成前不能创建发布申请
+                </div>
+              ) : null}
+              {preview.data.warnings.length ? (
+                <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs text-[var(--ns-warning)]">
+                  {preview.data.warnings.map((warning, index) => (
+                    <p key={`${warning}-${index}`}>{warning}</p>
+                  ))}
+                </div>
+              ) : null}
+              {preview.data.existingRequests.length ? (
+                <div className="rounded-xl border border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-4 py-3 text-xs text-[var(--ns-text-muted)]">
+                  已有可复用的待发布申请：
+                  {preview.data.existingRequests.map(item => (
+                    <span key={item.id} className="ml-2">
+                      #{item.id} · {item.name}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              <div className="space-y-3">
+                {preview.data.services.map(service => (
+                  <ServiceCard key={service.serviceName} service={service} />
+                ))}
+              </div>
+
+              <div className="grid gap-3 rounded-xl border border-[var(--ns-border)] p-4 sm:grid-cols-2">
+                <Field label="申请名称" required>
+                  <Input value={name} onChange={event => setName(event.target.value)} />
+                </Field>
+                {versionServices.length > 0 ? (
+                  <>
+                    <Field label="版本方式">
+                      <Select
+                        value={versionMode}
+                        onChange={event => {
+                          setVersionMode(event.target.value as VersionMode);
+                          setCommit('');
+                          setTag('');
+                        }}
+                      >
+                        <option value="branch">分支与提交</option>
+                        <option value="tag">标签</option>
+                      </Select>
+                    </Field>
+                    {versionMode === 'branch' ? (
+                      <>
+                        <Field label="分支" required>
+                          <Select
+                            value={branch}
+                            onChange={event => {
+                              setBranch(event.target.value);
+                              setCommit('');
+                            }}
+                          >
+                            <option value="">请选择分支</option>
+                            {branchOptions.map(item => (
+                              <option key={item} value={item}>
+                                {item}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="提交" required>
+                          <Select
+                            value={commit}
+                            onChange={event => setCommit(event.target.value)}
+                            disabled={!branch}
+                          >
+                            <option value="">请选择提交</option>
+                            {commitOptions.map(item => (
+                              <option key={item.id} value={item.id}>
+                                {item.id.slice(0, 8)} · {item.message || item.author}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      </>
+                    ) : (
+                      <Field label="标签" required>
+                        <Input
+                          list="spug-tag-options"
+                          value={tag}
+                          onChange={event => setTag(event.target.value)}
+                          placeholder="如 v1.2.3"
+                        />
+                        <datalist id="spug-tag-options">
+                          {tagOptions.map(item => (
+                            <option key={item} value={item} />
+                          ))}
+                        </datalist>
+                      </Field>
+                    )}
+                    {versionServices.length > 1 ? (
+                      <p className="text-xs text-[var(--ns-text-muted)] sm:col-span-2">
+                        本次涉及多个常规发布配置，分支与提交会应用到全部申请，请确认版本一致
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <Field label="版本">
+                    <span className="text-sm text-[var(--ns-text-muted)]">
+                      当前发布配置为自定义发布，无需选择版本
+                    </span>
+                  </Field>
+                )}
+              </div>
+
+              {result ? (
+                <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+                  <p className="text-sm font-medium text-[var(--ns-text)]">发布申请已创建</p>
+                  {result.links.map(link => (
+                    <div
+                      key={`${link.deployId}-${link.requestId}`}
+                      className="flex flex-wrap items-center gap-2 text-xs text-[var(--ns-text-muted)]"
+                    >
+                      <span>{link.serviceName}</span>
+                      <Badge tone={statusTone(link.status)}>
+                        {link.requestId > 0 ? `#${link.requestId}` : '待确认'}
+                      </Badge>
+                      <span>主机 {link.hostIds.length} 台</span>
+                      {link.warning ? <span>{link.warning}</span> : null}
+                      {link.url ? (
+                        <a
+                          className="inline-flex items-center gap-1 text-[var(--ns-accent-strong)]"
+                          href={link.url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          打开 Spug <ExternalLink size={12} />
+                        </a>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            关闭
+          </Button>
+          <Button
+            onClick={() => create.mutate()}
+            disabled={
+              create.isPending ||
+              Boolean(result) ||
+              blocked ||
+              !versionReady ||
+              !name.trim() ||
+              preview.isLoading ||
+              !preview.data?.services.length ||
+              Boolean(preview.error)
+            }
+          >
+            {create.isPending ? <Spinner /> : <Rocket />}
+            创建发布申请
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ServiceCard({ service }: { service: SpugServicePreview }) {
+  const matched = service.hosts.filter(host => host.status === 'matched').length;
+  return (
+    <div className="overflow-hidden rounded-xl border border-[var(--ns-border)]">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-4 py-2.5">
+        <span className="text-sm font-medium text-[var(--ns-text)]">{service.serviceName}</span>
+        <Badge tone="blue">{service.deployName}</Badge>
+        {service.versionRequired ? <Badge tone="yellow">常规发布</Badge> : null}
+        {service.isAudit ? <Badge tone="purple">需审核</Badge> : null}
+        <span className="ml-auto text-xs text-[var(--ns-text-muted)]">
+          主机 {matched}/{service.hosts.length} 台已匹配
+        </span>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_minmax(0,1.2fr)] gap-3 border-b border-[var(--ns-border)] px-4 py-2 text-xs text-[var(--ns-text-muted)]">
+        <span>实例</span>
+        <span>Spug 主机</span>
+        <span>状态</span>
+        <span>说明</span>
+      </div>
+      <div className="divide-y divide-[var(--ns-border)]">
+        {service.hosts.map(host => (
+          <div
+            key={host.instance}
+            className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_minmax(0,1.2fr)] items-center gap-3 px-4 py-2 text-xs"
+          >
+            <span className="truncate text-[var(--ns-text)]">{host.instance}</span>
+            <span className="truncate text-[var(--ns-text-muted)]">
+              {host.hostId > 0 ? `#${host.hostId} ${host.hostName}` : host.hostName || '-'}
+            </span>
+            <Badge tone={hostTone(host.status)}>{hostStatusLabel(host.status)}</Badge>
+            <span className="truncate text-[var(--ns-text-muted)]" title={host.message}>
+              {host.message || '-'}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  required = false,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="mb-1 text-xs text-[var(--ns-text-muted)]">
+        {required ? <span className="mr-1 text-[var(--ns-danger)]">*</span> : null}
+        {label}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function hostStatusLabel(status: string): string {
+  switch (status) {
+    case 'matched':
+      return '匹配';
+    case 'conflict':
+      return '冲突';
+    case 'outside_pool':
+      return '不在主机池';
+    default:
+      return '未匹配';
+  }
+}
+
+function hostTone(status: string): 'green' | 'red' | 'yellow' | 'slate' {
+  if (status === 'matched') return 'green';
+  if (status === 'outside_pool') return 'yellow';
+  if (status === 'conflict' || status === 'not_found') return 'red';
+  return 'slate';
+}
+
+function statusTone(status: string): 'green' | 'red' | 'yellow' | 'blue' | 'purple' | 'slate' {
+  if (status === '3') return 'green';
+  if (status === '-3' || status === '-1') return 'red';
+  if (status === '2') return 'blue';
+  if (status === '0' || status === '1') return 'yellow';
+  return 'slate';
+}

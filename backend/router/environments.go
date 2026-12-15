@@ -62,6 +62,9 @@ type environmentRequest struct {
 	NginxTargetID            *int64            `json:"nginxTargetId"`
 	NginxTargetIDs           []int64           `json:"nginxTargetIds"`
 	BatchPlan                *domain.BatchPlan `json:"batchPlan"`
+	SpugAppID                *int64            `json:"spugAppId"`
+	SpugDeployMap            map[string]int64  `json:"spugDeployMap"`
+	SpugHostAliases          map[string]string `json:"spugHostAliases"`
 	Enabled                  *bool             `json:"enabled"`
 	Remark                   string            `json:"remark"`
 }
@@ -585,6 +588,36 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		batchPlanState = service.MergeBatchPlanState(existing.BatchPlan, batchPlan, existing.BatchPlanState)
 	}
 
+	spugAppID := (*int64)(nil)
+	if request.SpugAppID != nil {
+		if *request.SpugAppID > 0 {
+			id := *request.SpugAppID
+			spugAppID = &id
+		}
+	} else if existing != nil {
+		spugAppID = existing.SpugAppID
+	}
+	spugDeployMap := make(map[string]int64)
+	if request.SpugDeployMap != nil {
+		spugDeployMap = request.SpugDeployMap
+	} else if existing != nil {
+		spugDeployMap = existing.SpugDeployMap
+	}
+	for serviceName, deployID := range spugDeployMap {
+		if strings.TrimSpace(serviceName) == "" {
+			return domain.Environment{}, errors.New("Spug 服务映射包含空服务名")
+		}
+		if deployID <= 0 {
+			return domain.Environment{}, fmt.Errorf("服务 %s 的 Spug 发布配置无效", serviceName)
+		}
+	}
+	spugHostAliases := make(map[string]string)
+	if request.SpugHostAliases != nil {
+		spugHostAliases = request.SpugHostAliases
+	} else if existing != nil {
+		spugHostAliases = existing.SpugHostAliases
+	}
+
 	return domain.Environment{
 		Name:                     name,
 		Version:                  version,
@@ -608,6 +641,10 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		BatchPlan:                batchPlan,
 		BatchPlanState:           batchPlanState,
 		HasBatchPlan:             len(batchPlan) > 0,
+		SpugAppID:                spugAppID,
+		SpugDeployMap:            spugDeployMap,
+		SpugHostAliases:          spugHostAliases,
+		HasSpugBinding:           spugAppID != nil,
 		NginxTargetID:            domain.PrimaryNginxTargetID(nginxTargetIDs),
 		NginxTargetIDs:           nginxTargetIDs,
 		Enabled:                  enabled,
@@ -696,6 +733,15 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	if !sameBatchPlan(before.BatchPlan, after.BatchPlan) {
 		changes = append(changes, "实例分批计划")
 	}
+	if !sameInt64Pointer(before.SpugAppID, after.SpugAppID) {
+		changes = append(changes, "Spug 应用")
+	}
+	if !sameInt64Map(before.SpugDeployMap, after.SpugDeployMap) {
+		changes = append(changes, "Spug 服务映射")
+	}
+	if !sameStringMap(before.SpugHostAliases, after.SpugHostAliases) {
+		changes = append(changes, "Spug 主机别名")
+	}
 	if !sameInt64Slice(before.NginxTargetIDs, after.NginxTargetIDs) {
 		changes = append(changes, "nginx 目标")
 	}
@@ -725,6 +771,21 @@ func sameInt64Slice(left, right []int64) bool {
 		}
 	}
 	return true
+}
+
+func sameInt64Pointer(left, right *int64) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return *left == *right
+}
+
+func sameInt64Map(left, right map[string]int64) bool {
+	return reflect.DeepEqual(left, right)
+}
+
+func sameStringMap(left, right map[string]string) bool {
+	return reflect.DeepEqual(left, right)
 }
 
 func parseID(w http.ResponseWriter, r *http.Request) (int64, bool) {

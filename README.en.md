@@ -69,6 +69,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 | Instance loading | Concurrent service and instance loading, empty services skipped, pagination, health/state/weight/metadata |
 | Batch actions | Multi-select across services, select the current page, attribute preservation per Nacos version, skip already-targeted instances, environment-level log checks after batches; offline buffers then confirms log silence for N consecutive rounds, retry failures; different instances in one environment can run concurrently, while a conflicting instance is skipped with an explanation |
 | Instance batch plan | Available when the environment server URL is non-empty; clicking Configure Batches runs a silent connection check, opens the grouping dialog on success and only shows an error on failure; drag groups to change batch order, hold an address card to drag it to another batch (except the right-side dropdown) and clear/remove batch plans; clicking an instance selects its whole group, each service handles one complete group at a time, and batches advance from group 1 to the next in order; hovering a batch badge shows available, pending online, completed or locked state |
+| Spug release linkage | Bind an environment to a Spug application and map Nacos services to Spug deploy configurations; selected batches match Spug hosts by instance IP and create a release request containing only that batch's hosts; 3.x/4.x endpoints and capabilities are detected automatically, and configuration, binding and request creation are audited |
 | Background tasks | A persistent header entry refreshes running batches every second and shows a count badge; cards show environment, action, source IP, progress and log-check phase; click to reopen the global progress dialog; success/skipped/failed summary cards filter the result table |
 | nginx orchestration | Offline: comment every nginx target bound to the batch, reload, then call Nacos; if any target fails, roll back and skip Nacos, and if Nacos fails, restore the targets commented in this run; online: call Nacos, immediately restore all bound targets, and instances restored successfully skip log checks |
 | Config safety | Backup before change, atomic replacement, `nginx -t`, reload and automatic rollback with verification; the backup is removed after a successful reload and kept only for failed changes |
@@ -80,8 +81,8 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 ### Pages
 
 - **Overview**: six key metrics, a 14-day trend, batch status distribution, recent operations and recent audit entries.
-- **Instances**: environment switch with drag-to-reorder, instance table, batch-plan group selection, batch actions and live progress; a closed progress dialog can be reopened from the header background tasks.
-- **Environments**: multiple Nacos environments, connectivity tests and instance batch plans.
+- **Instances**: environment switch with drag-to-reorder, instance table, batch-plan group selection, batch actions and live progress; a closed progress dialog can be reopened from the header background tasks; with Spug linkage configured, a batch can create a release request.
+- **Environments**: multiple Nacos environments, connectivity tests, instance batch plans, Spug connection and release linkage binding.
 - **nginx**: target maintenance, probe, scan, change history, restore by address/backup, test/reload.
 - **Agents**: agent list, registration token management, Linux amd64/arm64 binary hosting and batch update push; re-uploading the same architecture replaces its slot, and push selects the matching package per host architecture.
 - **Audit trail**: instance, environment, nginx, agent and audit management activity with filters, details, export and clear; exports and clears are audited as well.
@@ -131,7 +132,8 @@ flowchart LR
 5. Every instance result is stored in the batch record; SSE streams progress and failed items can be retried.
 6. An environment can store a fixed instance batch plan: clicking an instance selects its whole group, one service handles one complete group at a time, and batch 1 must be fully online before the next batch; after the last batch, progress returns to batch 1.
 7. A running batch can continue in the background after its progress dialog is closed; the header background tasks refresh every second and report completion. Different instances in the same environment can run concurrently, while an instance already held by another batch is skipped with an explanation in its result.
-8. The agent stays online through heartbeat and WebSocket; the server can push binary updates.
+8. When Spug release linkage is configured, selected instances are matched to Spug hosts by IP and a release request is created with only this batch's `host_ids`; 3.x and 4.x endpoints and capabilities are detected automatically.
+9. The agent stays online through heartbeat and WebSocket; the server can push binary updates.
 
 ### Agent protocol at a glance
 
@@ -527,6 +529,7 @@ The console has **no login**. Anyone who can reach the port can take instances o
 | Environments | `GET/POST /api/environments`, `GET/PUT/DELETE /api/environments/{id}`, `PUT /api/environments/reorder`, `POST /api/environments/test`, `POST /api/environments/preview-instances`, `POST /{id}/test`, `POST /{id}/copy`, `POST /{id}/batch-plan/reset`, `GET /{id}/instances` |
 | nginx targets | `GET/POST /api/nginx-targets`, `GET/PUT/DELETE /{id}`, `POST /{id}/probe`, `POST /{id}/scan`, `GET /{id}/changes`, `POST /{id}/restore`, `POST /{id}/test`, `POST /{id}/reload` |
 | Operations | `POST /api/operations`, `GET /api/operations/active`, `GET /api/operations/{id}`, `GET /api/operations/{id}/events` |
+| Spug release linkage | `GET/PUT /api/spug/config`, `POST /api/spug/test`, `GET /api/spug/apps`, `GET /api/spug/deploys`, `GET /api/spug/hosts`, `GET /api/spug/deploy-versions`, `POST /api/spug/release/preview`, `POST /api/spug/release`, `GET /api/spug/release/{requestId}` |
 | Audit | `GET /api/audit`, `POST /api/audit`, `POST /api/audit/clear` |
 | Agents | `GET /api/agents` (with live `online` state), `GET/POST /api/agents/binaries`, `DELETE /api/agents/binaries/{id}`, `POST /api/agents/push`, `POST /api/agents/{id}/update` |
 | Agent tokens | `GET/POST /api/agent-tokens`, `PUT/DELETE /api/agent-tokens/{id}` |
@@ -540,11 +543,13 @@ An environment is no longer limited to one running batch. The server tracks inst
 
 An environment can store a fixed instance batch plan: offline and online operations must select one complete group, and the server maintains batch progress so a later batch is rejected until the previous batch is fully online. Services without a plan keep the original manual selection. When copying an environment, the batch plan can be copied optionally.
 
+An environment can bind a Spug application and map Nacos services to Spug deploy configurations. After a batch is selected, the server matches Spug hosts by instance IP and creates a release request containing only this batch's `host_ids`, so the Spug request never includes hosts from another batch. The adapter detects Spug 3.x/4.x automatically: 3.x only supports `all/fail` execution, while 4.x also exposes gray capability; request fields and status differences are handled inside `backend/internal/spug/`.
+
 ## Database
 
 | Table | Purpose |
 | --- | --- |
-| `nacos_env` | Nacos environments, encrypted credentials, instance batch plans and batch progress |
+| `nacos_env` | Nacos environments, encrypted credentials, instance batch plans and batch progress, Spug application and service mappings |
 | `environment_nginx_target` | Bindings between an environment and multiple nginx targets |
 | `nginx_target` | nginx targets bound to agents |
 | `agent` | Agent registration, heartbeat and version |
@@ -556,6 +561,8 @@ An environment can store a fixed instance batch plan: offline and online operati
 | `nginx_change` | nginx comment/restore records |
 | `audit_log` | Configuration and operation audit with module, action, target, detail, result and linked batch |
 | `app_secret` | Credential encryption key generated and persisted on first start |
+| `spug_config` | Spug URL, authentication mode, encrypted credentials, version policy and enabled state |
+| `spug_release_link` | Links between Nacos environments/batches and Spug release requests, hosts, versions and status |
 
 ## FAQ
 
@@ -584,11 +591,12 @@ nacos-switch/
 │   │   ├── domain/                Models
 │   │   ├── repository/            schema.go, store.go and domain queries
 │   │   ├── nacos/                 1.x / 2.x / 3.x adapter
+│   │   ├── spug/                  Spug 3.x / 4.x client, authentication and capability detection
 │   │   ├── security/              AES-GCM
-│   │   └── service/               Instance loading, multi-target nginx fan-out, agent hub, SSE
+│   │   └── service/               Instance loading, multi-target nginx fan-out, agent hub, SSE, Spug matching
 │   ├── data/                      SQLite database and logs (runtime)
 │   ├── docs/                      Generated Swagger/OpenAPI artifacts
-│   ├── router/                    app.go, response.go and domain handlers
+│   ├── router/                    app.go, response.go, spug.go and domain handlers
 │   │   └── swagger/               OpenAPI annotations, models and Swagger UI
 │   └── .env.example               Environment template
 ├── agent/                          General agent for nginx or instance hosts
@@ -609,7 +617,7 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                File routes and root document
 │   │   ├── pages/                 Six page components
-│   │   ├── components/            Layout, status, dialogs, background tasks, batch plans, nginx actions, agent panels and base UI
+│   │   ├── components/            Layout, status, dialogs, background tasks, batch plans, Spug settings and release linkage, nginx actions, agent panels and base UI
 │   │   ├── lib/                   API, SSE, batch selection, utilities
 │   │   ├── router.tsx             getRouter entry
 │   │   ├── routeTree.gen.ts       Generated route tree

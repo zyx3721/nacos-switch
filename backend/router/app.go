@@ -26,6 +26,7 @@ type App struct {
 	instances  *service.InstanceService
 	agents     *service.AgentService
 	operations *service.OperationService
+	spug       *service.SpugService
 }
 
 // New 创建应用并完成设置初始化。
@@ -46,6 +47,7 @@ func New(cfg config.Config, store *repository.Store, cipher *security.Cipher) (*
 		instances:  instances,
 		agents:     agents,
 		operations: service.NewOperationService(store, agents, events, cfg.NginxBackupKeep, instances),
+		spug:       service.NewSpugService(store, cipher),
 	}
 	return app, nil
 }
@@ -121,6 +123,19 @@ func (a *App) Routes() http.Handler {
 		r.Get("/audit", a.listAudit)
 		r.Post("/audit", a.createAudit)
 		r.Post("/audit/clear", a.clearAudit)
+
+		r.Route("/spug", func(r chi.Router) {
+			r.Get("/config", a.getSpugConfig)
+			r.Put("/config", a.saveSpugConfig)
+			r.Post("/test", a.testSpugConnection)
+			r.Get("/apps", a.listSpugApps)
+			r.Get("/deploys", a.listSpugDeploys)
+			r.Get("/hosts", a.listSpugHosts)
+			r.Get("/deploy-versions", a.listSpugVersions)
+			r.Post("/release/preview", a.previewSpugRelease)
+			r.Post("/release", a.createSpugRelease)
+			r.Get("/release/{requestId}", a.getSpugRelease)
+		})
 
 		r.Route("/agent", func(r chi.Router) {
 			r.Post("/heartbeat", a.agentHeartbeat)

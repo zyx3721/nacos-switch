@@ -93,11 +93,12 @@ nacos-switch/
 │   │   ├── domain/                数据模型
 │   │   ├── repository/            schema.go、store.go 与各域查询
 │   │   ├── nacos/                 1.x / 2.x / 3.x 适配
+│   │   ├── spug/                  Spug 3.x / 4.x 客户端、认证与能力探测
 │   │   ├── security/              AES-GCM
-│   │   └── service/               实例加载、批量编排与多 nginx 目标 fan-out、Agent 通道、SSE
+│   │   └── service/               实例加载、批量编排与多 nginx 目标 fan-out、Agent 通道、SSE、Spug 匹配
 │   ├── data/                      SQLite 数据库与日志目录（运行时生成）
 │   ├── docs/                      Swagger/OpenAPI 生成产物
-│   ├── router/                    app.go、response.go 与各域处理器
+│   ├── router/                    app.go、response.go、spug.go 与各域处理器
 │   │   └── swagger/               OpenAPI 注解、文档模型与 Swagger UI
 │   └── .env.example               环境变量模板
 ├── agent/                         部署在 nginx 或实例服务器的通用 Agent
@@ -118,7 +119,7 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                文件路由与根文档
 │   │   ├── pages/                 六个页面组件
-│   │   ├── components/            布局、状态、弹窗、后台任务、分批计划、Nginx 操作列、Agent 面板与基础 UI
+│   │   ├── components/            布局、状态、弹窗、后台任务、分批计划、Spug 设置与发布联动、Nginx 操作列、Agent 面板与基础 UI
 │   │   ├── lib/                   API、SSE、分批选组、工具
 │   │   ├── router.tsx             getRouter 入口
 │   │   ├── routeTree.gen.ts       自动生成的路由树
@@ -1085,6 +1086,7 @@ server {
 8. 执行进度弹窗的实例总数、成功、跳过、失败四个摘要卡片可点击筛选下方结果表：点击成功/跳过/失败只显示对应实例，再次点击同一卡片取消筛选并恢复全部；点击实例总数始终显示全部。卡片悬浮显示手势、边框高亮并缓慢上移。
 9. 环境配置了实例分批计划后，点击计划实例会自动选中同组全部地址；再次点击取消该组，点击同服务另一个可用分组会切换分组。全选本页对计划服务自动选择第 1 批。批次徽标悬浮显示当前状态：可操作、待上线、已完成、已锁定。
 10. 同一服务一次只能操作一个完整分组，下线与上线都必须在同一分组内执行；第 1 批未全部上线前不能选择第 2 批，最后一批上线后批次进度回到第 1 批。确认弹窗会显示本次批次与保留在线实例数。
+11. 环境配置了 Spug 发布联动后，选中实例时会出现「发布联动」按钮；打开后按实例 IP 匹配 Spug 主机，展示每个服务的发布配置、主机匹配状态与版本选择，确认后创建只包含本批主机的 Spug 发布申请。存在冲突、未匹配或不在发布配置主机池中的实例时，创建按钮不可用。
 
 同一环境允许不同实例的批次并行执行。服务端在批次开始时按环境与实例登记占用，同一实例已被其他批次处理时，本次直接跳过该实例：结果列显示「跳过」，nginx 列显示「未启用」，日志检查列显示「-」，说明列给出占用批次、来源 IP 与动作。占用持续到该批次日志检查结束或批次退出。
 
@@ -1134,6 +1136,35 @@ server {
 | `AUTO_UPDATE` | false | 全局 Agent 自动更新开关 |
 
 `ACCESS_ALLOWLIST` 示例：`10.0.0.0/8,192.168.1.0/24,192.168.1.10`。格式不合法、包含空项或数值超出范围时，后端启动会直接报错并退出。
+
+## 5.7 Spug 发布联动
+
+「环境配置」页右上角「Spug 设置」用于保存全局连接：
+
+- Spug 地址、版本策略（自动 / 3.x / 4.x）、认证方式（用户名密码或 X-Token）
+- 用户名密码与 Token 使用 AES-256-GCM 加密存储，接口只返回是否已设置
+- 「测试连接」会登录并探测发布申请端点，返回实际识别的版本与能力
+- 自动探测在登录后请求 `/api/deploy/request/`，返回 404 时回退 `/api/app/release/`；申请列表含 `deploy_status` 时按 4.x 处理，否则按 3.x 处理
+
+环境弹窗中的「Spug 发布联动」用于选择 Spug 应用，并按 Nacos 服务名绑定 Spug 发布配置：
+
+- 服务名必须与 Nacos 服务名完全一致
+- Spug 发布配置位于「应用发布 → 发布配置」中应用下的环境行，例如 erp-ad 下的 ERP-PRO、ERP-UAT；绑定列表显示为「应用名 · 环境名」
+- 一个服务只能绑定一个发布配置，一个发布配置可被多个服务复用
+- 实例页的发布联动只对配置了绑定的环境显示
+- 清除绑定后保存环境生效，不会删除 Spug 侧数据
+
+实例页创建发布申请时：
+
+1. 服务端读取环境绑定与 Spug 配置，查询应用下的发布配置、主机与版本
+2. 实例 IP 依次匹配 `Host.hostname`、`Host.name`、内网/公网 IP；可通过环境级别名映射兜底
+3. 同一地址匹配多台主机时标记冲突，不自动选择
+4. 匹配到的主机必须属于发布配置的 `host_ids` 主机池
+5. 常规发布需要选择分支与提交或标签；自定义发布不需要版本
+6. 创建申请时只传本批匹配到的 `host_ids`，3.x 与 4.x 均支持
+7. 创建结果记录到 `spug_release_link`，并写入「Spug 发布」审计
+
+当前实现默认只创建发布申请，不自动执行发布；发布执行仍在 Spug 侧完成。
 
 # 六、API 文档
 
@@ -1251,9 +1282,32 @@ server {
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/audit` | 获取审计日志（支持 `q`、`module`、`result`、`start`、`end`、`limit`、`offset`；模块支持 `instances`、`environments`、`nginx`、`agents`、`audit`） |
-| POST | `/api/audit` | 记录一条审计日志（供前端导出等客户端操作写入，模块限 `instances`、`environments`、`nginx`、`agents`、`audit`） |
+| GET | `/api/audit` | 获取审计日志（支持 `q`、`module`、`result`、`start`、`end`、`limit`、`offset`；模块支持 `instances`、`environments`、`nginx`、`agents`、`spug`、`audit`） |
+| POST | `/api/audit` | 记录一条审计日志（供前端导出等客户端操作写入，模块限 `instances`、`environments`、`nginx`、`agents`、`spug`、`audit`） |
 | POST | `/api/audit/clear` | 按 ID 清空审计日志，并自动写入一条清空留痕记录 |
+
+### 6.2.9 Spug 发布联动
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/spug/config` | 读取 Spug 连接配置，凭据只返回是否已设置 |
+| PUT | `/api/spug/config` | 保存地址、认证方式、用户名、密码或 Token、版本策略与启用状态 |
+| POST | `/api/spug/test` | 登录并探测 Spug 版本与能力，返回 `family`、`endpoint`、`capabilities` |
+| GET | `/api/spug/apps` | 获取 Spug 应用列表与版本信息 |
+| GET | `/api/spug/deploys?appId=` | 获取指定应用的发布配置 |
+| GET | `/api/spug/hosts` | 获取 Spug 主机列表 |
+| GET | `/api/spug/deploy-versions?deployId=` | 获取常规发布的分支与标签 |
+| POST | `/api/spug/release/preview` | 传 `envId` 与 `instances`，返回服务匹配、主机状态、告警与可复用申请 |
+| POST | `/api/spug/release` | 按匹配结果创建发布申请，支持 `name`、`desc`、`branch`、`commit`、`tag` |
+| GET | `/api/spug/release/{requestId}` | 查询 Spug 发布申请状态 |
+
+环境新增/更新请求支持可选字段：
+
+- `spugAppId`：Spug 应用 ID；传 `0` 表示清除绑定
+- `spugDeployMap`：`{"服务名": 发布配置 ID}`
+- `spugHostAliases`：`{"实例 IP": "Spug 主机 IP"}`，用于实例 IP 与主机连接地址不一致的场景
+
+创建发布申请时，服务端会把本次匹配到的 `host_ids` 直接传给 Spug 的 `ext1`（常规发布）或 `ext2`（自定义发布）；Spug 3.x 执行发布只支持 `all/fail`，4.x 额外支持 `gray`，当前实现默认不执行发布。
 
 ## 6.3 Agent 通道
 
@@ -1269,7 +1323,7 @@ server {
 
 | 表 | 主要字段 |
 | --- | --- |
-| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个）、分批计划 `batch_plan_json` 与批次进度 `batch_plan_state_json` |
+| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个）、分批计划 `batch_plan_json` 与批次进度 `batch_plan_state_json`、Spug 应用 `spug_app_id`、服务映射 `spug_deploy_map_json` 与主机别名 `spug_host_alias_json` |
 | `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | 名称、Agent、配置文件、启用、备注 |
 | `agent` | UUID、主机、平台/架构、版本、IP、主角色、角色集合、日志路径、本机 IP、状态、自动更新、心跳 |
@@ -1282,6 +1336,8 @@ server {
 | `nginx_change` | 目标、批次、地址、类型、行号、备份文件、状态 |
 | `audit_log` | 时间、模块、来源 IP、操作、目标、详情、结果、关联批次 ID |
 | `app_secret` | 凭据加密密钥（首次启动生成并持久化） |
+| `spug_config` | Spug 地址、认证方式、加密密码/Token、版本策略、启用状态与最近测试时间 |
+| `spug_release_link` | 环境、批次、Spug 应用/发布配置、申请单号、目标主机、版本、状态与来源 IP |
 
 所有时间使用 UTC RFC3339 字符串；SQLite 开启 WAL、`busy_timeout=5000`、`foreign_keys=ON`。
 

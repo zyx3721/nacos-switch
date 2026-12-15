@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Copy, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Copy, Layers, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { BatchPlan, Environment, NginxTarget } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -26,6 +26,9 @@ export type EnvironmentForm = {
   onlineVerifyMaxAttempts: number;
   nginxTargetIds: number[];
   batchPlan: BatchPlan;
+  spugAppId: number;
+  spugDeployMap: Record<string, number>;
+  spugHostAliases: Record<string, string>;
   enabled: boolean;
   remark: string;
 };
@@ -49,6 +52,9 @@ export const emptyEnvironmentForm: EnvironmentForm = {
   onlineVerifyMaxAttempts: 4,
   nginxTargetIds: [],
   batchPlan: {},
+  spugAppId: 0,
+  spugDeployMap: {},
+  spugHostAliases: {},
   enabled: true,
   remark: '',
 };
@@ -62,10 +68,15 @@ export function EnvironmentDialog({
   saving,
   testing,
   batchPlanCount,
+  spugDeployCount,
+  spugEnabled,
+  spugTesting,
   onOpenChange,
   onChange,
   onOpenBatchPlan,
   onClearBatchPlan,
+  onOpenSpugBinding,
+  onClearSpugBinding,
   onSave,
 }: {
   open: boolean;
@@ -76,10 +87,15 @@ export function EnvironmentDialog({
   saving: boolean;
   testing: boolean;
   batchPlanCount: number;
+  spugDeployCount: number;
+  spugEnabled: boolean;
+  spugTesting: boolean;
   onOpenChange: (open: boolean) => void;
   onChange: <K extends keyof EnvironmentForm>(key: K, value: EnvironmentForm[K]) => void;
   onOpenBatchPlan: () => void;
   onClearBatchPlan: () => void;
+  onOpenSpugBinding: () => void;
+  onClearSpugBinding: () => void;
   onSave: () => void;
 }) {
   const update = <K extends keyof EnvironmentForm>(key: K, value: EnvironmentForm[K]) =>
@@ -313,6 +329,37 @@ export function EnvironmentDialog({
                 {form.serverUrl.trim()
                   ? '可选：为多实例服务固定分组，配置后点击实例自动选中同组'
                   : '配置服务地址后可配置分批'}
+              </span>
+            </div>
+          </FormRow>
+          <FormRow label="Spug 发布联动">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm text-[var(--ns-text-muted)]">
+                {spugDeployCount > 0 ? `已绑定 ${spugDeployCount} 个服务` : '未配置'}
+              </span>
+              <Button
+                size="sm"
+                onClick={onOpenSpugBinding}
+                disabled={!spugEnabled || saving || spugTesting}
+              >
+                {spugTesting ? <Spinner /> : <Link2 />}
+                配置联动
+              </Button>
+              {spugDeployCount > 0 ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="ns-btn-danger"
+                  onClick={onClearSpugBinding}
+                  disabled={saving}
+                >
+                  <Trash2 /> 清除绑定
+                </Button>
+              ) : null}
+              <span className="text-xs text-[var(--ns-text-muted)]">
+                {spugEnabled
+                  ? '选择 Spug 应用并为服务绑定发布配置，实例页可按批次创建发布申请'
+                  : '启用 Spug 后可配置联动'}
               </span>
             </div>
           </FormRow>

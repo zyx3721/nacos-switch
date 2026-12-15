@@ -32,6 +32,9 @@ export function environmentToForm(environment: Environment): EnvironmentForm {
     onlineVerifyMaxAttempts: environment.onlineVerifyMaxAttempts ?? 4,
     nginxTargetIds: environmentTargetIDs(environment),
     batchPlan: environment.batchPlan ?? {},
+    spugAppId: environment.spugAppId ?? 0,
+    spugDeployMap: environment.spugDeployMap ?? {},
+    spugHostAliases: environment.spugHostAliases ?? {},
     enabled: environment.enabled,
     remark: environment.remark,
   };
@@ -102,6 +105,9 @@ export function enabledPayload(environment: Environment, enabled: boolean) {
     nginxTargetId: environment.nginxTargetId,
     nginxTargetIds: environmentTargetIDs(environment),
     batchPlan: environment.batchPlan ?? {},
+    spugAppId: environment.spugAppId ?? 0,
+    spugDeployMap: environment.spugDeployMap ?? {},
+    spugHostAliases: environment.spugHostAliases ?? {},
     enabled,
     remark: environment.remark,
   };

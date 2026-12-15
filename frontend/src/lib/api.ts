@@ -40,11 +40,139 @@ export type Environment = {
   nginxTargetIds: number[];
   batchPlan?: BatchPlan;
   hasBatchPlan?: boolean;
+  spugAppId?: number | null;
+  spugDeployMap?: Record<string, number>;
+  spugHostAliases?: Record<string, string>;
+  hasSpugBinding?: boolean;
   enabled: boolean;
   sortOrder?: number;
   remark: string;
   createdAt: string;
   updatedAt: string;
+};
+
+export type SpugConfig = {
+  baseUrl: string;
+  authMode: 'password' | 'token' | string;
+  username: string;
+  version: 'auto' | '3.x' | '4.x' | string;
+  enabled: boolean;
+  hasPassword: boolean;
+  hasToken: boolean;
+  lastCheckAt: string;
+  updatedAt: string;
+};
+
+export type SpugCapabilities = {
+  supportsGray: boolean;
+  supportsFailRetry: boolean;
+  hasDeployStatus: boolean;
+  hasFailHostIDs: boolean;
+  executeReturnsToken: boolean;
+};
+
+export type SpugVersionInfo = {
+  family: string;
+  endpoint: string;
+  capabilities: SpugCapabilities;
+};
+
+export type SpugApp = {
+  id: number;
+  name: string;
+  key: string;
+  desc: string;
+};
+
+export type SpugDeploy = {
+  id: number;
+  app: number;
+  env: number;
+  host_ids: number[];
+  extend: string;
+  is_audit: boolean;
+  app_name: string;
+  app_key: string;
+  env_name: string;
+};
+
+export type SpugHost = {
+  id: number;
+  name: string;
+  hostname: string;
+  port: number;
+  desc: string;
+  group_ids?: number[];
+  private_ip_address?: string | string[];
+  public_ip_address?: string | string[];
+};
+
+export type SpugCommit = {
+  id: string;
+  author: string;
+  date: string;
+  message: string;
+};
+
+export type SpugVersions = {
+  branches: Record<string, SpugCommit[]>;
+  tags: Record<string, SpugCommit>;
+};
+
+export type SpugHostMatch = {
+  instance: string;
+  hostId: number;
+  hostName: string;
+  status: 'matched' | 'conflict' | 'not_found' | 'outside_pool' | string;
+  message?: string;
+};
+
+export type SpugServicePreview = {
+  serviceName: string;
+  deployId: number;
+  deployName: string;
+  appId: number;
+  appName: string;
+  extend: string;
+  isAudit: boolean;
+  hosts: SpugHostMatch[];
+  hostIds: number[];
+  warnings: string[];
+  versionRequired: boolean;
+};
+
+export type SpugExistingRequest = {
+  id: number;
+  deployId: number;
+  name: string;
+  status: string;
+  hostIds: number[];
+};
+
+export type SpugPreviewResult = {
+  services: SpugServicePreview[];
+  warnings: string[];
+  existingRequests: SpugExistingRequest[];
+  versions: Record<string, SpugVersions>;
+  versionInfo: SpugVersionInfo;
+  appId: number;
+  appName: string;
+};
+
+export type SpugCreateLink = {
+  serviceName: string;
+  deployId: number;
+  appId: number;
+  requestId: number;
+  status: string;
+  hostIds: number[];
+  url: string;
+  warning?: string;
+};
+
+export type SpugCreateResult = {
+  links: SpugCreateLink[];
+  warnings: string[];
 };
 
 export type NginxTarget = {

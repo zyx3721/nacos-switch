@@ -1,8 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, Plus, Search } from 'lucide-react';
+import { Download, PlugZap, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, type Environment, type NginxTarget } from '@/lib/api';
+import {
+  api,
+  type Environment,
+  type NginxTarget,
+  type SpugConfig,
+  type SpugVersionInfo,
+} from '@/lib/api';
 import {
   enabledPayload,
   environmentBatchPlanCount,
@@ -26,6 +32,8 @@ import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
 import { ExportDialog } from '@/components/dialogs/export-dialog';
 import { BatchPlanDialog } from '@/components/dialogs/batch-plan-dialog';
 import { CopyPlanDialog } from '@/components/dialogs/copy-plan-dialog';
+import { SpugConfigDialog } from '@/components/dialogs/spug-config-dialog';
+import { SpugBindingDialog } from '@/components/dialogs/spug-binding-dialog';
 
 export function EnvironmentsPage() {
   const queryClient = useQueryClient();
@@ -45,6 +53,8 @@ export function EnvironmentsPage() {
   const [clearBatchPlanOpen, setClearBatchPlanOpen] = useState(false);
   const [copyPlanSource, setCopyPlanSource] = useState<Environment | null>(null);
   const [copyPlanSelected, setCopyPlanSelected] = useState(false);
+  const [spugConfigOpen, setSpugConfigOpen] = useState(false);
+  const [spugBindingOpen, setSpugBindingOpen] = useState(false);
 
   const environments = useQuery({
     queryKey: ['environments'],
@@ -53,6 +63,10 @@ export function EnvironmentsPage() {
   const targets = useQuery({
     queryKey: ['nginx-targets'],
     queryFn: () => api.get<NginxTarget[]>('/api/nginx-targets'),
+  });
+  const spugConfig = useQuery({
+    queryKey: ['spug-config'],
+    queryFn: () => api.get<SpugConfig>('/api/spug/config'),
   });
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -113,6 +127,12 @@ export function EnvironmentsPage() {
       }
       setBatchPlanOpen(true);
     },
+    onError: error => toast.error((error as Error).message),
+  });
+
+  const spugBindingCheckMutation = useMutation({
+    mutationFn: () => api.post<SpugVersionInfo>('/api/spug/test', {}),
+    onSuccess: () => setSpugBindingOpen(true),
     onError: error => toast.error((error as Error).message),
   });
 
@@ -315,6 +335,13 @@ export function EnvironmentsPage() {
           <Button variant="outline" className="ns-btn-accent-outline shrink-0" onClick={openExport}>
             <Download /> 导出
           </Button>
+          <Button
+            variant="outline"
+            className="ns-btn-accent-outline shrink-0"
+            onClick={() => setSpugConfigOpen(true)}
+          >
+            <PlugZap /> Spug 设置
+          </Button>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <Button onClick={openCreate}>
               <Plus /> 添加环境
@@ -369,6 +396,9 @@ export function EnvironmentsPage() {
         saving={saveMutation.isPending}
         testing={batchPlanCheckMutation.isPending}
         batchPlanCount={environmentBatchPlanCount(form.batchPlan)}
+        spugDeployCount={Object.keys(form.spugDeployMap ?? {}).length}
+        spugEnabled={Boolean(spugConfig.data?.enabled)}
+        spugTesting={spugBindingCheckMutation.isPending}
         onOpenChange={open => (open ? setDialogOpen(true) : closeDialog())}
         onChange={update}
         onOpenBatchPlan={() => {
@@ -382,7 +412,34 @@ export function EnvironmentsPage() {
           });
         }}
         onClearBatchPlan={() => setClearBatchPlanOpen(true)}
+        onOpenSpugBinding={() => {
+          if (!spugConfig.data?.enabled) {
+            toast.error('请先在 Spug 设置中启用 Spug');
+            return;
+          }
+          spugBindingCheckMutation.mutate();
+        }}
+        onClearSpugBinding={() => {
+          update('spugAppId', 0);
+          update('spugDeployMap', {});
+          update('spugHostAliases', {});
+          toast.success('Spug 绑定已清除，保存环境后生效');
+        }}
         onSave={() => saveMutation.mutate()}
+      />
+
+      <SpugConfigDialog open={spugConfigOpen} onOpenChange={setSpugConfigOpen} />
+
+      <SpugBindingDialog
+        open={spugBindingOpen}
+        environmentId={editing?.id ?? null}
+        form={form}
+        onOpenChange={setSpugBindingOpen}
+        onSave={binding => {
+          update('spugAppId', binding.spugAppId);
+          update('spugDeployMap', binding.spugDeployMap);
+          toast.success('Spug 发布联动已更新，保存环境后生效');
+        }}
       />
 
       <BatchPlanDialog

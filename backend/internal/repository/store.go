@@ -75,6 +75,9 @@ func (s *Store) ensureSchema() error {
 	if err := s.ensureEnvironmentBatchColumns(); err != nil {
 		return err
 	}
+	if err := s.ensureEnvironmentSpugColumns(); err != nil {
+		return err
+	}
 	if err := s.ensureLogCheckColumns(); err != nil {
 		return err
 	}

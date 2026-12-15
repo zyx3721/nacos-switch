@@ -25,6 +25,7 @@ import { ExportDialog } from '@/components/dialogs/export-dialog';
 import { InstanceActionDialog } from '@/components/dialogs/instance-action-dialog';
 import { useOperationProgress } from '@/components/operations/operation-progress-provider';
 import { EnvironmentSelect } from '@/components/instances/environment-select';
+import { SpugReleaseAction } from '@/components/instances/spug-release-action';
 
 function displayMetadata(metadata: Record<string, string> | undefined): string {
   return Object.keys(metadata ?? {}).length ? JSON.stringify(metadata) : '-';
@@ -329,6 +330,12 @@ export function InstancesPage() {
             {environment && !environment.enabled ? (
               <Badge tone="yellow">环境已停用，仅可查看</Badge>
             ) : null}
+            <SpugReleaseAction
+              envId={selectedEnvId ?? 0}
+              envName={environment?.name ?? ''}
+              instances={selectedInstances}
+              enabled={Boolean(environment?.hasSpugBinding && selectedEnvId)}
+            />
             <Button
               variant="success"
               onClick={() => openAction('online')}

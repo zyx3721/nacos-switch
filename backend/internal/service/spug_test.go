@@ -1,0 +1,193 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"nacos-switch-backend/internal/domain"
+	"nacos-switch-backend/internal/nacos"
+	"nacos-switch-backend/internal/repository"
+	"nacos-switch-backend/internal/security"
+	"nacos-switch-backend/internal/spug"
+)
+
+func TestBuildHostIndexMatchesMultipleAddressFields(t *testing.T) {
+	index := buildHostIndex([]spug.Host{
+		{ID: 1, Name: "web-1", Hostname: "10.0.0.1", PrivateIPAddress: []any{"10.0.0.11"}},
+		{ID: 2, Name: "10.0.0.2", Hostname: "10.0.0.2"},
+	})
+	if len(index["10.0.0.1"]) != 1 || len(index["10.0.0.11"]) != 1 || len(index["10.0.0.2"]) != 1 {
+		t.Fatalf("index = %#v", index)
+	}
+}
+
+func TestSameInt64Set(t *testing.T) {
+	if !sameInt64Set([]int64{3, 1, 2}, []int64{1, 2, 3}) {
+		t.Fatal("same set should match")
+	}
+	if sameInt64Set([]int64{1, 2}, []int64{1, 2, 3}) {
+		t.Fatal("different set should not match")
+	}
+}
+
+func TestPreviewAndCreateRelease(t *testing.T) {
+	server := newServiceSpugServer(t)
+	store, err := repository.Open(filepath.Join(t.TempDir(), "spug.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	cipher, err := security.NewCipher("test-secret")
+	if err != nil {
+		t.Fatalf("cipher: %v", err)
+	}
+	passwordCipher, err := cipher.Encrypt("secret")
+	if err != nil {
+		t.Fatalf("encrypt: %v", err)
+	}
+	if err := store.SaveSpugConfig(domain.SpugConfig{
+		BaseURL: server.URL, AuthMode: "password", Username: "admin",
+		PasswordCipher: passwordCipher, Version: "3.x", Enabled: true,
+	}); err != nil {
+		t.Fatalf("save spug config: %v", err)
+	}
+	appID := int64(1)
+	envID, err := store.CreateEnvironment(domain.Environment{
+		Name: "ERP-PRO", Version: "2.x", ServerURL: "http://nacos:8848",
+		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
+		Parallel: 8, Enabled: true,
+		SpugAppID:     &appID,
+		SpugDeployMap: map[string]int64{"ad-server": 12},
+	})
+	if err != nil {
+		t.Fatalf("create environment: %v", err)
+	}
+	service := NewSpugService(store, cipher)
+	instances := []nacos.Instance{
+		{ServiceName: "ad-server", IP: "172.18.0.168", Port: 10102, Cluster: "DEFAULT"},
+		{ServiceName: "ad-server", IP: "172.18.0.170", Port: 10102, Cluster: "DEFAULT"},
+	}
+	preview, err := service.Preview(context.Background(), envID, instances)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if len(preview.Services) != 1 {
+		t.Fatalf("services = %#v", preview.Services)
+	}
+	result := preview.Services[0]
+	if len(result.HostIDs) != 2 || result.HostIDs[0] != 1 || result.HostIDs[1] != 2 {
+		t.Fatalf("host ids = %#v", result.HostIDs)
+	}
+	if len(result.Warnings) != 0 {
+		t.Fatalf("warnings = %#v", result.Warnings)
+	}
+	if result.DeployName != "erp-ad · ERP-PRO" {
+		t.Fatalf("deploy name = %s, want erp-ad · ERP-PRO", result.DeployName)
+	}
+
+	created, err := service.CreateRelease(context.Background(), SpugCreateInput{
+		EnvID:     envID,
+		Instances: instances,
+		Name:      "ERP-PRO 第 1 批",
+		Tag:       "v1.0.0",
+	})
+	if err != nil {
+		t.Fatalf("create release: %v", err)
+	}
+	if len(created.Links) != 1 || created.Links[0].RequestID != 100 {
+		t.Fatalf("links = %#v", created.Links)
+	}
+	link, err := store.GetSpugReleaseLinkByRequest(100)
+	if err != nil {
+		t.Fatalf("get release link: %v", err)
+	}
+	if link.EnvID != envID || link.DeployID != 12 || len(link.HostIDs) != 2 {
+		t.Fatalf("link = %#v", link)
+	}
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if len(server.lastCreate.HostIDs) != 2 || server.lastCreate.Extra[0] != "tag" {
+		t.Fatalf("create payload = %#v", server.lastCreate)
+	}
+}
+
+type serviceSpugServer struct {
+	*httptest.Server
+	mu         sync.Mutex
+	requests   []map[string]any
+	lastCreate struct {
+		Name    string  `json:"name"`
+		HostIDs []int64 `json:"host_ids"`
+		Extra   []any   `json:"extra"`
+	}
+}
+
+func newServiceSpugServer(t *testing.T) *serviceSpugServer {
+	t.Helper()
+	state := &serviceSpugServer{}
+	write := func(w http.ResponseWriter, data any) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": nil, "data": data})
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/account/login/", func(w http.ResponseWriter, r *http.Request) {
+		write(w, map[string]any{"access_token": "token-123456789012345678901234567890"})
+	})
+	mux.HandleFunc("/api/host/", func(w http.ResponseWriter, r *http.Request) {
+		write(w, []map[string]any{
+			{"id": 1, "name": "172.18.0.168", "hostname": "172.18.0.168"},
+			{"id": 2, "name": "172.18.0.170", "hostname": "172.18.0.170"},
+		})
+	})
+	mux.HandleFunc("/api/config/environment/", func(w http.ResponseWriter, r *http.Request) {
+		write(w, []map[string]any{{"id": 2, "name": "ERP-PRO", "key": "erp-pro"}})
+	})
+	mux.HandleFunc("/api/app/deploy/", func(w http.ResponseWriter, r *http.Request) {
+		write(w, []map[string]any{{
+			"id": 12, "app": 1, "env": 2, "host_ids": []int64{1, 2},
+			"extend": "1", "is_audit": false, "app_name": "erp-ad",
+		}})
+	})
+	mux.HandleFunc("/api/app/deploy/12/versions/", func(w http.ResponseWriter, r *http.Request) {
+		write(w, map[string]any{
+			"branches": map[string]any{"master": []map[string]any{{"id": "abc1234"}}},
+			"tags":     map[string]any{"v1.0.0": map[string]any{"id": "abc1234"}},
+		})
+	})
+	mux.HandleFunc("/api/deploy/request/", func(w http.ResponseWriter, r *http.Request) {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		write(w, append([]map[string]any{{"id": 1, "deploy": 12, "name": "old", "host_ids": []int64{1}, "status": "1"}}, state.requests...))
+	})
+	mux.HandleFunc("/api/deploy/request/ext1/", func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Name    string  `json:"name"`
+			HostIDs []int64 `json:"host_ids"`
+			Extra   []any   `json:"extra"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		state.mu.Lock()
+		state.lastCreate.Name = payload.Name
+		state.lastCreate.HostIDs = payload.HostIDs
+		state.lastCreate.Extra = payload.Extra
+		state.requests = append(state.requests, map[string]any{
+			"id": 100, "deploy": 12, "name": payload.Name, "host_ids": payload.HostIDs, "status": "1",
+		})
+		state.mu.Unlock()
+		write(w, nil)
+	})
+	mux.HandleFunc("/api/deploy/request/100/", func(w http.ResponseWriter, r *http.Request) {
+		write(w, map[string]any{"id": 100, "deploy": 12, "status": "1", "host_ids": []int64{1, 2}})
+	})
+	server := httptest.NewServer(mux)
+	state.Server = server
+	t.Cleanup(server.Close)
+	return state
+}

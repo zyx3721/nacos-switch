@@ -188,6 +188,34 @@ var schemaStatements = []string{
 		value TEXT NOT NULL,
 		created_at TEXT NOT NULL DEFAULT ''
 	)`,
+	`CREATE TABLE IF NOT EXISTS spug_config (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		base_url TEXT NOT NULL DEFAULT '',
+		auth_mode TEXT NOT NULL DEFAULT 'password',
+		username TEXT NOT NULL DEFAULT '',
+		password_cipher TEXT NOT NULL DEFAULT '',
+		token_cipher TEXT NOT NULL DEFAULT '',
+		version TEXT NOT NULL DEFAULT 'auto',
+		enabled INTEGER NOT NULL DEFAULT 0,
+		last_check_at TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL DEFAULT ''
+	)`,
+	`CREATE TABLE IF NOT EXISTS spug_release_link (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		env_id INTEGER NOT NULL,
+		operation_id INTEGER NOT NULL DEFAULT 0,
+		app_id INTEGER NOT NULL,
+		deploy_id INTEGER NOT NULL,
+		request_id INTEGER NOT NULL,
+		host_ids_json TEXT NOT NULL DEFAULT '[]',
+		version TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL DEFAULT '',
+		operator_ip TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL DEFAULT ''
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_spug_release_link_request ON spug_release_link(request_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_spug_release_link_operation ON spug_release_link(operation_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_operation_started ON operation(started_at DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_operation_status ON operation(status, id DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_operation_env ON operation(env_id)`,
@@ -297,6 +325,15 @@ func (s *Store) ensureEnvironmentBatchColumns() error {
 	return s.ensureColumns([]columnSpec{
 		{"nacos_env", "batch_plan_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"nacos_env", "batch_plan_state_json", "TEXT NOT NULL DEFAULT '{}'"},
+	})
+}
+
+// ensureEnvironmentSpugColumns 为旧库补充 Spug 发布联动绑定字段。
+func (s *Store) ensureEnvironmentSpugColumns() error {
+	return s.ensureColumns([]columnSpec{
+		{"nacos_env", "spug_app_id", "INTEGER"},
+		{"nacos_env", "spug_deploy_map_json", "TEXT NOT NULL DEFAULT '{}'"},
+		{"nacos_env", "spug_host_alias_json", "TEXT NOT NULL DEFAULT '{}'"},
 	})
 }
 

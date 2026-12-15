@@ -69,6 +69,7 @@
 | 实例加载 | 并发拉取服务与实例，空服务跳过，自动分页；展示健康、上下线、临时实例、权重与元数据 |
 | 批量上下线 | 跨服务多选/全选，按版本回传原属性；已达标实例跳过；上下线后按环境配置执行日志检查：下线先缓冲再连续 N 轮确认日志静默，上线仅对无 nginx 配置的实例轮询日志写入；支持失败项重试；同一环境不同实例可并行，实例被其他批次占用时自动跳过并说明原因 |
 | 实例分批计划 | 环境配置中服务地址非空时可配置；点击「配置分批」时内置静默测连，成功直接进入分组窗口，失败仅提示；支持拖动分组调整批次顺序、按住地址卡片拖到其他批次（右侧下拉框除外）与清除/移除分批配置；实例页点击实例自动选中同组地址，每台服务一次只操作一个完整分组，并按第 1 批、第 2 批顺序推进；批次徽标悬浮显示可操作、待上线、已完成、已锁定状态 |
+| Spug 发布联动 | 环境可绑定 Spug 应用并按服务映射发布配置；实例页选中批次后按实例 IP 自动匹配 Spug 主机，创建只包含本批主机的发布申请；自动识别 Spug 3.x/4.x 接口能力，配置、绑定与建单写入审计 |
 | 后台任务 | 顶栏常驻后台任务入口，秒级刷新运行中批次并在角标提示；卡片展示环境、动作、发起 IP、处理进度与日志检查阶段；点击重新打开全局执行进度弹窗；成功/跳过/失败摘要卡片可点击筛选结果表 |
 | nginx 联动 | 下线先注释本次批次绑定的全部 nginx 目标，再下线 Nacos；任一台失败回滚且不下线，Nacos 下线失败自动恢复已注释目标；上线先上线 Nacos，再立即恢复全部目标配置，恢复成功的实例跳过日志检查 |
 | 配置保护 | 修改前备份、临时文件原子替换、`nginx -t` 通过后 reload、失败自动回滚并校验；成功 reload 后删除本次备份，失败保留备份用于排查 |
@@ -80,8 +81,8 @@
 ### 页面
 
 - **概览**：六项核心指标、近 14 天趋势与批次状态分布、最近操作与最近审计。
-- **实例管理**：环境切换（支持拖动排序）、实例表格、分批计划自动选组、批量上下线与实时进度；关闭进度窗口后可从顶栏「后台任务」继续查看。
-- **环境配置**：多套 Nacos 环境维护、连接测试与实例分批计划配置。
+- **实例管理**：环境切换（支持拖动排序）、实例表格、分批计划自动选组、批量上下线与实时进度；关闭进度窗口后可从顶栏「后台任务」继续查看；配置 Spug 联动后可按批次创建发布申请。
+- **环境配置**：多套 Nacos 环境维护、连接测试、实例分批计划、Spug 连接与发布联动绑定。
 - **Nginx 配置**：目标维护、探测、解析、变更查看、按地址/备份恢复、test/reload。
 - **Agent 管理**：Agent 列表、注册令牌管理、Linux amd64/arm64 二进制托管与批量推送更新；同一架构重复上传直接覆盖槽位，推送时逐台按主机架构自动选包。
 - **审计日志**：实例、环境、nginx、Agent 与审计管理操作留痕，支持筛选、详情、导出与清空，导出与清空操作同样写入审计。
@@ -527,6 +528,7 @@ server {
 | 环境 | `GET/POST /api/environments`、`GET/PUT/DELETE /api/environments/{id}`、`PUT /api/environments/reorder`、`POST /api/environments/test`、`POST /api/environments/preview-instances`、`POST /{id}/test`、`POST /{id}/copy`、`POST /{id}/batch-plan/reset`、`GET /{id}/instances` |
 | nginx 目标 | `GET/POST /api/nginx-targets`、`GET/PUT/DELETE /{id}`、`POST /{id}/probe`、`POST /{id}/scan`、`GET /{id}/changes`、`POST /{id}/restore`、`POST /{id}/test`、`POST /{id}/reload` |
 | 操作 | `POST /api/operations`、`GET /api/operations/active`、`GET /api/operations/{id}`、`GET /api/operations/{id}/events` |
+| Spug 发布联动 | `GET/PUT /api/spug/config`、`POST /api/spug/test`、`GET /api/spug/apps`、`GET /api/spug/deploys`、`GET /api/spug/hosts`、`GET /api/spug/deploy-versions`、`POST /api/spug/release/preview`、`POST /api/spug/release`、`GET /api/spug/release/{requestId}` |
 | 审计 | `GET /api/audit`、`POST /api/audit`、`POST /api/audit/clear` |
 | Agent | `GET /api/agents`（含 `online` 实时状态）、`GET/POST /api/agents/binaries`、`DELETE /api/agents/binaries/{id}`、`POST /api/agents/push`、`POST /api/agents/{id}/update` |
 | Agent 令牌 | `GET/POST /api/agent-tokens`、`PUT/DELETE /api/agent-tokens/{id}` |
@@ -540,11 +542,13 @@ server {
 
 环境可保存实例分批计划：同一服务按固定分组执行，下线与上线都必须选择一个完整分组；服务端维护批次进度，前一批未全部上线时拒绝后一批。未配置分批计划的服务保持原有手动选择逻辑，复制环境时可选择是否复制计划。
 
+环境可绑定 Spug 应用并按 Nacos 服务名映射发布配置。实例页选中一批实例后，服务端用实例 IP 匹配 Spug 主机，创建发布申请时只传入本批 `host_ids`，因此 Spug 发布单的目标主机不会包含其他批次。适配层自动识别 Spug 3.x/4.x：3.x 执行发布只支持 `all/fail`，4.x 额外支持灰度；申请字段与状态差异在 `backend/internal/spug/` 内兼容。
+
 ## 数据库
 
 | 表 | 说明 |
 | --- | --- |
-| `nacos_env` | Nacos 环境、加密凭据、实例分批计划与批次进度 |
+| `nacos_env` | Nacos 环境、加密凭据、实例分批计划与批次进度、Spug 应用与服务映射 |
 | `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | nginx 目标与 Agent 绑定 |
 | `agent` | Agent 注册、心跳与版本 |
@@ -556,6 +560,8 @@ server {
 | `nginx_change` | nginx 注释/恢复记录 |
 | `audit_log` | 配置与操作审计（含模块、操作、目标、详情、结果与关联批次） |
 | `app_secret` | 凭据加密密钥（首次启动生成并持久化） |
+| `spug_config` | Spug 地址、认证方式、加密凭据、版本策略与启用状态 |
+| `spug_release_link` | Nacos 环境/批次与 Spug 发布申请、目标主机、版本与状态关联 |
 
 ## 常见问题
 
@@ -584,11 +590,12 @@ nacos-switch/
 │   │   ├── domain/                数据模型
 │   │   ├── repository/            schema.go、store.go 与各域查询
 │   │   ├── nacos/                 1.x / 2.x / 3.x 适配
+│   │   ├── spug/                  Spug 3.x / 4.x 客户端、认证与能力探测
 │   │   ├── security/              AES-GCM
-│   │   └── service/               实例加载、批量编排与多 nginx 目标 fan-out、Agent 通道、SSE
+│   │   └── service/               实例加载、批量编排与多 nginx 目标 fan-out、Agent 通道、SSE、Spug 匹配
 │   ├── data/                      SQLite 数据库与日志目录（运行时生成）
 │   ├── docs/                      Swagger/OpenAPI 生成产物
-│   ├── router/                    app.go、response.go 与各域处理器
+│   ├── router/                    app.go、response.go、spug.go 与各域处理器
 │   │   └── swagger/               OpenAPI 注解、文档模型与 Swagger UI
 │   └── .env.example               环境变量模板
 ├── agent/                         部署在 nginx 或实例服务器的通用 Agent
@@ -609,7 +616,7 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                文件路由与根文档
 │   │   ├── pages/                 六个页面组件
-│   │   ├── components/            布局、状态、弹窗、后台任务、分批计划、Nginx 操作列、Agent 面板与基础 UI
+│   │   ├── components/            布局、状态、弹窗、后台任务、分批计划、Spug 设置与发布联动、Nginx 操作列、Agent 面板与基础 UI
 │   │   ├── lib/                   API、SSE、分批选组、工具
 │   │   ├── router.tsx             getRouter 入口
 │   │   ├── routeTree.gen.ts       自动生成的路由树
