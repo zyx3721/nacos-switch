@@ -93,3 +93,67 @@ func TestEnvironmentChangeItemsTreatsEmptyBatchPlansAsEqual(t *testing.T) {
 		t.Fatalf("environmentChangeItems() = %v, want empty", got)
 	}
 }
+
+func TestEnvironmentChangeItemsDetectsSpugBindings(t *testing.T) {
+	before := domain.Environment{
+		SpugBindings: []domain.SpugAppBinding{
+			{AppID: 1, ServiceDeploys: map[string]int64{"ad-server": 115}},
+		},
+	}
+	after := domain.Environment{
+		SpugBindings: []domain.SpugAppBinding{
+			{AppID: 1, ServiceDeploys: map[string]int64{"ad-server": 115, "ad-web": 116}},
+		},
+	}
+
+	want := []string{"Spug 发布联动"}
+	if got := environmentChangeItems(before, after); !reflect.DeepEqual(got, want) {
+		t.Fatalf("environmentChangeItems() = %v, want %v", got, want)
+	}
+}
+
+func TestEnvironmentChangeItemsDetectsSpugBindingOrder(t *testing.T) {
+	before := domain.Environment{
+		SpugBindings: []domain.SpugAppBinding{
+			{AppID: 1, ServiceDeploys: map[string]int64{"ad-server": 115}},
+			{AppID: 2, ServiceDeploys: map[string]int64{"dm-server": 120}},
+		},
+	}
+	after := domain.Environment{
+		SpugBindings: []domain.SpugAppBinding{
+			{AppID: 2, ServiceDeploys: map[string]int64{"dm-server": 120}},
+			{AppID: 1, ServiceDeploys: map[string]int64{"ad-server": 115}},
+		},
+	}
+
+	want := []string{"Spug 发布联动"}
+	if got := environmentChangeItems(before, after); !reflect.DeepEqual(got, want) {
+		t.Fatalf("environmentChangeItems() = %v, want %v", got, want)
+	}
+}
+
+func TestEnvironmentChangeItemsKeepsSpugBindingInDialogOrder(t *testing.T) {
+	before := domain.Environment{
+		BatchPlan: domain.BatchPlan{
+			"order-service": {{"10.0.0.1:8080"}, {"10.0.0.2:8080"}},
+		},
+		SpugBindings: []domain.SpugAppBinding{
+			{AppID: 1, ServiceDeploys: map[string]int64{"ad-server": 115}},
+		},
+		NginxTargetIDs: []int64{1},
+	}
+	after := domain.Environment{
+		BatchPlan: domain.BatchPlan{
+			"order-service": {{"10.0.0.1:8080", "10.0.0.2:8080"}},
+		},
+		SpugBindings: []domain.SpugAppBinding{
+			{AppID: 1, ServiceDeploys: map[string]int64{"ad-server": 116}},
+		},
+		NginxTargetIDs: []int64{2},
+	}
+
+	want := []string{"实例分批计划", "Spug 发布联动", "nginx 目标"}
+	if got := environmentChangeItems(before, after); !reflect.DeepEqual(got, want) {
+		t.Fatalf("environmentChangeItems() = %v, want %v", got, want)
+	}
+}
