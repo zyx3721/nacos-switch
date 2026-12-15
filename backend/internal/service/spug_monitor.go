@@ -236,8 +236,13 @@ func (m *SpugMonitorService) restore(item *domain.SpugReleaseMonitor) {
 		return
 	}
 	var failures []string
+	restored := make(map[string]bool)
 	for attempt := 0; attempt < 2; attempt++ {
-		failures = m.restoreAddresses(item, targetIDs)
+		addresses, applyFailures := m.restoreAddresses(item, targetIDs)
+		for address := range addresses {
+			restored[address] = true
+		}
+		failures = applyFailures
 		if len(failures) == 0 {
 			break
 		}
@@ -248,17 +253,34 @@ func (m *SpugMonitorService) restore(item *domain.SpugReleaseMonitor) {
 	if len(failures) > 0 {
 		item.RestoreStatus = "failed"
 		item.LastError = "nginx 恢复失败: " + strings.Join(failures, "；")
-		m.recordRestoreAudit(item, false)
+		m.recordRestoreAudit(item, false, len(restored))
+		return
+	}
+	if len(restored) == 0 {
+		item.RestoreStatus = "skipped"
 		return
 	}
 	item.RestoreStatus = "restored"
-	m.recordRestoreAudit(item, true)
+	m.recordRestoreAudit(item, true, len(restored))
 }
 
-func (m *SpugMonitorService) restoreAddresses(item *domain.SpugReleaseMonitor, targetIDs []int64) []string {
+func (m *SpugMonitorService) restoreAddresses(item *domain.SpugReleaseMonitor, targetIDs []int64) (map[string]bool, []string) {
+	restored := make(map[string]bool)
 	failures := make([]string, 0)
-	for _, address := range item.Addresses {
-		for _, targetID := range targetIDs {
+	for _, targetID := range targetIDs {
+		activeAddresses, err := m.store.ListActiveNginxChangeAddresses(targetID)
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("目标 %d 读取 nginx 注释记录失败: %v", targetID, err))
+			continue
+		}
+		active := make(map[string]bool, len(activeAddresses))
+		for _, address := range activeAddresses {
+			active[address] = true
+		}
+		for _, address := range item.Addresses {
+			if !active[address] {
+				continue
+			}
 			result, err := m.operations.RestoreNginxAddress(targetID, address, item.OperationID)
 			if err != nil {
 				failures = append(failures, fmt.Sprintf("%s@%d: %v", address, targetID, err))
@@ -266,15 +288,17 @@ func (m *SpugMonitorService) restoreAddresses(item *domain.SpugReleaseMonitor, t
 			}
 			if result.Result == "failed" {
 				failures = append(failures, fmt.Sprintf("%s@%d: %s", address, targetID, strings.TrimSpace(result.Message)))
+				continue
 			}
+			restored[address] = true
 		}
 	}
-	return failures
+	return restored, failures
 }
 
-func (m *SpugMonitorService) recordRestoreAudit(item *domain.SpugReleaseMonitor, success bool) {
+func (m *SpugMonitorService) recordRestoreAudit(item *domain.SpugReleaseMonitor, success bool, restoredCount int) {
 	result := AuditResultSuccess
-	detail := fmt.Sprintf("Spug 申请单号 %d 发布成功，已恢复 %d 个实例地址的 nginx 注释并重载", item.RequestID, len(item.Addresses))
+	detail := fmt.Sprintf("Spug 申请单号 %d 发布成功，已恢复 %d 个实例地址的 nginx 注释并重载", item.RequestID, restoredCount)
 	if !success {
 		result = AuditResultFailure
 		detail = fmt.Sprintf("Spug 申请单号 %d 发布成功，但 nginx 恢复失败：%s", item.RequestID, item.LastError)
