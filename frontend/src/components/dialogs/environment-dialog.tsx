@@ -307,7 +307,7 @@ export function EnvironmentDialog({
               <Button
                 size="sm"
                 onClick={onOpenBatchPlan}
-                disabled={!form.serverUrl.trim() || saving || testing}
+                disabled={!form.serverUrl.trim() || saving || testing || spugTesting}
               >
                 {testing ? <Spinner /> : <Layers />}
                 配置分批
@@ -338,7 +338,7 @@ export function EnvironmentDialog({
               <Button
                 size="sm"
                 onClick={onOpenSpugBinding}
-                disabled={!spugEnabled || saving || spugTesting}
+                disabled={!spugEnabled || saving || spugTesting || testing}
               >
                 {spugTesting ? <Spinner /> : <Link2 />}
                 配置联动
