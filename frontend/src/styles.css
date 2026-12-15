@@ -721,6 +721,19 @@ body tbody tr.ns-table-row-selected:hover {
   color: var(--ns-accent-hover);
 }
 
+.ns-btn-blue-soft {
+  background: var(--ns-accent-soft);
+  border-color: rgba(59, 130, 246, 0.42);
+  color: var(--ns-accent-strong);
+  box-shadow: none;
+}
+
+.ns-btn.ns-btn-blue-soft:hover:not(:disabled) {
+  border-color: rgba(59, 130, 246, 0.65);
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--ns-accent-hover);
+}
+
 .ns-btn-ghost {
   background: transparent;
   color: var(--ns-text-muted);

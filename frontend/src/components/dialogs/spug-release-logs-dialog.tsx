@@ -122,7 +122,12 @@ export function SpugReleaseLogsDialog({
               返回实时日志
             </Button>
           ) : logs.data?.truncated ? (
-            <Button variant="outline" onClick={() => setFull(true)} disabled={logs.isFetching}>
+            <Button
+              variant="outline"
+              className="ns-btn-blue-soft"
+              onClick={() => setFull(true)}
+              disabled={logs.isFetching}
+            >
               加载完整日志
             </Button>
           ) : null}
@@ -152,7 +157,12 @@ function LogOutputPanel({ output }: { output: SpugReleaseLogItem }) {
         {output.key === 'local' ? <Badge tone="purple">构建</Badge> : null}
         {output.status ? <Badge tone={outputTone(output.status)}>{output.status}</Badge> : null}
         {output.step > 0 ? (
-          <span className="text-[var(--ns-text-muted)]">进度 {output.step}%</span>
+          <span
+            className="text-[var(--ns-text-muted)]"
+            title="Spug 返回的当前阶段进度，不代表剩余时间"
+          >
+            进度 {output.step}%
+          </span>
         ) : null}
         {output.truncated ? (
           <span className="text-[var(--ns-warning)]" title="日志超过单主机 256 KB，已截断展示">
