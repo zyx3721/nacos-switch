@@ -35,6 +35,15 @@ func TestSameInt64Set(t *testing.T) {
 	}
 }
 
+func TestReleaseNameKeepsInput(t *testing.T) {
+	if got := releaseName("ERP-PRO 第 1 批", "ERP-PRO"); got != "ERP-PRO 第 1 批" {
+		t.Fatalf("releaseName() = %q, want input unchanged", got)
+	}
+	if got := releaseName("", "ERP-PRO"); got != "ERP-PRO 发布" {
+		t.Fatalf("releaseName() fallback = %q", got)
+	}
+}
+
 func TestPreviewAndCreateRelease(t *testing.T) {
 	server := newServiceSpugServer(t)
 	store, err := repository.Open(filepath.Join(t.TempDir(), "spug.db"))

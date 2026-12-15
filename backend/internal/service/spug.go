@@ -468,7 +468,7 @@ func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) 
 		Warnings: append([]string{}, preview.Warnings...),
 	}
 	for _, group := range grouped {
-		name := releaseName(input.Name, env.Name, group.ServiceNames)
+		name := releaseName(input.Name, env.Name)
 		hostIDs := group.HostIDs
 		sort.Slice(hostIDs, func(i, j int) bool { return hostIDs[i] < hostIDs[j] })
 		kind := "custom"

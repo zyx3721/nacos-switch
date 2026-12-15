@@ -230,8 +230,12 @@ export function SpugReleaseDialog({
               </div>
 
               <div className="grid gap-3 rounded-xl border border-[var(--ns-border)] p-4 sm:grid-cols-2">
-                <Field label="申请名称" required>
-                  <Input value={name} onChange={event => setName(event.target.value)} />
+                <Field label="申请标题" required>
+                  <Input
+                    value={name}
+                    maxLength={100}
+                    onChange={event => setName(event.target.value)}
+                  />
                 </Field>
                 {versionServices.length > 0 ? (
                   <>

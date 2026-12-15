@@ -126,13 +126,10 @@ func deployDisplayName(deploy spug.Deploy) string {
 	return fmt.Sprintf("%s · 发布配置 #%d", name, deploy.ID)
 }
 
-func releaseName(input, envName string, services []string) string {
+func releaseName(input, envName string) string {
 	name := strings.TrimSpace(input)
 	if name == "" {
 		name = strings.TrimSpace(envName) + " 发布"
-	}
-	if len(services) > 0 {
-		name += " · " + strings.Join(services, "、")
 	}
 	runes := []rune(name)
 	if len(runes) > 100 {
