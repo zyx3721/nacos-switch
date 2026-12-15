@@ -200,7 +200,7 @@ Spug 主机以主机记录 ID 为准，不按 Nacos 实例端口拆分。多个 
 - 失败申请保留 nginx 注释
 - 不会自动上线 Nacos，依赖 Spug 发布后重新注册实例
 
-恢复前会按 nginx 目标查询 `nginx_change` 中仍为 `disabled` 的地址，只恢复本批地址与当前注释记录的交集；没有需要恢复的注释时不调用 Agent，并标记为跳过。
+恢复前会按 nginx 目标查询 `nginx_change` 中仍为 `disabled` 的地址，只恢复本批地址与当前注释记录的交集；没有需要恢复的注释时不调用 Agent，并标记为跳过。正常上下线与发布联动的多目标恢复对比见 [nginx 注释恢复场景说明](nginx-restore-scenarios.md)。
 
 ## 八、常见误区
 
