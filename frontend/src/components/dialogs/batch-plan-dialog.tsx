@@ -540,7 +540,7 @@ export function BatchPlanDialog({
                     {removedServices.map(serviceName => (
                       <Button
                         key={serviceName}
-                        variant="outline"
+                        variant="success"
                         size="sm"
                         onClick={() => restoreService(serviceName)}
                       >
