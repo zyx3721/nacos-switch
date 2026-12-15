@@ -21,6 +21,16 @@ type SpugAppBinding struct {
 	ServiceDeploys map[string]int64 `json:"serviceDeploys"`
 }
 
+// HasSpugServiceBindings 判断绑定数组中是否存在服务映射。
+func HasSpugServiceBindings(bindings []SpugAppBinding) bool {
+	for _, binding := range bindings {
+		if len(binding.ServiceDeploys) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // Environment 是保存到 SQLite 的 Nacos 环境配置。
 type Environment struct {
 	ID                       int64             `json:"id"`

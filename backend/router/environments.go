@@ -647,7 +647,7 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		SpugDeployMap:            spugDeployMap,
 		SpugBindings:             spugBindings,
 		SpugHostAliases:          spugHostAliases,
-		HasSpugBinding:           len(spugBindings) > 0,
+		HasSpugBinding:           domain.HasSpugServiceBindings(spugBindings),
 		NginxTargetID:            domain.PrimaryNginxTargetID(nginxTargetIDs),
 		NginxTargetIDs:           nginxTargetIDs,
 		Enabled:                  enabled,

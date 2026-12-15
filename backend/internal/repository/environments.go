@@ -340,7 +340,7 @@ func scanEnvironment(row rowScanner) (domain.Environment, error) {
 		env.SpugDeployMap = bindings[0].ServiceDeploys
 	}
 	env.SpugHostAliases = aliases
-	env.HasSpugBinding = len(bindings) > 0
+	env.HasSpugBinding = domain.HasSpugServiceBindings(bindings)
 	env.VerifyBufferSec = env.OfflineVerifyBufferSec
 	env.VerifyIntervalSec = env.OfflineVerifyIntervalSec
 	env.VerifyMaxAttempts = env.OfflineVerifyMaxAttempts

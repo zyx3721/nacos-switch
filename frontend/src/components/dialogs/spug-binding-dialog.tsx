@@ -260,7 +260,6 @@ export function SpugBindingDialog({
     const seen = new Set<string>();
     for (const appId of order) {
       const rows = rowsByApp[appId] ?? [];
-      if (rows.length === 0) continue;
       const appName = apps.data?.items.find(app => app.id === appId)?.name ?? `#${appId}`;
       const serviceDeploys: Record<string, number> = {};
       for (const row of rows) {
@@ -355,7 +354,7 @@ export function SpugBindingDialog({
         </DialogBody>
         <DialogFooter>
           <span className="mr-auto text-xs text-[var(--ns-text-muted)]">
-            共绑定 {totalServices} 个服务，保存环境后生效
+            共 {appItems.length} 个应用，已绑定 {totalServices} 个服务，保存环境后生效
           </span>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             取消
