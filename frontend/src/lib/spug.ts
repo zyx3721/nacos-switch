@@ -19,7 +19,7 @@ export function monitorTone(status: string): SpugBadgeTone {
   if (status === 'success') return 'green';
   if (status === 'failed') return 'red';
   if (status === 'unknown') return 'yellow';
-  if (status === 'monitoring') return 'blue';
+  if (status === 'monitoring') return 'purple';
   return 'slate';
 }
 
@@ -54,9 +54,8 @@ export function restoreStatusLabel(status: string): string {
 
 export function restoreTone(status: string): SpugBadgeTone {
   if (status === 'restored') return 'green';
-  if (status === 'failed') return 'red';
-  if (status === 'pending' || status === 'waiting_online') return 'blue';
-  if (status === 'online_timeout') return 'yellow';
+  if (status === 'failed' || status === 'online_timeout') return 'red';
+  if (status === 'pending' || status === 'waiting_online') return 'yellow';
   return 'slate';
 }
 
