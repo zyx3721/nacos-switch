@@ -158,7 +158,8 @@ export function AppTooltip({
           : 'translate(-100%, -50%)';
 
   const contentClasses =
-    contentClassName ?? (wrap ? 'max-w-xl whitespace-pre-wrap leading-5' : 'whitespace-nowrap');
+    contentClassName ??
+    (wrap ? 'max-w-xl whitespace-pre-wrap break-words leading-5' : 'whitespace-nowrap');
   const bubble =
     active && tooltip.open && typeof document !== 'undefined'
       ? createPortal(

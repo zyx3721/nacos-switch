@@ -70,8 +70,10 @@ export function SpugReleaseResult({
                 {monitor.lastError ? (
                   <AppTooltip
                     label={monitor.lastError}
+                    wrap
                     placement="top"
                     maxWidth={520}
+                    maxHeight={260}
                     className="min-w-0 max-w-full"
                   >
                     <span className="block max-w-full cursor-help truncate text-[var(--ns-danger)]">

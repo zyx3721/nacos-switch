@@ -84,7 +84,14 @@ function ReleaseTaskCard({ item, onOpen }: { item: SpugReleaseMonitor; onOpen: (
       </div>
 
       {item.lastError ? (
-        <AppTooltip label={item.lastError} placement="top" maxWidth={480} className="block">
+        <AppTooltip
+          label={item.lastError}
+          wrap
+          placement="top"
+          maxWidth={480}
+          maxHeight={240}
+          className="block"
+        >
           <span className="mt-2 block cursor-help truncate rounded-md bg-red-500/10 px-2 py-1 text-[11px] text-[var(--ns-danger)]">
             {item.lastError}
           </span>
