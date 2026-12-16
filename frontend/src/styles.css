@@ -864,6 +864,11 @@ body tbody tr.ns-table-row-selected:hover {
   padding-right: 2.5rem;
 }
 
+/* 右侧带操作按钮的输入框：为按钮预留空间 */
+.ns-control.ns-input-affix {
+  padding-right: 2.5rem;
+}
+
 .ns-control.ns-ip-textarea {
   min-height: 8.75rem;
   font-size: 0.75rem;

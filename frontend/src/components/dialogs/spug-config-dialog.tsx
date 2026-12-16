@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link2 } from 'lucide-react';
+import { Link2, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type SpugConfig, type SpugVersionInfo } from '@/lib/api';
 import { SpugLogo } from '@/components/SpugLogo';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -53,6 +54,7 @@ export function SpugConfigDialog({
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(emptyForm);
   const [loaded, setLoaded] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const config = useQuery({
     queryKey: ['spug-config'],
@@ -63,6 +65,7 @@ export function SpugConfigDialog({
   useEffect(() => {
     if (!open) {
       setLoaded(false);
+      setShowPassword(false);
       return;
     }
     if (!config.data || loaded) return;
@@ -176,12 +179,30 @@ export function SpugConfigDialog({
             />
           </FormRow>
           <FormRow label="密码" required hint="留空沿用已保存密码">
-            <Input
-              type="password"
-              value={form.password}
-              onChange={event => update('password', event.target.value)}
-              placeholder={config.data?.hasPassword ? '已设置，留空保持不变' : '请输入密码'}
-            />
+            <div className="relative">
+              <Input
+                type={showPassword ? 'text' : 'password'}
+                value={form.password}
+                onChange={event => update('password', event.target.value)}
+                placeholder={config.data?.hasPassword ? '已设置，留空保持不变' : '请输入密码'}
+                className="ns-input-affix"
+              />
+              <AppTooltip
+                label={showPassword ? '隐藏密码' : '显示密码'}
+                placement="top"
+                className="absolute right-1 top-1/2 -translate-y-1/2"
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(value => !value)}
+                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                  aria-pressed={showPassword}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--ns-text-muted)] transition-colors hover:bg-[var(--ns-hover)] hover:text-[var(--ns-text)]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </AppTooltip>
+            </div>
           </FormRow>
           <FormRow
             label="缓存时长"

@@ -81,15 +81,24 @@ export function OperationProgressTable({
                   </td>
                   <td className="px-4 py-2">
                     {item.nginxResults?.length > 1 ? (
-                      <div className="mx-auto flex max-w-full flex-col items-center gap-1">
+                      <div className="mx-auto flex w-full max-w-full flex-col items-center gap-1">
                         {item.nginxResults.map(result => (
                           <div
                             key={result.targetId}
-                            className="flex max-w-full items-center gap-1.5"
+                            className="flex w-full min-w-0 max-w-full items-center justify-center gap-1.5"
                           >
-                            <span className="truncate text-[11px] text-[var(--ns-text-muted)]">
-                              {result.targetName}
-                            </span>
+                            <AppTooltip
+                              label={result.targetName}
+                              wrap
+                              wrapAlign="center"
+                              alignText="center"
+                              maxWidth={360}
+                              className="min-w-0"
+                            >
+                              <span className="block cursor-help truncate text-[11px] text-[var(--ns-text-muted)]">
+                                {result.targetName}
+                              </span>
+                            </AppTooltip>
                             <NginxResultBadge result={result.result} shape="rect" />
                           </div>
                         ))}

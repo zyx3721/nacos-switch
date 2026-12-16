@@ -49,7 +49,13 @@ export function NginxResultBadge({
   };
   const item = map[result] ?? { label: result || '未启用', tone: 'slate' as const };
   return (
-    <Badge tone={item.tone} className={shape === 'rect' ? 'ns-badge-rect' : undefined}>
+    <Badge
+      tone={item.tone}
+      className={cn(
+        shape === 'rect' ? 'ns-badge-rect' : undefined,
+        'shrink-0 whitespace-nowrap'
+      )}
+    >
       {item.label}
     </Badge>
   );
