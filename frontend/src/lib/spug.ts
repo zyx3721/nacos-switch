@@ -23,14 +23,28 @@ export function monitorTone(status: string): SpugBadgeTone {
   return 'slate';
 }
 
+export function isReleaseMonitorActive(item: {
+  releaseStatus: string;
+  restoreStatus: string;
+}): boolean {
+  return (
+    item.releaseStatus === 'monitoring' ||
+    (item.releaseStatus === 'success' && item.restoreStatus === 'waiting_online')
+  );
+}
+
 export function restoreStatusLabel(status: string): string {
   switch (status) {
     case 'pending':
       return '待恢复';
+    case 'waiting_online':
+      return '等待上线';
     case 'restored':
       return '已恢复';
     case 'failed':
       return '恢复失败';
+    case 'online_timeout':
+      return '上线超时';
     case 'skipped':
       return '保持注释';
     default:
@@ -41,7 +55,8 @@ export function restoreStatusLabel(status: string): string {
 export function restoreTone(status: string): SpugBadgeTone {
   if (status === 'restored') return 'green';
   if (status === 'failed') return 'red';
-  if (status === 'pending') return 'blue';
+  if (status === 'pending' || status === 'waiting_online') return 'blue';
+  if (status === 'online_timeout') return 'yellow';
   return 'slate';
 }
 

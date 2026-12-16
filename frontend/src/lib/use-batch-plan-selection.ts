@@ -1,6 +1,6 @@
 import { useMemo, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
-import type { BatchPlanGroup, BatchPlanView, Instance } from '@/lib/api';
+import type { BatchPlanGroup, BatchPlanService, BatchPlanView, Instance } from '@/lib/api';
 import { instanceKey } from '@/lib/utils';
 
 type PlanInfo = {
@@ -8,6 +8,10 @@ type PlanInfo = {
   group: BatchPlanGroup;
   totalGroups: number;
 };
+
+function currentPlanGroup(plan: BatchPlanService): BatchPlanGroup | undefined {
+  return plan.groups.find(group => group.index === plan.currentGroup) ?? plan.groups[0];
+}
 
 export function batchPlanStateLabel(state: BatchPlanGroup['state']): string {
   switch (state) {
@@ -74,9 +78,10 @@ export function useBatchPlanSelection({
       }
     }
     for (const serviceName of plannedServices) {
-      const first = plans[serviceName]?.groups[0];
-      if (!first) continue;
-      first.addresses.forEach(address => {
+      const plan = plans[serviceName];
+      const current = plan ? currentPlanGroup(plan) : undefined;
+      if (!current) continue;
+      current.addresses.forEach(address => {
         const key = addressToKey.get(`${serviceName}|${address}`);
         if (key) result.add(key);
       });
@@ -148,8 +153,9 @@ export function useBatchPlanSelection({
       const next = new Set(previous);
       plannedServices.forEach(serviceName => {
         serviceKeys(serviceName).forEach(key => next.delete(key));
-        const first = plans[serviceName]?.groups[0];
-        if (first) groupKeys(serviceName, first).forEach(key => next.add(key));
+        const plan = plans[serviceName];
+        const current = plan ? currentPlanGroup(plan) : undefined;
+        if (current) groupKeys(serviceName, current).forEach(key => next.add(key));
       });
       paged.forEach(instance => {
         if (!plans[instance.serviceName]) next.add(instanceKey(instance));

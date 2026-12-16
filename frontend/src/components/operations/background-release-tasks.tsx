@@ -1,7 +1,13 @@
 import { type CSSProperties } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { SpugReleaseMonitor } from '@/lib/api';
-import { monitorStatusLabel, monitorTone, restoreStatusLabel, restoreTone } from '@/lib/spug';
+import {
+  isReleaseMonitorActive,
+  monitorStatusLabel,
+  monitorTone,
+  restoreStatusLabel,
+  restoreTone,
+} from '@/lib/spug';
 import { formatTime } from '@/lib/utils';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { SpugLogo } from '@/components/SpugLogo';
@@ -23,9 +29,9 @@ export function BackgroundReleaseTasks({
     );
   }
   const ordered = [...items].sort((left, right) => {
-    const leftActive = left.releaseStatus === 'monitoring' ? 0 : 1;
-    const rightActive = right.releaseStatus === 'monitoring' ? 0 : 1;
-    return leftActive - rightActive || right.id - left.id;
+    const leftActive = isReleaseMonitorActive(left) ? 0 : 1;
+    const rightActive = isReleaseMonitorActive(right) ? 0 : 1;
+    return leftActive - rightActive || left.id - right.id;
   });
   return (
     <div className="space-y-2.5">

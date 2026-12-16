@@ -11,6 +11,7 @@ import {
   type SpugReleaseMonitor,
   type SpugServicePreview,
 } from '@/lib/api';
+import { isReleaseMonitorActive } from '@/lib/spug';
 import { SpugReleaseLogsDialog } from '@/components/dialogs/spug-release-logs-dialog';
 import { SpugReleaseResult } from '@/components/dialogs/spug-release-result';
 import { SpugLogo } from '@/components/SpugLogo';
@@ -151,7 +152,7 @@ export function SpugReleaseDialog({
     refetchInterval: query => {
       const data = query.state.data as SpugReleaseMonitor[] | undefined;
       if (!data?.length) return false;
-      if (!data.some(item => item.releaseStatus === 'monitoring')) return false;
+      if (!data.some(isReleaseMonitorActive)) return false;
       return Math.max(1, data[0]?.pollIntervalSec || 3) * 1000;
     },
   });

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, ChevronRight, Radio, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type Operation, type SpugReleaseMonitor } from '@/lib/api';
-import { monitorStatusLabel, restoreStatusLabel } from '@/lib/spug';
+import { isReleaseMonitorActive, monitorStatusLabel, restoreStatusLabel } from '@/lib/spug';
 import { cn, formatTime } from '@/lib/utils';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
@@ -132,9 +132,7 @@ export function BackgroundOperationsButton() {
   const items = activeQuery.data?.items ?? [];
   const runningCount = items.length;
   const releaseItems = releaseQuery.data?.items ?? [];
-  const activeReleaseCount = releaseItems.filter(
-    item => item.releaseStatus === 'monitoring'
-  ).length;
+  const activeReleaseCount = releaseItems.filter(isReleaseMonitorActive).length;
   const totalCount = runningCount + activeReleaseCount;
 
   const toggleOpen = () => {
@@ -191,19 +189,23 @@ export function BackgroundOperationsButton() {
     if (!releaseQuery.data) return;
     const current = new Map(releaseItems.map(item => [item.id, item]));
     for (const item of releaseItems) {
-      if (item.releaseStatus === 'monitoring') notifiedReleaseRef.current.delete(item.id);
+      if (isReleaseMonitorActive(item)) notifiedReleaseRef.current.delete(item.id);
     }
     const previous = previousReleaseRef.current;
     if (previous) {
       for (const [monitorId, previousItem] of previous) {
-        if (previousItem.releaseStatus !== 'monitoring') continue;
+        if (!isReleaseMonitorActive(previousItem)) continue;
         if (notifiedReleaseRef.current.has(monitorId)) continue;
         const item = current.get(monitorId);
-        if (!item || item.releaseStatus === 'monitoring') continue;
+        if (!item || isReleaseMonitorActive(item)) continue;
         notifiedReleaseRef.current.add(monitorId);
         const message = `Spug 发布 #${item.requestId}（${item.envName || `环境 #${item.envId}`}）${monitorStatusLabel(item.releaseStatus)}，nginx ${restoreStatusLabel(item.restoreStatus)}`;
         if (item.releaseStatus === 'failed') toast.error(message);
-        else if (item.releaseStatus === 'unknown' || item.restoreStatus === 'failed')
+        else if (
+          item.releaseStatus === 'unknown' ||
+          item.restoreStatus === 'failed' ||
+          item.restoreStatus === 'online_timeout'
+        )
           toast.warning(message);
         else toast.success(message);
         void queryClient.invalidateQueries({ queryKey: ['instances'] });
