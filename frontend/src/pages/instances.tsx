@@ -2,17 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Search, Server, ShieldOff, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  api,
-  type Environment,
-  type Instance,
-  type InstanceLoadResult,
-  type NginxTarget,
-} from '@/lib/api';
+import { api, type Environment, type InstanceLoadResult, type NginxTarget } from '@/lib/api';
 import { cn, instanceKey } from '@/lib/utils';
 import { formatErrorMessage } from '@/lib/error-message';
-import { type ExportColumn } from '@/lib/export-data';
+import { displayMetadata, instanceExportColumns, type InstanceSortKey } from '@/lib/instance';
 import { useBatchPlanSelection, batchPlanStateLabel } from '@/lib/use-batch-plan-selection';
+import {
+  formatRefreshTime,
+  instanceAutoRefreshMs,
+  useInstanceAutoRefresh,
+} from '@/lib/use-instance-auto-refresh';
 import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -25,29 +24,8 @@ import { ExportDialog } from '@/components/dialogs/export-dialog';
 import { InstanceActionDialog } from '@/components/dialogs/instance-action-dialog';
 import { useOperationProgress } from '@/components/operations/operation-progress-provider';
 import { EnvironmentSelect } from '@/components/instances/environment-select';
+import { InstanceAutoRefreshControl } from '@/components/instances/auto-refresh-control';
 import { SpugReleaseAction } from '@/components/instances/spug-release-action';
-
-function displayMetadata(metadata: Record<string, string> | undefined): string {
-  return Object.keys(metadata ?? {}).length ? JSON.stringify(metadata) : '-';
-}
-
-type InstanceSortKey = 'index' | 'serviceName' | 'cluster' | 'address' | 'weight';
-
-const instanceExportColumns: ExportColumn<Instance>[] = [
-  { id: 'index', header: '序号', value: (_item, index) => index + 1 },
-  { id: 'serviceName', header: '服务', value: item => item.serviceName },
-  { id: 'cluster', header: '集群', value: item => item.cluster || '-' },
-  { id: 'address', header: '地址', value: item => `${item.ip}:${item.port}` },
-  { id: 'weight', header: '权重', value: item => item.weight },
-  { id: 'healthy', header: '健康', value: item => (item.healthy ? '健康' : '异常') },
-  { id: 'online', header: '上下线', value: item => (item.enabled ? '在线' : '离线') },
-  { id: 'ephemeral', header: '类型', value: item => (item.ephemeral ? '临时' : '持久化') },
-  {
-    id: 'metadata',
-    header: '元数据',
-    value: item => displayMetadata(item.metadata),
-  },
-];
 
 export function InstancesPage() {
   const queryClient = useQueryClient();
@@ -65,6 +43,7 @@ export function InstancesPage() {
   const [nginxTargetIds, setNginxTargetIds] = useState<number[]>([]);
   const [note, setNote] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const autoRefresh = useInstanceAutoRefresh();
 
   const environments = useQuery({
     queryKey: ['environments'],
@@ -90,14 +69,23 @@ export function InstancesPage() {
     queryKey: ['instances', selectedEnvId],
     queryFn: () => api.get<InstanceLoadResult>(`/api/environments/${selectedEnvId}/instances`),
     enabled: !!selectedEnvId,
+    refetchInterval:
+      autoRefresh.enabled && action === null && !exportOpen ? instanceAutoRefreshMs : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: autoRefresh.enabled && action === null && !exportOpen,
   });
 
   useEffect(() => {
-    if (!instancesQuery.error) return;
+    if (!instancesQuery.error || instancesQuery.data) return;
     toast.error(formatErrorMessage(instancesQuery.error, '加载实例失败'), {
       id: 'instances-load-error',
     });
-  }, [instancesQuery.error]);
+  }, [instancesQuery.error, instancesQuery.data]);
+
+  const updateAutoRefresh = (next: boolean) => {
+    autoRefresh.toggle(next);
+    if (next) void instancesQuery.refetch();
+  };
 
   const filtered = useMemo(() => {
     const rows = instancesQuery.data?.instances ?? [];
@@ -188,6 +176,7 @@ export function InstancesPage() {
     [filtered, selected]
   );
   const batchPlanSummary = planSelection.planSummary(selectedInstances);
+  const lastUpdated = formatRefreshTime(instancesQuery.dataUpdatedAt);
 
   const createOperation = useMutation({
     mutationFn: (nextAction: 'online' | 'offline') =>
@@ -243,20 +232,29 @@ export function InstancesPage() {
         title="实例管理"
         description={
           instancesQuery.data
-            ? `服务 ${instancesQuery.data.services} 个 · 实例 ${instancesQuery.data.instances.length} 个 · 耗时 ${instancesQuery.data.elapsedMs} ms`
+            ? `服务 ${instancesQuery.data.services} 个 · 实例 ${instancesQuery.data.instances.length} 个 · 耗时 ${instancesQuery.data.elapsedMs} ms${lastUpdated ? ` · 更新于 ${lastUpdated}` : ''}`
             : '按环境加载全部服务与实例，选择后批量上线或下线'
         }
         actions={
-          <EnvironmentSelect
-            environments={environments.data ?? []}
-            value={selectedEnvId}
-            onChange={value => {
-              setSelectedEnvId(value);
-              setSelected(new Set());
-              setPage(1);
-              window.localStorage.setItem('ns.envId', String(value ?? ''));
-            }}
-          />
+          <>
+            <EnvironmentSelect
+              environments={environments.data ?? []}
+              value={selectedEnvId}
+              onChange={value => {
+                setSelectedEnvId(value);
+                setSelected(new Set());
+                setPage(1);
+                window.localStorage.setItem('ns.envId', String(value ?? ''));
+              }}
+            />
+            <InstanceAutoRefreshControl
+              enabled={autoRefresh.enabled}
+              fetching={instancesQuery.isFetching}
+              error={instancesQuery.error}
+              hasData={Boolean(instancesQuery.data)}
+              onChange={updateAutoRefresh}
+            />
+          </>
         }
       />
 
