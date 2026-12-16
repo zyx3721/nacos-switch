@@ -36,6 +36,23 @@
   --ns-warning: #b45309;
   --ns-danger: #b91c1c;
   --ns-info: #2563eb;
+  /* ANSI 日志颜色：浅色主题使用高对比度前景色 */
+  --ns-ansi-black: #334155;
+  --ns-ansi-red: #b91c1c;
+  --ns-ansi-green: #047857;
+  --ns-ansi-yellow: #b45309;
+  --ns-ansi-blue: #1d4ed8;
+  --ns-ansi-magenta: #a21caf;
+  --ns-ansi-cyan: #0e7490;
+  --ns-ansi-white: #64748b;
+  --ns-ansi-bright-black: #0f172a;
+  --ns-ansi-bright-red: #dc2626;
+  --ns-ansi-bright-green: #16a34a;
+  --ns-ansi-bright-yellow: #ca8a04;
+  --ns-ansi-bright-blue: #2563eb;
+  --ns-ansi-bright-magenta: #c026d3;
+  --ns-ansi-bright-cyan: #0891b2;
+  --ns-ansi-bright-white: #94a3b8;
   --ns-shadow-card:
     0 24px 52px rgba(15, 23, 42, 0.14), 0 8px 18px rgba(30, 64, 175, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -14px 26px rgba(148, 163, 184, 0.12);
@@ -81,6 +98,23 @@
   --ns-warning: #fbbf24;
   --ns-danger: #f87171;
   --ns-info: #93c5fd;
+  /* ANSI 日志颜色：深色主题使用终端亮色 */
+  --ns-ansi-black: #94a3b8;
+  --ns-ansi-red: #f87171;
+  --ns-ansi-green: #4ade80;
+  --ns-ansi-yellow: #fbbf24;
+  --ns-ansi-blue: #60a5fa;
+  --ns-ansi-magenta: #e879f9;
+  --ns-ansi-cyan: #22d3ee;
+  --ns-ansi-white: #e2e8f0;
+  --ns-ansi-bright-black: #cbd5e1;
+  --ns-ansi-bright-red: #fca5a5;
+  --ns-ansi-bright-green: #86efac;
+  --ns-ansi-bright-yellow: #fde047;
+  --ns-ansi-bright-blue: #93c5fd;
+  --ns-ansi-bright-magenta: #f0abfc;
+  --ns-ansi-bright-cyan: #67e8f9;
+  --ns-ansi-bright-white: #f8fafc;
   --ns-shadow-card:
     0 32px 70px rgba(0, 0, 0, 0.5), 0 14px 30px rgba(2, 8, 23, 0.4),
     inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 10px 24px rgba(96, 165, 250, 0.035),

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, ArrowLeft, RefreshCw } from 'lucide-react';
 import { monitorStatusLabel, monitorTone, spugRequestTone } from '@/lib/spug';
+import { parseTerminalLog, type TerminalLogStyle } from '@/lib/terminal-log';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { SpugLogo } from '@/components/SpugLogo';
 import { Badge, EmptyState, ErrorBox, Spinner } from '@/components/ui/primitives';
@@ -168,6 +169,8 @@ export function SpugReleaseLogsDialog({
 
 function LogOutputPanel({ output }: { output: SpugReleaseLogItem }) {
   const contentRef = useRef<HTMLPreElement>(null);
+  const lines = useMemo(() => parseTerminalLog(output.data), [output.data]);
+  const hasContent = lines.some(line => line.some(token => token.text.length > 0));
   useEffect(() => {
     const element = contentRef.current;
     if (element) element.scrollTop = element.scrollHeight;
@@ -197,10 +200,31 @@ function LogOutputPanel({ output }: { output: SpugReleaseLogItem }) {
         ref={contentRef}
         className="ns-scroll-visible min-h-0 flex-1 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words bg-[var(--ns-surface)] px-3 py-2 text-xs leading-5 text-[var(--ns-text)]"
       >
-        {output.data || '暂无日志'}
+        {hasContent
+          ? lines.map((line, lineIndex) => (
+              <Fragment key={lineIndex}>
+                {line.map((token, tokenIndex) => (
+                  <span key={tokenIndex} style={terminalTokenStyle(token.style)}>
+                    {token.text}
+                  </span>
+                ))}
+                {lineIndex < lines.length - 1 ? '\n' : null}
+              </Fragment>
+            ))
+          : '暂无日志'}
       </pre>
     </div>
   );
+}
+
+function terminalTokenStyle(style: TerminalLogStyle): CSSProperties | undefined {
+  const result: CSSProperties = {};
+  if (style.color) result.color = style.color;
+  if (style.bold) result.fontWeight = 600;
+  if (style.dim) result.opacity = 0.72;
+  if (style.italic) result.fontStyle = 'italic';
+  if (style.underline) result.textDecoration = 'underline';
+  return Object.keys(result).length ? result : undefined;
 }
 
 function outputTone(status: string): 'green' | 'red' | 'yellow' | 'blue' | 'slate' {
