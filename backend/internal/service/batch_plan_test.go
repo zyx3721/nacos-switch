@@ -86,6 +86,41 @@ func TestBatchPlanStateAdvancesAfterOnline(t *testing.T) {
 	}
 }
 
+func TestBatchPlanReleaseSelections(t *testing.T) {
+	plan := domain.BatchPlan{
+		"ad-web":    [][]string{{"10.0.0.1:80", "10.0.0.2:80"}, {"10.0.0.3:80"}},
+		"ad-server": [][]string{{"10.0.1.1:80"}, {"10.0.1.2:80"}},
+	}
+	state := domain.BatchPlanState{
+		"ad-web":    {CurrentGroup: 1, Phase: batchPhaseOfflined},
+		"ad-server": {CurrentGroup: 1, Phase: batchPhaseIdle},
+	}
+	selections := BatchPlanReleaseSelections(
+		plan,
+		state,
+		[]string{"ad-web", "ad-server"},
+		[]string{"10.0.0.1:80", "10.0.0.2:80", "10.0.1.1:80"},
+	)
+	if len(selections) != 1 || selections["ad-web"] != 1 {
+		t.Fatalf("selections = %#v, want ad-web group 1", selections)
+	}
+	if len(BatchPlanReleaseSelections(plan, state, []string{"ad-web"}, []string{"10.0.0.1:80"})) != 0 {
+		t.Fatal("partial group coverage should not advance")
+	}
+	if len(BatchPlanReleaseSelections(plan, state, []string{"ad-server"}, []string{"10.0.0.1:80", "10.0.0.2:80"})) != 0 {
+		t.Fatal("service name mismatch should not advance")
+	}
+	state["ad-web"] = domain.BatchGroupState{CurrentGroup: 2, Phase: batchPhaseOfflined}
+	selections = BatchPlanReleaseSelections(plan, state, []string{"ad-web"}, []string{"10.0.0.3:80"})
+	if len(selections) != 1 || selections["ad-web"] != 2 {
+		t.Fatalf("current group 2 selections = %#v", selections)
+	}
+	state["ad-web"] = domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}
+	if len(BatchPlanReleaseSelections(plan, state, []string{"ad-web"}, []string{"10.0.0.1:80", "10.0.0.2:80"})) != 0 {
+		t.Fatal("idle group should not advance")
+	}
+}
+
 func TestResolveBatchPlanReportsMissingAndUncoveredInstances(t *testing.T) {
 	plan := domain.BatchPlan{"ad-web": [][]string{
 		{"10.0.0.1:80", "10.0.0.2:80"},

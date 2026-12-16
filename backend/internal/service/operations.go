@@ -266,6 +266,31 @@ func (s *OperationService) updateBatchPlanState(envID int64, action string, sele
 	}
 }
 
+// advanceBatchPlanAfterRelease 将发布完整覆盖且已下线的当前批次推进到下一批。
+func (s *OperationService) advanceBatchPlanAfterRelease(envID int64, serviceNames, addresses []string) error {
+	env, err := s.store.GetEnvironment(envID)
+	if err != nil {
+		return fmt.Errorf("load environment failed: %w", err)
+	}
+	selections := BatchPlanReleaseSelections(env.BatchPlan, env.BatchPlanState, serviceNames, addresses)
+	for serviceName, groupIndex := range selections {
+		groups := env.BatchPlan[serviceName]
+		current := env.BatchPlanState[serviceName]
+		if current.Phase != batchPhaseOfflined || currentGroup(current, len(groups)) != groupIndex {
+			continue
+		}
+		nextGroup := groupIndex + 1
+		if nextGroup > len(groups) {
+			nextGroup = 1
+		}
+		next := domain.BatchGroupState{CurrentGroup: nextGroup, Phase: batchPhaseIdle}
+		if err := s.store.UpdateEnvironmentBatchGroupState(envID, serviceName, next); err != nil {
+			return fmt.Errorf("update batch plan state failed, service=%s: %w", serviceName, err)
+		}
+	}
+	return nil
+}
+
 // newOperationItem 构造批次实例明细。
 func newOperationItem(operationID int64, instance nacos.Instance) domain.OperationItem {
 	return domain.OperationItem{

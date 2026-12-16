@@ -59,7 +59,9 @@ func (s *Store) ListActiveSpugReleaseMonitors() ([]domain.SpugReleaseMonitor, er
 	rows, err := s.db.Query(`SELECT id,batch_id,env_id,operation_id,request_id,service_names_json,addresses_json,
 		nginx_target_ids_json,release_status,restore_status,mode,attempts,last_status,last_error,poll_interval_sec,
 		deadline_at,last_poll_at,created_at,updated_at,finished_at
-		FROM spug_release_monitor WHERE release_status='monitoring' ORDER BY id`)
+		FROM spug_release_monitor
+		WHERE release_status='monitoring' OR (release_status='success' AND restore_status='waiting_online')
+		ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +87,8 @@ func (s *Store) ListSpugReleaseMonitors(limit int) ([]domain.SpugReleaseMonitor,
 
 // ClearFinishedSpugReleaseMonitors 删除全部已结束的发布监控任务。
 func (s *Store) ClearFinishedSpugReleaseMonitors() (int64, error) {
-	result, err := s.db.Exec(`DELETE FROM spug_release_monitor WHERE release_status<>'monitoring'`)
+	result, err := s.db.Exec(`DELETE FROM spug_release_monitor
+		WHERE NOT (release_status='monitoring' OR (release_status='success' AND restore_status='waiting_online'))`)
 	if err != nil {
 		return 0, err
 	}

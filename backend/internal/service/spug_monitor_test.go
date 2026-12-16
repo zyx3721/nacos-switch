@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"nacos-switch-backend/internal/domain"
 	"nacos-switch-backend/internal/repository"
@@ -104,16 +105,90 @@ func TestTrackSpugReleaseMonitor(t *testing.T) {
 		t.Fatalf("recent monitors = %#v", recent)
 	}
 	stored.ReleaseStatus = "success"
+	stored.RestoreStatus = restoreStatusWaitingOnline
+	if err := store.UpdateSpugReleaseMonitor(stored); err != nil {
+		t.Fatalf("mark monitor waiting online: %v", err)
+	}
+	active, err := store.ListActiveSpugReleaseMonitors()
+	if err != nil || len(active) != 1 {
+		t.Fatalf("active waiting monitors = %#v, err = %v", active, err)
+	}
+	cleared, err := monitor.ClearFinished()
+	if err != nil || cleared != 0 {
+		t.Fatalf("clear waiting monitors = %d, err = %v", cleared, err)
+	}
 	stored.RestoreStatus = "restored"
 	if err := store.UpdateSpugReleaseMonitor(stored); err != nil {
 		t.Fatalf("mark monitor finished: %v", err)
 	}
-	cleared, err := monitor.ClearFinished()
+	cleared, err = monitor.ClearFinished()
 	if err != nil || cleared != 1 {
 		t.Fatalf("clear finished monitors = %d, err = %v", cleared, err)
 	}
 	recent, err = monitor.ListRecent(10)
 	if err != nil || len(recent) != 0 {
 		t.Fatalf("recent monitors after clear = %#v, err = %v", recent, err)
+	}
+}
+
+func TestOnlineWaitDeadline(t *testing.T) {
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	minimum := now.Add(spugOnlineWaitMin).Format(time.RFC3339)
+	if got := onlineWaitDeadline("", now); got != minimum {
+		t.Fatalf("empty deadline = %q, want %q", got, minimum)
+	}
+	if got := onlineWaitDeadline(now.Add(time.Minute).Format(time.RFC3339), now); got != minimum {
+		t.Fatalf("short deadline = %q, want %q", got, minimum)
+	}
+	later := now.Add(10 * time.Minute).Format(time.RFC3339)
+	if got := onlineWaitDeadline(later, now); got != later {
+		t.Fatalf("later deadline = %q, want %q", got, later)
+	}
+}
+
+func TestReleaseNeedsOnlineWait(t *testing.T) {
+	item := domain.SpugReleaseMonitor{
+		ServiceNames: []string{"ad-web"},
+		Addresses:    []string{"10.0.0.1:8080"},
+	}
+	if !releaseNeedsOnlineWait(item) {
+		t.Fatal("release with service and address should wait online")
+	}
+	item.Addresses = nil
+	if releaseNeedsOnlineWait(item) {
+		t.Fatal("release without addresses should not wait online")
+	}
+}
+
+func TestAdvanceBatchPlanAfterRelease(t *testing.T) {
+	store, err := repository.Open(filepath.Join(t.TempDir(), "spug-batch.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	envID, err := store.CreateEnvironment(domain.Environment{
+		Name: "ERP-PRO", Version: "2.x", ServerURL: "http://nacos:8848",
+		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT", Parallel: 8, Enabled: true,
+		BatchPlan: domain.BatchPlan{
+			"ad-web": [][]string{{"10.0.0.1:8080"}, {"10.0.0.2:8080"}},
+		},
+		BatchPlanState: domain.BatchPlanState{
+			"ad-web": {CurrentGroup: 1, Phase: batchPhaseOfflined},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create environment: %v", err)
+	}
+	service := &OperationService{store: store}
+	if err := service.advanceBatchPlanAfterRelease(envID, []string{"ad-web"}, []string{"10.0.0.1:8080"}); err != nil {
+		t.Fatalf("advance batch plan: %v", err)
+	}
+	env, err := store.GetEnvironment(envID)
+	if err != nil {
+		t.Fatalf("get environment: %v", err)
+	}
+	state := env.BatchPlanState["ad-web"]
+	if state.CurrentGroup != 2 || state.Phase != batchPhaseIdle {
+		t.Fatalf("batch state = %+v, want group 2 idle", state)
 	}
 }

@@ -11,10 +11,16 @@ import (
 	"time"
 
 	"nacos-switch-backend/internal/domain"
+	"nacos-switch-backend/internal/nacos"
 	"nacos-switch-backend/internal/repository"
 )
 
-const spugMonitorWorkerInterval = time.Second
+const (
+	spugMonitorWorkerInterval  = time.Second
+	restoreStatusWaitingOnline = "waiting_online"
+	restoreStatusOnlineTimeout = "online_timeout"
+	spugOnlineWaitMin          = 5 * time.Minute
+)
 
 // SpugMonitorService 轮询 Spug 发布状态并在成功后恢复 nginx 注释。
 type SpugMonitorService struct {
@@ -179,6 +185,11 @@ func (m *SpugMonitorService) pollOne(ctx context.Context, item domain.SpugReleas
 	now := time.Now()
 	item.Attempts++
 	item.LastPollAt = now.UTC().Format(time.RFC3339)
+	if item.ReleaseStatus == "success" && item.RestoreStatus == restoreStatusWaitingOnline {
+		m.pollOnlineWait(ctx, &item, now)
+		m.save(item)
+		return
+	}
 	request, err := m.spug.Request(ctx, item.RequestID)
 	if err != nil {
 		item.LastError = err.Error()
@@ -199,8 +210,7 @@ func (m *SpugMonitorService) pollOne(ctx context.Context, item domain.SpugReleas
 	case "success":
 		item.ReleaseStatus = "success"
 		item.LastError = ""
-		m.restore(&item)
-		item.FinishedAt = now.UTC().Format(time.RFC3339)
+		m.startOnlineWait(ctx, &item, now)
 	case "failed":
 		item.ReleaseStatus = "failed"
 		item.RestoreStatus = "skipped"
@@ -214,6 +224,114 @@ func (m *SpugMonitorService) pollOne(ctx context.Context, item domain.SpugReleas
 		}
 	}
 	m.save(item)
+}
+
+func (m *SpugMonitorService) startOnlineWait(
+	ctx context.Context,
+	item *domain.SpugReleaseMonitor,
+	now time.Time,
+) {
+	if !releaseNeedsOnlineWait(*item) {
+		m.finishRelease(item, now)
+		return
+	}
+	item.DeadlineAt = onlineWaitDeadline(item.DeadlineAt, now)
+	online, err := m.releaseAddressesOnline(ctx, *item)
+	if err != nil {
+		item.RestoreStatus = restoreStatusWaitingOnline
+		item.LastError = err.Error()
+		return
+	}
+	if !online {
+		item.RestoreStatus = restoreStatusWaitingOnline
+		item.LastError = ""
+		return
+	}
+	item.LastError = ""
+	m.finishRelease(item, now)
+}
+
+func (m *SpugMonitorService) pollOnlineWait(
+	ctx context.Context,
+	item *domain.SpugReleaseMonitor,
+	now time.Time,
+) {
+	if monitorExpired(*item, now) {
+		item.RestoreStatus = restoreStatusOnlineTimeout
+		item.LastError = "等待服务上线超时，未恢复 nginx 注释"
+		item.FinishedAt = now.UTC().Format(time.RFC3339)
+		return
+	}
+	online, err := m.releaseAddressesOnline(ctx, *item)
+	if err != nil {
+		item.LastError = err.Error()
+		return
+	}
+	if !online {
+		item.LastError = ""
+		return
+	}
+	item.LastError = ""
+	m.finishRelease(item, now)
+}
+
+func (m *SpugMonitorService) finishRelease(item *domain.SpugReleaseMonitor, now time.Time) {
+	m.restore(item)
+	if item.RestoreStatus != "failed" && m.operations != nil && releaseNeedsOnlineWait(*item) {
+		if err := m.operations.advanceBatchPlanAfterRelease(item.EnvID, item.ServiceNames, item.Addresses); err != nil {
+			log.Printf("advance batch plan after release failed, request=%d: %v", item.RequestID, err)
+		}
+	}
+	item.FinishedAt = now.UTC().Format(time.RFC3339)
+}
+
+func releaseNeedsOnlineWait(item domain.SpugReleaseMonitor) bool {
+	return len(item.Addresses) > 0 && len(uniqueStrings(item.ServiceNames)) > 0
+}
+
+func onlineWaitDeadline(current string, now time.Time) string {
+	minimum := now.Add(spugOnlineWaitMin).UTC()
+	existing := parseMonitorTime(current)
+	if existing.After(minimum) {
+		return current
+	}
+	return minimum.Format(time.RFC3339)
+}
+
+func (m *SpugMonitorService) releaseAddressesOnline(
+	ctx context.Context,
+	item domain.SpugReleaseMonitor,
+) (bool, error) {
+	if len(item.Addresses) == 0 {
+		return true, nil
+	}
+	serviceNames := uniqueStrings(item.ServiceNames)
+	if len(serviceNames) == 0 {
+		return true, nil
+	}
+	env, err := m.store.GetEnvironment(item.EnvID)
+	if err != nil {
+		return false, fmt.Errorf("load environment failed: %w", err)
+	}
+	client := nacos.New(env, 30*time.Second)
+	online := make(map[string]bool)
+	for _, serviceName := range serviceNames {
+		instances, err := client.ListInstances(ctx, serviceName)
+		if err != nil {
+			return false, fmt.Errorf("list instances failed, service=%s: %w", serviceName, err)
+		}
+		for _, instance := range instances {
+			if instance.Enabled {
+				online[instanceAddress(instance.IP, instance.Port)] = true
+			}
+		}
+	}
+	for _, address := range item.Addresses {
+		if !online[strings.TrimSpace(address)] {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (m *SpugMonitorService) save(item domain.SpugReleaseMonitor) {

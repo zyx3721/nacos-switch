@@ -457,7 +457,7 @@ func (s *Store) CleanupBefore(cutoff string) error {
 		`DELETE FROM operation WHERE started_at < ?`,
 		`DELETE FROM audit_log WHERE at < ?`,
 		`DELETE FROM agent_task WHERE created_at < ?`,
-		`DELETE FROM spug_release_monitor WHERE release_status<>'monitoring' AND updated_at < ?`,
+		`DELETE FROM spug_release_monitor WHERE updated_at < ? AND NOT (release_status='monitoring' OR (release_status='success' AND restore_status='waiting_online'))`,
 	}
 	for _, statement := range statements {
 		if _, err := tx.Exec(statement, cutoff); err != nil {

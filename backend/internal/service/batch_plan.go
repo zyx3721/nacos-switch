@@ -254,6 +254,56 @@ func NextBatchPlanState(plan domain.BatchPlan, state domain.BatchPlanState, serv
 	return result
 }
 
+// BatchPlanReleaseSelections 返回本次发布完整覆盖且当前已下线的批次。
+func BatchPlanReleaseSelections(plan domain.BatchPlan, state domain.BatchPlanState, serviceNames, addresses []string) map[string]int {
+	selections := make(map[string]int)
+	if len(plan) == 0 || len(addresses) == 0 {
+		return selections
+	}
+	names := make(map[string]bool, len(serviceNames))
+	for _, serviceName := range serviceNames {
+		serviceName = strings.TrimSpace(serviceName)
+		if serviceName != "" {
+			names[serviceName] = true
+		}
+	}
+	addressSet := make(map[string]bool, len(addresses))
+	for _, address := range addresses {
+		address = strings.TrimSpace(address)
+		if address != "" {
+			addressSet[address] = true
+		}
+	}
+	for serviceName, groups := range plan {
+		if len(names) > 0 && !names[serviceName] {
+			continue
+		}
+		current := state[serviceName]
+		if current.Phase != batchPhaseOfflined {
+			continue
+		}
+		groupIndex := currentGroup(current, len(groups))
+		if groupIndex < 1 || groupIndex > len(groups) {
+			continue
+		}
+		group := groups[groupIndex-1]
+		if len(group) == 0 {
+			continue
+		}
+		covered := true
+		for _, address := range group {
+			if !addressSet[strings.TrimSpace(address)] {
+				covered = false
+				break
+			}
+		}
+		if covered {
+			selections[serviceName] = groupIndex
+		}
+	}
+	return selections
+}
+
 func batchGroupState(state domain.BatchGroupState, groupIndex, total int) string {
 	current := currentGroup(state, total)
 	if groupIndex < current {
