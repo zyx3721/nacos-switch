@@ -289,6 +289,13 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 		if instance.Enabled && env.SpugRequireOffline {
 			return SpugPreviewResult{}, fmt.Errorf("服务 %s 的实例 %s 仍在线，请先下线后再创建发布申请", instance.ServiceName, instanceAddress(instance.IP, instance.Port))
 		}
+		operationID, err := s.store.FindActiveOfflineOperationForInstance(envID, instance.ServiceName, instance.IP, instance.Port)
+		if err == nil {
+			return SpugPreviewResult{}, fmt.Errorf("服务 %s 的实例 %s 正在处理下线操作（批次 #%d），请等待下线完成后再创建发布申请", instance.ServiceName, instanceAddress(instance.IP, instance.Port), operationID)
+		}
+		if !errors.Is(err, repository.ErrNotFound) {
+			return SpugPreviewResult{}, fmt.Errorf("检查实例下线操作失败: %w", err)
+		}
 	}
 	client, info, err := s.client(ctx)
 	if err != nil {

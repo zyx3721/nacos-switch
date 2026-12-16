@@ -134,6 +134,23 @@ func (s *Store) SkipOperationVerify(id int64, message string) error {
 	return err
 }
 
+// FindActiveOfflineOperationForInstance 查找包含指定实例的运行中下线批次。
+func (s *Store) FindActiveOfflineOperationForInstance(envID int64, serviceName, ip string, port int) (int64, error) {
+	var operationID int64
+	err := s.db.QueryRow(`SELECT o.id FROM operation o
+		JOIN operation_item i ON i.operation_id=o.id
+		WHERE o.env_id=? AND o.action='offline' AND o.status='running'
+			AND i.service_name=? AND i.ip=? AND i.port=?
+		ORDER BY o.id DESC LIMIT 1`, envID, serviceName, ip, port).Scan(&operationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	return operationID, nil
+}
+
 // UpdateOperationItemVerify 保存单实例检查结果。
 func (s *Store) UpdateOperationItemVerify(id int64, result, message string, round int, path string) error {
 	_, err := s.db.Exec(`UPDATE operation_item SET verify_result=?,verify_message=?,verify_round=?,verify_path=? WHERE id=?`,

@@ -141,6 +141,48 @@ func TestPreviewAndCreateRelease(t *testing.T) {
 	}
 }
 
+func TestPreviewBlocksInstanceProcessingOffline(t *testing.T) {
+	store, err := repository.Open(filepath.Join(t.TempDir(), "spug-offline.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	cipher, err := security.NewCipher("test-secret")
+	if err != nil {
+		t.Fatalf("cipher: %v", err)
+	}
+	appID := int64(1)
+	envID, err := store.CreateEnvironment(domain.Environment{
+		Name: "ERP-PRO", Version: "2.x", ServerURL: "http://nacos:8848",
+		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
+		Parallel: 8, Enabled: true,
+		SpugAppID:     &appID,
+		SpugDeployMap: map[string]int64{"ad-server": 12},
+	})
+	if err != nil {
+		t.Fatalf("create environment: %v", err)
+	}
+	operationID, err := store.CreateOperation(domain.Operation{EnvID: envID, Action: "offline", Total: 1})
+	if err != nil {
+		t.Fatalf("create offline operation: %v", err)
+	}
+	if _, err := store.AddOperationItem(domain.OperationItem{
+		OperationID: operationID,
+		ServiceName: "ad-server",
+		IP:          "172.18.0.168",
+		Port:        10102,
+	}); err != nil {
+		t.Fatalf("add operation item: %v", err)
+	}
+	service := NewSpugService(store, cipher)
+	_, err = service.Preview(context.Background(), envID, []nacos.Instance{
+		{ServiceName: "ad-server", IP: "172.18.0.168", Port: 10102, Cluster: "DEFAULT"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "正在处理下线操作") {
+		t.Fatalf("preview error = %v, want active offline block", err)
+	}
+}
+
 func TestCreateReleaseAutoExecuteUsesFullMode(t *testing.T) {
 	server := newServiceSpugServer(t)
 	store, err := repository.Open(filepath.Join(t.TempDir(), "spug-execute.db"))

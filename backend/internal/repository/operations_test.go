@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -113,6 +114,43 @@ func TestAddOperationItemReturnsID(t *testing.T) {
 	}
 	if items[0].ID != itemID {
 		t.Fatalf("stored item id = %d, want %d", items[0].ID, itemID)
+	}
+}
+
+func TestFindActiveOfflineOperationForInstance(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "operation-active-offline.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+
+	operationID, err := store.CreateOperation(domain.Operation{EnvID: 1, Action: "offline", Total: 1})
+	if err != nil {
+		t.Fatalf("create operation: %v", err)
+	}
+	if _, err := store.AddOperationItem(domain.OperationItem{
+		OperationID: operationID,
+		ServiceName: "demo-service",
+		IP:          "10.0.0.1",
+		Port:        8080,
+	}); err != nil {
+		t.Fatalf("add operation item: %v", err)
+	}
+	foundID, err := store.FindActiveOfflineOperationForInstance(1, "demo-service", "10.0.0.1", 8080)
+	if err != nil {
+		t.Fatalf("find active offline operation: %v", err)
+	}
+	if foundID != operationID {
+		t.Fatalf("operation id = %d, want %d", foundID, operationID)
+	}
+	if _, err := store.FindActiveOfflineOperationForInstance(2, "demo-service", "10.0.0.1", 8080); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other env error = %v, want ErrNotFound", err)
+	}
+	if err := store.FinishOperation(operationID, 1, 0, 0, "success", "done"); err != nil {
+		t.Fatalf("finish operation: %v", err)
+	}
+	if _, err := store.FindActiveOfflineOperationForInstance(1, "demo-service", "10.0.0.1", 8080); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("finished operation error = %v, want ErrNotFound", err)
 	}
 }
 
