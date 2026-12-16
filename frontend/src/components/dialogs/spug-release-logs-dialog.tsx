@@ -118,9 +118,11 @@ export function SpugReleaseLogsDialog({
                       日志内容较大，已按单主机 512 KB、单次 2 MB 截断
                     </div>
                   ) : null}
-                  {outputs.map(output => (
-                    <LogOutputPanel key={output.key} output={output} />
-                  ))}
+                  <div className="ns-scroll-visible flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
+                    {outputs.map(output => (
+                      <LogOutputPanel key={output.key} output={output} />
+                    ))}
+                  </div>
                 </>
               )}
             </div>
@@ -171,7 +173,7 @@ function LogOutputPanel({ output }: { output: SpugReleaseLogItem }) {
     if (element) element.scrollTop = element.scrollHeight;
   }, [output.data]);
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ns-border)]">
+    <div className="flex h-[calc(50%_-_0.375rem)] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-[var(--ns-border)]">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-3 py-2 text-xs">
         <span className="font-medium text-[var(--ns-text)]">{output.title || output.key}</span>
         {output.key === 'local' ? <Badge tone="purple">构建</Badge> : null}
