@@ -1,7 +1,13 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, ArrowLeft, RefreshCw } from 'lucide-react';
-import { monitorStatusLabel, monitorTone, spugRequestTone } from '@/lib/spug';
+import {
+  monitorStatusLabel,
+  monitorTone,
+  restoreStatusLabel,
+  restoreTone,
+  spugRequestTone,
+} from '@/lib/spug';
 import { parseTerminalLog, type TerminalLogStyle } from '@/lib/terminal-log';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { SpugLogo } from '@/components/SpugLogo';
@@ -70,12 +76,41 @@ export function SpugReleaseLogsDialog({
             <SpugLogo size={20} className="text-[var(--ns-accent-strong)]" />
             <DialogTitle>发布日志 #{requestId}</DialogTitle>
             {logs.data ? (
-              <Badge tone={spugRequestTone(logs.data.status)}>{logs.data.statusLabel}</Badge>
+              <AppTooltip
+                label={`Spug 发布申请状态：${logs.data.statusLabel}`}
+                wrap
+                wrapAlign="center"
+                alignText="center"
+                maxWidth={320}
+              >
+                <Badge tone={spugRequestTone(logs.data.status)}>{logs.data.statusLabel}</Badge>
+              </AppTooltip>
             ) : null}
             {logs.data?.releaseStatus ? (
-              <Badge tone={monitorTone(logs.data.releaseStatus)}>
-                {monitorStatusLabel(logs.data.releaseStatus)}
-              </Badge>
+              <AppTooltip
+                label={`发布联动监控状态：${monitorStatusLabel(logs.data.releaseStatus)}`}
+                wrap
+                wrapAlign="center"
+                alignText="center"
+                maxWidth={320}
+              >
+                <Badge tone={monitorTone(logs.data.releaseStatus)}>
+                  {monitorStatusLabel(logs.data.releaseStatus)}
+                </Badge>
+              </AppTooltip>
+            ) : null}
+            {logs.data?.restoreStatus ? (
+              <AppTooltip
+                label={`nginx 恢复状态：${restoreStatusLabel(logs.data.restoreStatus)}`}
+                wrap
+                wrapAlign="center"
+                alignText="center"
+                maxWidth={320}
+              >
+                <Badge tone={restoreTone(logs.data.restoreStatus)}>
+                  {restoreStatusLabel(logs.data.restoreStatus)}
+                </Badge>
+              </AppTooltip>
             ) : null}
           </div>
           <DialogDescription>

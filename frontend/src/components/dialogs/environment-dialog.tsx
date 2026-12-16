@@ -382,7 +382,10 @@ export function EnvironmentDialog({
                   </span>
                 </div>
               </FormRow>
-              <FormRow label="发布监控">
+              <FormRow
+                label="发布监控"
+                hint="自动执行后按此频率查询 Spug 发布状态与日志；发布成功后继续轮询 Nacos，等待本批实例全部上线后再恢复 nginx。Spug 成功后至少保留 5 分钟等待窗口。"
+              >
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-2 text-xs text-[var(--ns-text-muted)]">
                     轮询间隔
@@ -414,9 +417,6 @@ export function EnvironmentDialog({
                     </span>
                     分钟
                   </label>
-                  <span className="text-xs text-[var(--ns-text-muted)]">
-                    自动执行后按此频率查询 Spug 发布状态与日志
-                  </span>
                 </div>
               </FormRow>
             </>
