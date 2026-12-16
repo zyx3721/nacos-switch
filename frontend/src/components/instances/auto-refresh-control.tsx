@@ -18,7 +18,7 @@ export function InstanceAutoRefreshControl({
 }) {
   const failed = Boolean(error && hasData);
   return (
-    <div className="flex h-10 items-center gap-2 rounded-lg border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-3 text-xs text-[var(--ns-text-muted)]">
+    <div className="flex h-10 items-center gap-2 rounded-lg border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-3 text-xs text-[var(--ns-text)]">
       <Switch checked={enabled} onChange={onChange} label="自动刷新实例" />
       <span className="whitespace-nowrap">自动刷新</span>
       {failed ? (
