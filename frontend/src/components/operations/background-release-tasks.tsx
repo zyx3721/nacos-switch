@@ -31,7 +31,8 @@ export function BackgroundReleaseTasks({
   const ordered = [...items].sort((left, right) => {
     const leftActive = isReleaseMonitorActive(left) ? 0 : 1;
     const rightActive = isReleaseMonitorActive(right) ? 0 : 1;
-    return leftActive - rightActive || left.id - right.id;
+    if (leftActive !== rightActive) return leftActive - rightActive;
+    return leftActive === 0 ? left.id - right.id : right.id - left.id;
   });
   return (
     <div className="space-y-2.5">
