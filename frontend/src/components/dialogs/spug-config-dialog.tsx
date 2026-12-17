@@ -25,6 +25,7 @@ type Form = {
   version: 'auto' | '3.x' | '4.x';
   enabled: boolean;
   cacheMinutes: number;
+  requestTimeoutSec: number;
 };
 
 const emptyForm: Form = {
@@ -34,6 +35,7 @@ const emptyForm: Form = {
   version: 'auto',
   enabled: false,
   cacheMinutes: 60,
+  requestTimeoutSec: 60,
 };
 
 function formatLocalTime(value: string): string {
@@ -79,6 +81,7 @@ export function SpugConfigDialog({
           : 'auto',
       enabled: config.data.enabled,
       cacheMinutes: config.data.cacheMinutes ?? 60,
+      requestTimeoutSec: config.data.requestTimeoutSec ?? 60,
     });
     setLoaded(true);
   }, [open, config.data, loaded]);
@@ -117,6 +120,10 @@ export function SpugConfigDialog({
     }
     if (form.cacheMinutes < 1 || form.cacheMinutes > 1440) {
       toast.error('缓存时长必须在 1-1440 分钟之间');
+      return false;
+    }
+    if (form.requestTimeoutSec < 5 || form.requestTimeoutSec > 300) {
+      toast.error('请求超时必须在 5-300 秒之间');
       return false;
     }
     return true;
@@ -219,6 +226,24 @@ export function SpugConfigDialog({
                   ? Math.trunc(form.cacheMinutes)
                   : 60;
                 update('cacheMinutes', Math.min(1440, Math.max(1, value)));
+              }}
+            />
+          </FormRow>
+          <FormRow
+            label="请求超时"
+            hint="单次 Spug HTTP 请求的超时秒数，范围为：5-300，默认 60；版本列表需实时执行 git 操作，仓库较慢时可适当调大"
+          >
+            <Input
+              type="number"
+              min={5}
+              max={300}
+              value={form.requestTimeoutSec}
+              onChange={event => update('requestTimeoutSec', Number(event.target.value))}
+              onBlur={() => {
+                const value = Number.isFinite(form.requestTimeoutSec)
+                  ? Math.trunc(form.requestTimeoutSec)
+                  : 60;
+                update('requestTimeoutSec', Math.min(300, Math.max(5, value)));
               }}
             />
           </FormRow>

@@ -9,6 +9,15 @@ import (
 	"testing"
 )
 
+func TestClientRequestTimeout(t *testing.T) {
+	if got := NewClient(Config{}).RequestTimeoutSeconds(); got != DefaultRequestTimeoutSeconds {
+		t.Fatalf("default timeout = %d, want %d", got, DefaultRequestTimeoutSeconds)
+	}
+	if got := NewClient(Config{TimeoutSec: 120}).RequestTimeoutSeconds(); got != 120 {
+		t.Fatalf("custom timeout = %d, want 120", got)
+	}
+}
+
 func TestPingDetects3xAndListsResources(t *testing.T) {
 	server := newTestServer(t, false)
 	client := NewClient(Config{BaseURL: server.URL, Username: "admin", Password: "secret", Version: "auto"})

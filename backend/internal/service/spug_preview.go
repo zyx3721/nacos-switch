@@ -272,7 +272,7 @@ func (s *SpugService) loadPreviewVersions(ctx context.Context, client *spug.Clie
 	for position, target := range targets {
 		key := strconv.FormatInt(target.deployID, 10)
 		if fetched[position].err != nil {
-			message := spugVersionErrorMessage(fetched[position].err)
+			message := spugVersionErrorMessage(fetched[position].err, client.RequestTimeoutSeconds())
 			versionErrors[key] = message
 			for _, serviceName := range target.serviceNames {
 				warnings = append(warnings, fmt.Sprintf("服务 %s 获取发布版本失败: %s", serviceName, message))
@@ -289,10 +289,10 @@ func (s *SpugService) loadPreviewVersions(ctx context.Context, client *spug.Clie
 	return versions, versionErrors, warnings
 }
 
-func spugVersionErrorMessage(err error) string {
+func spugVersionErrorMessage(err error, timeoutSec int) string {
 	var timeout interface{ Timeout() bool }
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
-		return fmt.Sprintf("Spug 响应超时（%d 秒），首次加载版本可能较慢，请点击重新加载", spug.RequestTimeoutSeconds)
+		return fmt.Sprintf("Spug 响应超时（%d 秒），首次加载版本可能较慢，请点击重新加载", timeoutSec)
 	}
 	return err.Error()
 }

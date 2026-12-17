@@ -56,7 +56,7 @@ func AuditPlatformLabel(platform string) string {
 
 // SpugConnectionChangeItems 生成 Spug 连接配置的变更项，按配置表单顺序排列。
 func SpugConnectionChangeItems(before, after domain.SpugConfig) []string {
-	changes := make([]string, 0, 5)
+	changes := make([]string, 0, 6)
 	if before.BaseURL != after.BaseURL {
 		changes = append(changes, "Spug 地址")
 	}
@@ -72,6 +72,9 @@ func SpugConnectionChangeItems(before, after domain.SpugConfig) []string {
 	if before.CacheMinutes != after.CacheMinutes {
 		changes = append(changes, "缓存时长")
 	}
+	if before.RequestTimeoutSec != after.RequestTimeoutSec {
+		changes = append(changes, "请求超时")
+	}
 	if before.Enabled != after.Enabled {
 		changes = append(changes, "启用")
 	}
@@ -79,9 +82,9 @@ func SpugConnectionChangeItems(before, after domain.SpugConfig) []string {
 }
 
 // SpugConnectionAuditDetail 生成 Spug 连接配置更新的审计详情。
-func SpugConnectionAuditDetail(changes []string, version string, cacheMinutes int) string {
-	return fmt.Sprintf("Spug 连接配置已更新：%s已修改（版本：%s，缓存：%d 分钟）",
-		strings.Join(changes, "、"), version, cacheMinutes)
+func SpugConnectionAuditDetail(changes []string, version string, cacheMinutes int, requestTimeoutSec int) string {
+	return fmt.Sprintf("Spug 连接配置已更新：%s已修改（版本：%s，缓存：%d 分钟，请求超时：%d 秒）",
+		strings.Join(changes, "、"), version, cacheMinutes, requestTimeoutSec)
 }
 
 // AgentBinarySizeText 将字节数格式化为审计文案使用的可读大小。

@@ -17,6 +17,39 @@ import (
 	"nacos-switch-backend/internal/spug"
 )
 
+func TestResolveSpugRequestTimeout(t *testing.T) {
+	stored := domain.SpugConfig{RequestTimeoutSec: 90}
+	cases := []struct {
+		name    string
+		input   int
+		stored  domain.SpugConfig
+		want    int
+		wantErr bool
+	}{
+		{name: "input wins", input: 120, stored: stored, want: 120},
+		{name: "fallback to stored", input: 0, stored: stored, want: 90},
+		{name: "fallback to default", input: 0, stored: domain.SpugConfig{}, want: 60},
+		{name: "too small", input: 4, stored: stored, wantErr: true},
+		{name: "negative", input: -1, stored: stored, wantErr: true},
+		{name: "too large", input: 301, stored: stored, wantErr: true},
+	}
+	for _, item := range cases {
+		got, err := resolveSpugRequestTimeout(item.input, item.stored)
+		if item.wantErr {
+			if err == nil {
+				t.Fatalf("%s: expected error", item.name)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", item.name, err)
+		}
+		if got != item.want {
+			t.Fatalf("%s: got %d, want %d", item.name, got, item.want)
+		}
+	}
+}
+
 func TestBuildHostIndexMatchesMultipleAddressFields(t *testing.T) {
 	index := buildHostIndex([]spug.Host{
 		{ID: 1, Name: "web-1", Hostname: "10.0.0.1", PrivateIPAddress: []any{"10.0.0.11"}},

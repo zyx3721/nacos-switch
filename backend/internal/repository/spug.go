@@ -10,14 +10,14 @@ import (
 
 // GetSpugConfig 读取全局 Spug 连接配置。
 func (s *Store) GetSpugConfig() (domain.SpugConfig, error) {
-	row := s.db.QueryRow(`SELECT base_url,username,password_cipher,version,enabled,cache_minutes,last_check_at,updated_at
+	row := s.db.QueryRow(`SELECT base_url,username,password_cipher,version,enabled,cache_minutes,request_timeout_sec,last_check_at,updated_at
 		FROM spug_config WHERE id=1`)
 	var cfg domain.SpugConfig
 	var enabled int
 	err := row.Scan(&cfg.BaseURL, &cfg.Username, &cfg.PasswordCipher,
-		&cfg.Version, &enabled, &cfg.CacheMinutes, &cfg.LastCheckAt, &cfg.UpdatedAt)
+		&cfg.Version, &enabled, &cfg.CacheMinutes, &cfg.RequestTimeoutSec, &cfg.LastCheckAt, &cfg.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.SpugConfig{Version: "auto", CacheMinutes: 60}, nil
+		return domain.SpugConfig{Version: "auto", CacheMinutes: 60, RequestTimeoutSec: 60}, nil
 	}
 	if err != nil {
 		return domain.SpugConfig{}, err
@@ -25,6 +25,9 @@ func (s *Store) GetSpugConfig() (domain.SpugConfig, error) {
 	cfg.Enabled = IntBool(enabled)
 	if cfg.CacheMinutes <= 0 {
 		cfg.CacheMinutes = 60
+	}
+	if cfg.RequestTimeoutSec <= 0 {
+		cfg.RequestTimeoutSec = 60
 	}
 	cfg.HasPassword = cfg.PasswordCipher != ""
 	return cfg, nil
@@ -35,18 +38,22 @@ func (s *Store) SaveSpugConfig(cfg domain.SpugConfig) error {
 	if cfg.CacheMinutes <= 0 {
 		cfg.CacheMinutes = 60
 	}
+	if cfg.RequestTimeoutSec <= 0 {
+		cfg.RequestTimeoutSec = 60
+	}
 	now := Now()
 	_, err := s.db.Exec(`INSERT INTO spug_config
-		(id,base_url,username,password_cipher,version,enabled,cache_minutes,last_check_at,updated_at)
-		VALUES(1,?,?,?,?,?,?,?,?)
+		(id,base_url,username,password_cipher,version,enabled,cache_minutes,request_timeout_sec,last_check_at,updated_at)
+		VALUES(1,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 		base_url=excluded.base_url,username=excluded.username,
 		password_cipher=excluded.password_cipher,
 		version=excluded.version,enabled=excluded.enabled,cache_minutes=excluded.cache_minutes,
+		request_timeout_sec=excluded.request_timeout_sec,
 		last_check_at=excluded.last_check_at,
 		updated_at=excluded.updated_at`,
 		cfg.BaseURL, cfg.Username, cfg.PasswordCipher,
-		cfg.Version, BoolInt(cfg.Enabled), cfg.CacheMinutes, cfg.LastCheckAt, now)
+		cfg.Version, BoolInt(cfg.Enabled), cfg.CacheMinutes, cfg.RequestTimeoutSec, cfg.LastCheckAt, now)
 	return err
 }
 

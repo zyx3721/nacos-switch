@@ -69,15 +69,16 @@ type Environment struct {
 
 // SpugConfig 是保存到 SQLite 的 Spug 连接配置。
 type SpugConfig struct {
-	BaseURL        string `json:"baseUrl"`
-	Username       string `json:"username"`
-	PasswordCipher string `json:"-"`
-	Version        string `json:"version"`
-	Enabled        bool   `json:"enabled"`
-	CacheMinutes   int    `json:"cacheMinutes"`
-	HasPassword    bool   `json:"hasPassword"`
-	LastCheckAt    string `json:"lastCheckAt"`
-	UpdatedAt      string `json:"updatedAt"`
+	BaseURL           string `json:"baseUrl"`
+	Username          string `json:"username"`
+	PasswordCipher    string `json:"-"`
+	Version           string `json:"version"`
+	Enabled           bool   `json:"enabled"`
+	CacheMinutes      int    `json:"cacheMinutes"`
+	RequestTimeoutSec int    `json:"requestTimeoutSec"`
+	HasPassword       bool   `json:"hasPassword"`
+	LastCheckAt       string `json:"lastCheckAt"`
+	UpdatedAt         string `json:"updatedAt"`
 }
 
 // SpugReleaseLink 记录一次 Nacos 批次与 Spug 发布申请的关联。

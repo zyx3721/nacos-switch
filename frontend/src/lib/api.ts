@@ -61,6 +61,7 @@ export type SpugConfig = {
   version: 'auto' | '3.x' | '4.x' | string;
   enabled: boolean;
   cacheMinutes: number;
+  requestTimeoutSec: number;
   hasPassword: boolean;
   lastCheckAt: string;
   updatedAt: string;

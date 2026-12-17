@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,12 +20,13 @@ import (
 
 // SpugConnectionInput 是保存或测试 Spug 连接的入参。
 type SpugConnectionInput struct {
-	BaseURL      string
-	Username     string
-	Password     string
-	Version      string
-	Enabled      bool
-	CacheMinutes int
+	BaseURL           string
+	Username          string
+	Password          string
+	Version           string
+	Enabled           bool
+	CacheMinutes      int
+	RequestTimeoutSec int
 }
 
 // SpugService 负责 Spug 连接、主机匹配与发布申请编排。
@@ -83,6 +85,10 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 	if cacheMinutes < 1 || cacheMinutes > 1440 {
 		return errors.New("Spug 缓存时长必须在 1-1440 分钟之间")
 	}
+	requestTimeoutSec, err := resolveSpugRequestTimeout(input.RequestTimeoutSec, existing)
+	if err != nil {
+		return err
+	}
 	passwordCipher := existing.PasswordCipher
 	if input.Password != "" && input.Password != "******" {
 		encrypted, err := s.cipher.Encrypt(input.Password)
@@ -92,13 +98,14 @@ func (s *SpugService) SaveConnection(input SpugConnectionInput) error {
 		passwordCipher = encrypted
 	}
 	cfg := domain.SpugConfig{
-		BaseURL:        baseURL,
-		Username:       username,
-		PasswordCipher: passwordCipher,
-		Version:        strings.ToLower(strings.TrimSpace(input.Version)),
-		Enabled:        input.Enabled,
-		CacheMinutes:   cacheMinutes,
-		LastCheckAt:    existing.LastCheckAt,
+		BaseURL:           baseURL,
+		Username:          username,
+		PasswordCipher:    passwordCipher,
+		Version:           strings.ToLower(strings.TrimSpace(input.Version)),
+		Enabled:           input.Enabled,
+		CacheMinutes:      cacheMinutes,
+		RequestTimeoutSec: requestTimeoutSec,
+		LastCheckAt:       existing.LastCheckAt,
 	}
 	if cfg.Version != "3.x" && cfg.Version != "4.x" {
 		cfg.Version = "auto"
@@ -399,6 +406,7 @@ func (s *SpugService) client(ctx context.Context) (*spug.Client, spug.VersionInf
 		connection.Username,
 		connection.Password,
 		connection.Version,
+		strconv.Itoa(connection.TimeoutSec),
 	}, "\x00")
 	ttl := time.Duration(cfg.CacheMinutes) * time.Minute
 	if ttl <= 0 {
@@ -459,10 +467,30 @@ func (s *SpugService) connectionConfig(input SpugConnectionInput) (spug.Config, 
 	if version == "" {
 		version = stored.Version
 	}
+	requestTimeoutSec, err := resolveSpugRequestTimeout(input.RequestTimeoutSec, stored)
+	if err != nil {
+		return spug.Config{}, err
+	}
 	return spug.NormalizeConfig(spug.Config{
-		BaseURL:  baseURL,
-		Username: username,
-		Password: password,
-		Version:  version,
+		BaseURL:    baseURL,
+		Username:   username,
+		Password:   password,
+		Version:    version,
+		TimeoutSec: requestTimeoutSec,
 	}), nil
+}
+
+// resolveSpugRequestTimeout 解析 Spug 请求超时秒数，未指定时沿用已保存值或默认 60 秒。
+func resolveSpugRequestTimeout(input int, stored domain.SpugConfig) (int, error) {
+	timeout := input
+	if timeout == 0 {
+		timeout = stored.RequestTimeoutSec
+		if timeout <= 0 {
+			timeout = spug.DefaultRequestTimeoutSeconds
+		}
+	}
+	if timeout < 5 || timeout > 300 {
+		return 0, errors.New("Spug 请求超时必须在 5-300 秒之间")
+	}
+	return timeout, nil
 }

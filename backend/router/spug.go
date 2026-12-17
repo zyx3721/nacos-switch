@@ -13,12 +13,13 @@ import (
 )
 
 type spugConnectionRequest struct {
-	BaseURL      string `json:"baseUrl"`
-	Username     string `json:"username"`
-	Password     string `json:"password"`
-	Version      string `json:"version"`
-	Enabled      bool   `json:"enabled"`
-	CacheMinutes int    `json:"cacheMinutes"`
+	BaseURL           string `json:"baseUrl"`
+	Username          string `json:"username"`
+	Password          string `json:"password"`
+	Version           string `json:"version"`
+	Enabled           bool   `json:"enabled"`
+	CacheMinutes      int    `json:"cacheMinutes"`
+	RequestTimeoutSec int    `json:"requestTimeoutSec"`
 }
 
 type spugPreviewRequest struct {
@@ -59,12 +60,13 @@ func (a *App) saveSpugConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.spug.SaveConnection(service.SpugConnectionInput{
-		BaseURL:      request.BaseURL,
-		Username:     request.Username,
-		Password:     request.Password,
-		Version:      request.Version,
-		Enabled:      request.Enabled,
-		CacheMinutes: request.CacheMinutes,
+		BaseURL:           request.BaseURL,
+		Username:          request.Username,
+		Password:          request.Password,
+		Version:           request.Version,
+		Enabled:           request.Enabled,
+		CacheMinutes:      request.CacheMinutes,
+		RequestTimeoutSec: request.RequestTimeoutSec,
 	}); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -76,7 +78,7 @@ func (a *App) saveSpugConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if changes := service.SpugConnectionChangeItems(before, cfg); len(changes) > 0 {
 		a.recordAudit(r, service.AuditModuleSpug, "更新 Spug 连接配置", cfg.BaseURL,
-			service.SpugConnectionAuditDetail(changes, cfg.Version, cfg.CacheMinutes),
+			service.SpugConnectionAuditDetail(changes, cfg.Version, cfg.CacheMinutes, cfg.RequestTimeoutSec),
 			service.AuditResultSuccess)
 	}
 	writeOK(w, cfg)
@@ -88,12 +90,13 @@ func (a *App) testSpugConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info, err := a.spug.TestConnection(r.Context(), service.SpugConnectionInput{
-		BaseURL:      request.BaseURL,
-		Username:     request.Username,
-		Password:     request.Password,
-		Version:      request.Version,
-		Enabled:      request.Enabled,
-		CacheMinutes: request.CacheMinutes,
+		BaseURL:           request.BaseURL,
+		Username:          request.Username,
+		Password:          request.Password,
+		Version:           request.Version,
+		Enabled:           request.Enabled,
+		CacheMinutes:      request.CacheMinutes,
+		RequestTimeoutSec: request.RequestTimeoutSec,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())

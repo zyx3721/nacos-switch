@@ -569,7 +569,7 @@ An environment can bind a Spug application and map Nacos services to Spug deploy
 
 - Host scope: Spug hosts are matched by instance IP and the release request contains only this batch's `host_ids`, so hosts from other batches never appear in the Spug request
 - Default title: `<time>-<last IP octet>`, with octets deduplicated and sorted, for example `2026-12-17 16:06-1-2`
-- Version loading: branches and tags load concurrently per deploy configuration with a 60-second per-request timeout; commit options and the selected field show the Spug commit time
+- Version loading: branches and tags load concurrently per deploy configuration with a per-request timeout of 60 seconds by default (adjustable to 5-300 seconds in Spug connection settings); commit options and the selected field show the Spug commit time
 - Failure feedback: when loading fails or Spug returns no branches or tags, the dialog shows the service, reason and a reload action instead of leaving an empty dropdown
 - Auto release: the release executes automatically by default; the first run is full and failures can be retried in compensation mode
 - Polling and restore: the server polls status and logs at the environment's configured interval; after a successful release it polls Nacos until this batch's instances are online, then restores this batch's nginx comments and reloads, and never brings Nacos instances online by itself

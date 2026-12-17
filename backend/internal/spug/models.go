@@ -131,10 +131,11 @@ type CreateRequestInput struct {
 
 // Config 是 Spug 连接配置。
 type Config struct {
-	BaseURL  string
-	Username string
-	Password string
-	Version  string
+	BaseURL    string
+	Username   string
+	Password   string
+	Version    string
+	TimeoutSec int
 }
 
 // NormalizeConfig 清理并补全配置默认值。
@@ -146,6 +147,9 @@ func NormalizeConfig(cfg Config) Config {
 	case "3.x", "4.x":
 	default:
 		cfg.Version = "auto"
+	}
+	if cfg.TimeoutSec <= 0 {
+		cfg.TimeoutSec = DefaultRequestTimeoutSeconds
 	}
 	return cfg
 }
