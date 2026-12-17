@@ -6,8 +6,11 @@
 
 <p><a href="README.md">简体中文</a> · <b>English</b></p>
 
-The three shell scripts that used to run only on the nginx host are now one **browser-operated, no-login** self-hosted system: nginx + TanStack Start console + Go API + nginx agent + single-file SQLite.  
-Environments and nginx targets live in SQLite and can be switched at any time. Nacos is reached over its OpenAPI; nginx files are changed by an agent deployed on the target host.
+The three shell scripts that used to run only on the nginx host are now one **browser-operated, no-login** self-hosted system.
+
+- Components: nginx + TanStack Start console + Go API + nginx agent + single-file SQLite
+- Data: environments and nginx targets live in SQLite and can be switched at any time
+- Channels: Nacos is reached over its OpenAPI; nginx files are changed by an agent deployed on the target host
 
 <p>
   <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&logoColor=white&labelColor=1f2937" alt="Go 1.25+"></a>
@@ -127,12 +130,22 @@ flowchart LR
 
 1. The server loads services and instances concurrently for the selected environment and returns them for multi-select.
 2. For offline, the server first asks the agents to comment every nginx target bound to the batch and reload; only after all targets succeed does it call Nacos. If any target fails, the already-commented targets are rolled back and the Nacos change is skipped.
-3. After an offline batch completes, it enters the offline buffer (10 seconds by default), then checks instance server logs using the environment's interval and maximum attempts. Offline requires every round up to the maximum to have no new writes; any write resets the consecutive count and polling continues until N consecutive silent rounds appear or the total check rounds (maximum attempts multiplied by the configured multiplier, 3 by default) are exhausted. Instances whose log file is missing or whose service agent cannot be found stop immediately and keep that result instead of polling further. The result is stored and streamed.
+3. After an offline batch completes, it enters the offline buffer (10 seconds by default), then checks instance server logs using the environment's interval and maximum attempts:
+   - Silent confirmation: every round up to the maximum must have no new writes
+   - Reset: any write resets the consecutive count and polling continues
+   - Round budget: polling continues until N consecutive silent rounds appear or the total check rounds (maximum attempts multiplied by the configured multiplier, 3 by default) are exhausted
+   - Early stop: instances whose log file is missing or whose service agent cannot be found stop immediately and keep that result
+   - Result: the result is stored in the batch and streamed to the UI
 4. For online, the server calls Nacos and then immediately restores nginx; restored instances complete and skip log checks, and only instances without detected nginx configuration enter log polling. New writes in the current window confirm recovery.
 5. Every instance result is stored in the batch record; SSE streams progress and failed items can be retried.
 6. An environment can store a fixed instance batch plan: clicking an instance selects its whole group, one service handles one complete group at a time, and batch 1 must be fully online before the next batch; after the last batch, progress returns to batch 1. After a Spug release brings the current batch online, the next batch advances automatically.
 7. A running batch can continue in the background after its progress dialog is closed; the header background tasks refresh every second and report completion. Different instances in the same environment can run concurrently, while an instance already held by another batch is skipped with an explanation in its result.
-8. When Spug release linkage is configured, selected instances are matched to Spug hosts by IP and a release request is created with only this batch's `host_ids`; 3.x and 4.x endpoints and capabilities are detected automatically. Selected instances still processing an offline operation cannot open release linkage and show a wait prompt. The release executes automatically by default (full first, compensation on retry), the server polls status and logs, waits for this batch's instances to come online in Nacos after a successful release, then restores this batch's nginx comments without bringing Nacos instances online. A successful restore advances a covered batch plan to the next batch.
+8. When Spug release linkage is configured:
+   - Host matching: selected instances are matched to Spug hosts by IP, and a release request is created with only this batch's `host_ids`
+   - Version capabilities: Spug 3.x/4.x endpoints and capabilities are detected automatically
+   - Offline guard: selected instances still processing an offline operation cannot open release linkage and show a wait prompt
+   - Auto execution: the release executes automatically by default (full first, compensation on retry), and the server polls status and logs
+   - Restore and advance: after a successful release the server waits for this batch's instances to come online in Nacos, then restores this batch's nginx comments without bringing Nacos instances online; a successful restore advances a covered batch plan to the next batch
 9. The agent stays online through heartbeat and WebSocket; the server can push binary updates.
 
 ### Agent protocol at a glance
@@ -166,7 +179,13 @@ cp .env.example .env
 go run ./cmd/server
 ```
 
-Defaults: `127.0.0.1:8080`, database `./data/nacos_switch.db`. The server accepts `-env` to select a config file; otherwise it loads `.env` from the current directory, `backend/.env`, or the executable directory, with existing environment variables taking precedence. Task timeout, nginx backup retention, audit log retention, CIDR allowlist and agent auto-update accept environment variables, `.env` entries and command-line flags. Offline and online log checks use separate environment-level settings: offline has buffer, interval, maximum attempts and a total-rounds multiplier, while online has interval and maximum attempts. The offline maximum also defines how many consecutive silent rounds are required, and the total offline check rounds equal the maximum attempts multiplied by the multiplier (3 by default, at least 2). Configure them when adding or editing an environment under **Environments**; see section 2.3 of [docs/manual.md](docs/manual.md).
+Defaults: `127.0.0.1:8080`, database `./data/nacos_switch.db`.
+
+- Config file: pass `-env` to select one; otherwise the server loads `.env` from the current directory, `backend/.env` or the executable directory, with existing environment variables taking precedence
+- General settings: task timeout, nginx backup retention, audit log retention, CIDR allowlist and agent auto-update accept environment variables, `.env` entries and command-line flags
+- Log checks: configured per environment with independent offline and online settings; offline has buffer, interval, maximum attempts and a total-rounds multiplier, while online has interval and maximum attempts
+- Consecutive silence: the offline maximum also defines how many consecutive silent rounds are required, and total offline check rounds equal the maximum attempts multiplied by the multiplier (3 by default, at least 2)
+- Where to set: configure them when adding or editing an environment under **Environments**; see section 2.3 of [docs/manual.md](docs/manual.md)
 
 ### 2. Start the console
 
@@ -249,7 +268,10 @@ sudo ./nacos-agent -install
 
 `serviceLogs` maps each service name to one log path; the service name must exactly match the Nacos instance service name. The path supports `*` across directory levels and `**` for explicit multi-level matching, and the latest file wins when several match. The legacy `logPath` setting is replaced by `serviceLogs`.
 
-`serverUrl` and `token` are required (`token` is created under **Agents → Agent tokens**). The agent auto-detects nginx from PATH and common paths; config file paths are managed per nginx target in the console. The agent uses `hostname` as its machine identity (falls back to the system hostname); when running multiple agents on one host, give each instance a distinct `hostname`.
+- Required: `serverUrl` and `token` (`token` is created under **Agents → Agent tokens**)
+- nginx binary: auto-detected by the agent from PATH and common paths
+- Config files: managed per nginx target in the console
+- Machine identity: the agent uses `hostname` (falls back to the system hostname); when running multiple agents on one host, give each instance a distinct `hostname`
 
 ### 4. Onboard and verify
 
@@ -543,7 +565,18 @@ An environment is no longer limited to one running batch. The server tracks inst
 
 An environment can store a fixed instance batch plan: offline and online operations must select one complete group, and the server maintains batch progress so a later batch is rejected until the previous batch is fully online. Services without a plan keep the original manual selection. When copying an environment, the batch plan can be copied optionally.
 
-An environment can bind a Spug application and map Nacos services to Spug deploy configurations. After a batch is selected, the server matches Spug hosts by instance IP and creates a release request containing only this batch's `host_ids`, so the Spug request never includes hosts from another batch. The release dialog generates the default request title as `<time>-<last IP octet>` (deduplicated and sorted, for example `2026-12-17 16:06-1-2`), and commit options and the selected field show the Spug commit time. Branch and tag lists load concurrently per deploy configuration with a 60-second per-request timeout; when loading fails or Spug returns no branches or tags, the dialog shows the service, reason and a reload action instead of leaving an empty dropdown. The release executes automatically by default: the first run is full and failures can be retried in compensation mode; the server polls status and logs at the environment's configured interval. After a successful release it polls Nacos until this batch's instances are online, then restores this batch's nginx comments and reloads; it never brings Nacos instances online by itself. When an instance batch plan exists and the release covers the current batch, the next batch advances automatically after a successful restore. A minimum five-minute online-wait window is kept after Spug success; a timeout is marked as an online timeout and nginx comments stay in place. Partial success across multiple requests restores each request separately. The adapter detects Spug 3.x/4.x automatically: 3.x only supports `all/fail` execution, while 4.x also exposes gray capability; request fields and status differences are handled inside `backend/internal/spug/`.
+An environment can bind a Spug application and map Nacos services to Spug deploy configurations. After a batch is selected, the server applies these rules:
+
+- Host scope: Spug hosts are matched by instance IP and the release request contains only this batch's `host_ids`, so hosts from other batches never appear in the Spug request
+- Default title: `<time>-<last IP octet>`, with octets deduplicated and sorted, for example `2026-12-17 16:06-1-2`
+- Version loading: branches and tags load concurrently per deploy configuration with a 60-second per-request timeout; commit options and the selected field show the Spug commit time
+- Failure feedback: when loading fails or Spug returns no branches or tags, the dialog shows the service, reason and a reload action instead of leaving an empty dropdown
+- Auto release: the release executes automatically by default; the first run is full and failures can be retried in compensation mode
+- Polling and restore: the server polls status and logs at the environment's configured interval; after a successful release it polls Nacos until this batch's instances are online, then restores this batch's nginx comments and reloads, and never brings Nacos instances online by itself
+- Batch advancement: when an instance batch plan exists and the release covers the current batch, the next batch advances automatically after a successful restore
+- Online wait window: a minimum five-minute window is kept after Spug success; a timeout is marked as an online timeout and nginx comments stay in place
+- Multiple requests: partial success restores each request separately
+- Version adapters: the adapter detects Spug 3.x/4.x automatically; 3.x only supports `all/fail` execution, while 4.x also exposes gray capability, and request fields and status differences are handled inside `backend/internal/spug/`
 
 ## Database
 

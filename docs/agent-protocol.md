@@ -7,7 +7,10 @@
 | 心跳 / WebSocket / 下载 | Agent 注册令牌（Agent 管理 → Agent 令牌） | `X-Agent-Token` 请求头（也支持 `?token=`） |
 | Agent 标识 | 主机名（hostname，作为 Agent 唯一标识） | 心跳请求体 `uuid`；WebSocket 查询参数 `uuid` |
 
-Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（主机名）新增 Agent，后续全部请求使用同一个注册令牌直连。令牌可在「Agent 管理 → Agent 令牌」创建、停用或删除；绑定主机名时，心跳/WS 的 `hostname` 必须一致。同一台主机部署多个 Agent 实例时必须配置不同的 `hostname`，否则会被服务端识别为同一 Agent 并互相踢掉长连接；如果只是同时需要 nginx 与日志检查能力，使用一个 Agent 配置 `roles: ["nginx","service"]` 即可，无需部署两个实例。
+- 认证流程：Agent 不再通过注册接口换取独立令牌；首次心跳即按 `uuid`（主机名）新增 Agent，后续全部请求使用同一个注册令牌直连
+- 令牌管理：令牌可在「Agent 管理 → Agent 令牌」创建、停用或删除；绑定主机名时，心跳/WS 的 `hostname` 必须一致
+- 多实例：同一台主机部署多个 Agent 实例时必须配置不同的 `hostname`，否则会被服务端识别为同一 Agent 并互相踢掉长连接
+- 双角色：同时需要 nginx 与日志检查能力时，使用一个 Agent 配置 `roles: ["nginx","service"]` 即可，无需部署两个实例
 
 ## 2. HTTP 接口
 
@@ -101,7 +104,10 @@ Agent 回执：
 | `update` | `version`、`sha256`、`downloadUrl` | `version`、`sha256`、`message` |
 | `log_check` | `items[]{serviceName,windowSec}`（旧 Agent 兼容字段 `knownServices`） | `items[]{serviceName,path,exists,readable,size,mtimeUnix,nowUnix,active,matched,error}` |
 
-`log_check` 仅由具备 `service` 能力的 Agent 执行；只有 `nginx` 角色的 Agent 收到该任务返回「当前 Agent 角色不支持日志检查」。只有 `service` 角色的 Agent 收到 nginx 任务返回「当前 Agent 角色不支持 nginx 任务」。同时具备两种角色的 Agent 可以执行两类任务。`update` 不受角色限制。
+- `log_check`：仅由具备 `service` 能力的 Agent 执行；只有 `nginx` 角色的 Agent 收到该任务返回「当前 Agent 角色不支持日志检查」
+- nginx 任务：只有 `service` 角色的 Agent 收到时返回「当前 Agent 角色不支持 nginx 任务」
+- 双角色：同时具备两种角色的 Agent 可以执行两类任务
+- `update`：不受角色限制
 
 `log_check` 返回示例：
 
@@ -124,7 +130,12 @@ Agent 回执：
 }
 ```
 
-`active = now - mtime <= windowSec`，由 Agent 用本机时钟计算。新 Agent 按 `serviceLogs` 精确查表定位日志，不再做服务名推断；旧 Agent 仍按 `knownServices` 兼容匹配。服务端下线要求连续 N 轮 `active=false` 才确认静默，任一轮 `active=true` 会重置连续计数并继续轮询；总检查轮数 = N × 环境配置的总轮数倍数（默认 3，至少 2），用尽仍未连续静默时标记「静默不足」。日志文件不存在或未找到对应 service Agent 的实例会立即结束后续轮次，分别保留 `missing`、`no_agent` 结果。上线任一轮 `active=true` 即确认恢复，最多轮询 N 次。
+- 活跃判定：`active = now - mtime <= windowSec`，由 Agent 用本机时钟计算
+- 日志定位：新 Agent 按 `serviceLogs` 精确查表定位日志，不再做服务名推断；旧 Agent 仍按 `knownServices` 兼容匹配
+- 下线静默：服务端要求连续 N 轮 `active=false` 才确认静默，任一轮 `active=true` 会重置连续计数并继续轮询
+- 下线轮数上限：总检查轮数 = N × 环境配置的总轮数倍数（默认 3，至少 2），用尽仍未连续静默时标记「静默不足」
+- 提前结束：日志文件不存在或未找到对应 service Agent 的实例会立即结束后续轮次，分别保留 `missing`、`no_agent` 结果
+- 上线恢复：任一轮 `active=true` 即确认恢复，最多轮询 N 次
 
 `disable` / `enable` 结果：
 
