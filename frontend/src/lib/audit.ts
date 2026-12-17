@@ -23,20 +23,25 @@ export const auditModuleLabels: Record<string, string> = {
   spug: 'Spug 发布',
 };
 
-export const auditModuleTones: Record<string, 'blue' | 'green' | 'yellow' | 'purple'> = {
+export const auditModuleTones: Record<
+  string,
+  'pink' | 'blue' | 'green' | 'yellow' | 'cyan' | 'purple'
+> = {
   instances: 'blue',
   environments: 'green',
   nginx: 'yellow',
   agents: 'purple',
-  audit: 'purple',
-  spug: 'blue',
+  audit: 'pink',
+  spug: 'cyan',
 };
 
 export function auditModuleLabel(module: string): string {
   return auditModuleLabels[module] ?? (module || '其他');
 }
 
-export function auditModuleTone(module: string): 'blue' | 'green' | 'yellow' | 'purple' {
+export function auditModuleTone(
+  module: string
+): 'pink' | 'blue' | 'green' | 'yellow' | 'cyan' | 'purple' {
   return auditModuleTones[module] ?? 'blue';
 }
 

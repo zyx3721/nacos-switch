@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-type Tone = 'slate' | 'green' | 'red' | 'yellow' | 'blue' | 'purple';
+type Tone = 'slate' | 'green' | 'red' | 'yellow' | 'blue' | 'cyan' | 'pink' | 'purple';
 
 export function Badge({
   children,

@@ -26,6 +26,8 @@ const moduleAccent: Record<string, string> = {
   environments: '#34d399',
   nginx: '#fbbf24',
   agents: '#a78bfa',
+  audit: '#f472b6',
+  spug: '#22d3ee',
 };
 
 function buildStatusSummary(points: DashboardTrendPoint[]): DashboardStatusSummary[] {
