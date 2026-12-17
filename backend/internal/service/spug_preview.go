@@ -217,7 +217,8 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 		sort.Slice(preview.HostIDs, func(i, j int) bool { return preview.HostIDs[i] < preview.HostIDs[j] })
 		result.Services = append(result.Services, preview)
 	}
-	result.Versions, result.VersionErrors, versionWarnings := s.loadPreviewVersions(ctx, client, result.Services)
+	var versionWarnings []string
+	result.Versions, result.VersionErrors, versionWarnings = s.loadPreviewVersions(ctx, client, result.Services)
 	result.Warnings = append(result.Warnings, versionWarnings...)
 	requestsWG.Wait()
 	result.ExistingRequests = findExistingRequests(requests, result.Services)
