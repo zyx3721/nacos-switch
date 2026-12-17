@@ -146,7 +146,7 @@ export function OptionCombobox({
         value={query}
         disabled={disabled}
         placeholder={placeholder}
-        className={cn('ns-input-stepper', showHint && 'pr-36')}
+        className={cn('ns-input-stepper', showHint && 'ns-input-stepper-hint text-ellipsis')}
         onFocus={openList}
         onClick={() => {
           if (!open) openList();
@@ -185,7 +185,7 @@ export function OptionCombobox({
         }}
       />
       {showHint ? (
-        <span className="pointer-events-none absolute right-10 top-1/2 max-w-[7.5rem] -translate-y-1/2 truncate text-xs text-[var(--ns-text-muted)]">
+        <span className="pointer-events-none absolute right-10 top-1/2 w-28 -translate-y-1/2 truncate text-right text-xs tabular-nums text-[var(--ns-text-muted)]">
           {selectedHint}
         </span>
       ) : null}

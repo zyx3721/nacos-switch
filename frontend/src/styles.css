@@ -898,6 +898,11 @@ body tbody tr.ns-table-row-selected:hover {
   padding-right: 2.5rem;
 }
 
+/* 带右侧提示文本的输入框：为提示与折叠按钮预留固定空间 */
+.ns-control.ns-input-stepper.ns-input-stepper-hint {
+  padding-right: 10rem;
+}
+
 /* 右侧带操作按钮的输入框：为按钮预留空间 */
 .ns-control.ns-input-affix {
   padding-right: 2.5rem;
