@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 export type ComboboxOption = {
   value: string;
   label: string;
+  hint?: string;
   tooltip?: string;
 };
 
@@ -47,6 +48,8 @@ export function OptionCombobox({
 
   const selected = options.find(option => option.value === value);
   const display = selected?.label ?? (allowCustom ? value : '');
+  const selectedHint = selected?.hint;
+  const showHint = Boolean(selectedHint && query === display);
 
   useEffect(() => {
     if (!open) {
@@ -143,7 +146,7 @@ export function OptionCombobox({
         value={query}
         disabled={disabled}
         placeholder={placeholder}
-        className="ns-input-stepper"
+        className={cn('ns-input-stepper', showHint && 'pr-36')}
         onFocus={openList}
         onClick={() => {
           if (!open) openList();
@@ -181,6 +184,11 @@ export function OptionCombobox({
           if (!allowCustom) setQuery(display);
         }}
       />
+      {showHint ? (
+        <span className="pointer-events-none absolute right-10 top-1/2 max-w-[7.5rem] -translate-y-1/2 truncate text-xs text-[var(--ns-text-muted)]">
+          {selectedHint}
+        </span>
+      ) : null}
       <button
         ref={toggleRef}
         type="button"
@@ -234,6 +242,11 @@ export function OptionCombobox({
                     >
                       <span className="block truncate text-left">{option.label}</span>
                     </AppTooltip>
+                    {option.hint ? (
+                      <span className="ml-3 shrink-0 text-xs text-[var(--ns-text-muted)]">
+                        {option.hint}
+                      </span>
+                    ) : null}
                   </button>
                 ))
               )}

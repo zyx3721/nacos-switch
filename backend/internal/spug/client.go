@@ -27,6 +27,11 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("Spug 返回 HTTP %d: %s", e.Status, e.Message)
 }
 
+// RequestTimeoutSeconds 是单次 Spug HTTP 请求的超时秒数；版本列表需实时执行 git 操作，首次加载可能较慢。
+const RequestTimeoutSeconds = 60
+
+const requestTimeout = time.Duration(RequestTimeoutSeconds) * time.Second
+
 // Client 绑定一个 Spug 连接配置，缓存登录 Token 与版本能力。
 type Client struct {
 	cfg  Config
@@ -44,7 +49,7 @@ type Client struct {
 func NewClient(cfg Config) *Client {
 	return &Client{
 		cfg:  NormalizeConfig(cfg),
-		http: &http.Client{Timeout: 20 * time.Second},
+		http: &http.Client{Timeout: requestTimeout},
 	}
 }
 

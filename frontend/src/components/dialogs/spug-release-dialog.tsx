@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Rocket, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,9 +9,9 @@ import {
   type SpugExistingRequest,
   type SpugPreviewResult,
   type SpugReleaseMonitor,
-  type SpugServicePreview,
 } from '@/lib/api';
 import { isReleaseMonitorActive } from '@/lib/spug';
+import { Field, ServiceCard } from '@/components/dialogs/spug-release-preview';
 import { SpugReleaseLogsDialog } from '@/components/dialogs/spug-release-logs-dialog';
 import { SpugReleaseResult } from '@/components/dialogs/spug-release-result';
 import { SpugLogo } from '@/components/SpugLogo';
@@ -31,9 +31,24 @@ import { Badge, EmptyState, ErrorBox, Spinner, Switch } from '@/components/ui/pr
 
 type VersionMode = 'branch' | 'tag';
 
-function formatReleaseName(date = new Date()): string {
+function instanceIpSuffix(ip: string): string {
+  const parts = ip.trim().split('.');
+  return parts.length === 4 ? parts[3] : '';
+}
+
+function formatReleaseName(instances: Instance[], date = new Date()): string {
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const suffixes = Array.from(
+    new Set(instances.map(item => instanceIpSuffix(item.ip)).filter(Boolean))
+  );
+  suffixes.sort((left, right) => left.localeCompare(right, undefined, { numeric: true }));
+  return suffixes.length ? `${stamp}-${suffixes.join('-')}` : stamp;
+}
+
+function formatCommitTime(value: string): string {
+  const text = (value || '').trim().replace('T', ' ');
+  return text ? text.slice(0, 16) : '';
 }
 
 export function SpugReleaseDialog({
@@ -55,6 +70,7 @@ export function SpugReleaseDialog({
   const [autoExecute, setAutoExecute] = useState(true);
   const [result, setResult] = useState<SpugCreateResult | null>(null);
   const [logsRequestId, setLogsRequestId] = useState(0);
+  const openedRef = useRef(false);
   const queryClient = useQueryClient();
 
   const instanceKey = useMemo(
@@ -128,7 +144,7 @@ export function SpugReleaseDialog({
         const tooltip = [title ? `${shortId} · ${title}` : shortId, author, rest]
           .filter(Boolean)
           .join('\n');
-        return { value: item.id, label, tooltip };
+        return { value: item.id, label, hint: formatCommitTime(item.date), tooltip };
       }),
     [commitSource]
   );
@@ -136,6 +152,18 @@ export function SpugReleaseDialog({
     () => tagOptions.map(name => ({ value: name, label: name })),
     [tagOptions]
   );
+  const versionError = useMemo(() => {
+    for (const service of versionServices) {
+      const error = preview.data?.versionErrors?.[String(service.deployId)];
+      if (error) return { serviceName: service.serviceName, error };
+    }
+    return null;
+  }, [preview.data, versionServices]);
+  const versionsEmpty =
+    versionServices.length > 0 &&
+    !versionError &&
+    branchOptions.length === 0 &&
+    tagOptions.length === 0;
 
   const blocked = previewServices.some(service =>
     service.hosts.some(host => host.status !== 'matched')
@@ -164,11 +192,14 @@ export function SpugReleaseDialog({
 
   useEffect(() => {
     if (!open) {
+      openedRef.current = false;
       setResult(null);
       setLogsRequestId(0);
       return;
     }
-    setName(formatReleaseName());
+    if (openedRef.current) return;
+    openedRef.current = true;
+    setName(formatReleaseName(instances));
     setVersionMode('branch');
     setBranch('');
     setCommit('');
@@ -176,7 +207,7 @@ export function SpugReleaseDialog({
     setAutoExecute(true);
     setResult(null);
     setLogsRequestId(0);
-  }, [open]);
+  }, [open, instances]);
 
   useEffect(() => {
     if (!branch && branchOptions.length > 0) {
@@ -343,6 +374,34 @@ export function SpugReleaseDialog({
                         本次涉及多个常规发布配置，分支与提交会应用到全部申请，请确认版本一致
                       </p>
                     ) : null}
+                    {versionError ? (
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-[var(--ns-danger)] sm:col-span-2">
+                        <span>
+                          服务 {versionError.serviceName} 的版本列表加载失败：
+                          {versionError.error}
+                        </span>
+                        <button
+                          type="button"
+                          className="cursor-pointer underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={preview.isFetching}
+                          onClick={() => void preview.refetch()}
+                        >
+                          {preview.isFetching ? '重新加载中' : '重新加载'}
+                        </button>
+                      </div>
+                    ) : versionsEmpty ? (
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ns-warning)] sm:col-span-2">
+                        <span>当前发布配置未返回分支或标签，请到 Spug 确认仓库状态</span>
+                        <button
+                          type="button"
+                          className="cursor-pointer underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={preview.isFetching}
+                          onClick={() => void preview.refetch()}
+                        >
+                          {preview.isFetching ? '重新加载中' : '重新加载'}
+                        </button>
+                      </div>
+                    ) : null}
                   </>
                 ) : (
                   <Field label="版本">
@@ -419,82 +478,3 @@ export function SpugReleaseDialog({
   );
 }
 
-const ServiceCard = memo(function ServiceCard({ service }: { service: SpugServicePreview }) {
-  const matched = service.hosts.filter(host => host.status === 'matched').length;
-  return (
-    <div className="overflow-hidden rounded-xl border border-[var(--ns-border)]">
-      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ns-border)] bg-[var(--ns-surface-soft)] px-4 py-2.5">
-        <span className="text-sm font-medium text-[var(--ns-text)]">{service.serviceName}</span>
-        <Badge tone="blue">{service.deployName}</Badge>
-        {service.versionRequired ? <Badge tone="yellow">常规发布</Badge> : null}
-        {service.isAudit ? <Badge tone="purple">需审核</Badge> : null}
-        <span className="ml-auto text-xs text-[var(--ns-text-muted)]">
-          主机 {matched}/{service.hosts.length} 台已匹配
-        </span>
-      </div>
-      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_minmax(0,1.2fr)] gap-3 border-b border-[var(--ns-border)] bg-[var(--ns-table-head-bg)] px-4 py-2 text-center text-xs font-semibold text-[var(--ns-text-muted)] backdrop-blur">
-        <span>实例</span>
-        <span>Spug 主机</span>
-        <span>状态</span>
-        <span>说明</span>
-      </div>
-      <div className="divide-y divide-[var(--ns-border)]">
-        {service.hosts.map(host => (
-          <div
-            key={host.instance}
-            className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_minmax(0,1.2fr)] items-center gap-3 px-4 py-2 text-center text-xs"
-          >
-            <span className="truncate text-[var(--ns-text)]">{host.instance}</span>
-            <span className="truncate text-[var(--ns-text)]">{host.hostName || '-'}</span>
-            <Badge tone={hostTone(host.status)} className="justify-self-center">
-              {hostStatusLabel(host.status)}
-            </Badge>
-            <span className="truncate text-[var(--ns-text-muted)]" title={host.message}>
-              {host.message || '-'}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-});
-
-function Field({
-  label,
-  required = false,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div className="min-w-0">
-      <div className="mb-1 text-xs text-[var(--ns-text-muted)]">
-        {required ? <span className="mr-1 text-[var(--ns-danger)]">*</span> : null}
-        {label}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function hostStatusLabel(status: string): string {
-  switch (status) {
-    case 'matched':
-      return '匹配';
-    case 'conflict':
-      return '冲突';
-    case 'outside_pool':
-      return '不在主机池';
-    default:
-      return '未匹配';
-  }
-}
-
-function hostTone(status: string): 'green' | 'red' | 'yellow' | 'slate' {
-  if (status === 'matched') return 'green';
-  if (status === 'outside_pool') return 'yellow';
-  if (status === 'conflict' || status === 'not_found') return 'red';
-  return 'slate';
-}

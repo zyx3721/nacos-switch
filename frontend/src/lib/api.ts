@@ -162,6 +162,7 @@ export type SpugPreviewResult = {
   warnings: string[];
   existingRequests: SpugExistingRequest[];
   versions: Record<string, SpugVersions>;
+  versionErrors?: Record<string, string>;
   versionInfo: SpugVersionInfo;
 };
 
