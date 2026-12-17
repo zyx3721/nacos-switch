@@ -687,6 +687,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v2.0.0](verchanglog/v2.0.0.md) | 2026-12-16 | Major feature: complete Spug release linkage loop (multi-app binding, host matching, automatic execution, status/log monitoring, automatic nginx restore, background tasks and clearing); nginx change scan reconciliation |
 | [v2.1.0](verchanglog/v2.1.0.md) | 2026-12-16 | Enhancement: wait for Nacos online and auto-advance batches after Spug release; ANSI log colors and progress-line normalization; 30s instance auto-refresh; log and progress UI refinements |
 | [v2.1.1](verchanglog/v2.1.1.md) | 2026-12-16 | Fixes: order finished release linkage tasks newest first; block release linkage while selected instances or batches are still processing an offline operation with a wait prompt |
+| [v2.1.2](verchanglog/v2.1.2.md) | 2026-12-17 | UI: audit logs now use pink and Spug releases use cyan, giving all six audit modules distinct badge colors; dashboard module accents updated |
 
 ### Agent
 
