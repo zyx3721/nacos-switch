@@ -50,7 +50,7 @@ func shouldTrackVisitor(r *http.Request) bool {
 	if r.Method == http.MethodOptions || !strings.HasPrefix(path, "/api/") {
 		return false
 	}
-	if path == "/api/health" || path == "/api/visitors/heartbeat" {
+	if path == "/api/health" || path == "/api/visitors" || path == "/api/visitors/heartbeat" {
 		return false
 	}
 	return !strings.HasPrefix(path, "/api/agent/")
