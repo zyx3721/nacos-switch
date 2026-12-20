@@ -159,7 +159,7 @@ export function AppTooltip({
 
   const contentClasses =
     contentClassName ??
-    (wrap ? 'max-w-xl whitespace-pre-wrap break-words leading-5' : 'whitespace-nowrap');
+    (wrap ? 'max-w-xl whitespace-pre-wrap break-all leading-5' : 'whitespace-nowrap');
   const bubble =
     active && tooltip.open && typeof document !== 'undefined'
       ? createPortal(

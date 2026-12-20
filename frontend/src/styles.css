@@ -1323,7 +1323,7 @@ select.ns-control {
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
-  word-break: break-word;
+  word-break: break-all;
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
 }
 
