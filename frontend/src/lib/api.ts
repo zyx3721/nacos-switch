@@ -487,6 +487,21 @@ export type AuditResponse = {
   offset: number;
 };
 
+export type VisitorEntry = {
+  ip: string;
+  userAgent: string;
+  lastPath: string;
+  firstSeen: string;
+  lastSeen: string;
+  requests: number;
+};
+
+export type VisitorsResponse = {
+  items: VisitorEntry[];
+  selfIp: string;
+  onlineWindowSec: number;
+};
+
 export type DashboardTrendPoint = {
   date: string;
   success: number;

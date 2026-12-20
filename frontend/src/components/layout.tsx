@@ -27,6 +27,7 @@ import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { OperationProgressProvider } from '@/components/operations/operation-progress-provider';
 import { BackgroundOperationsButton } from '@/components/operations/background-operations-button';
+import { OnlineVisitorsButton } from '@/components/visitors/online-visitors-button';
 
 const navigation = [
   { to: '/', label: '概览', icon: LayoutDashboard },
@@ -170,6 +171,7 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
 
             <div className="flex items-center gap-2">
+              <OnlineVisitorsButton />
               <BackgroundOperationsButton />
               <AppTooltip label="刷新当前页面数据" placement="bottom">
                 <button

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -29,6 +30,7 @@ type App struct {
 	operations  *service.OperationService
 	spug        *service.SpugService
 	spugMonitor *service.SpugMonitorService
+	visitors    *service.VisitorService
 }
 
 // New 创建应用并完成设置初始化。
@@ -53,6 +55,7 @@ func New(cfg config.Config, store *repository.Store, cipher *security.Cipher) (*
 		operations:  operations,
 		spug:        spug,
 		spugMonitor: service.NewSpugMonitorService(store, spug, operations),
+		visitors:    service.NewVisitorService(time.Minute),
 	}
 	return app, nil
 }
@@ -70,6 +73,7 @@ func (a *App) Routes() http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(a.cors)
 	r.Use(a.guard)
+	r.Use(a.trackVisitors)
 
 	r.Mount("/swagger", swagger.Handler())
 	r.Get("/api/health", func(w http.ResponseWriter, _ *http.Request) {
@@ -134,6 +138,9 @@ func (a *App) Routes() http.Handler {
 		r.Get("/audit", a.listAudit)
 		r.Post("/audit", a.createAudit)
 		r.Post("/audit/clear", a.clearAudit)
+
+		r.Get("/visitors", a.listVisitors)
+		r.Post("/visitors/heartbeat", a.visitorHeartbeat)
 
 		r.Route("/spug", func(r chi.Router) {
 			r.Get("/config", a.getSpugConfig)

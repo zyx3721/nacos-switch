@@ -388,6 +388,34 @@ body {
   }
 }
 
+.ns-visitor-avatar {
+  background: var(--ns-accent-soft);
+  color: var(--ns-accent-strong);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.ns-visitor-row:hover .ns-visitor-avatar {
+  background: var(--ns-accent-strong);
+  color: #fff;
+}
+
+:root[data-theme='dark'] .ns-visitor-row:hover .ns-visitor-avatar {
+  background: var(--ns-accent);
+  color: #0f172a;
+}
+
+.ns-visitor-self-badge {
+  background: var(--ns-accent-strong);
+  color: #fff;
+}
+
+:root[data-theme='dark'] .ns-visitor-self-badge {
+  background: var(--ns-accent);
+  color: #0f172a;
+}
+
 /* 执行进度摘要与状态提示 */
 .ns-operation-stat {
   display: flex;

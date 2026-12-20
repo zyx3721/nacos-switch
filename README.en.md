@@ -74,6 +74,7 @@ Environments store the Nacos version, address, namespace, group, cluster, creden
 | Instance batch plan | Available when the environment server URL is non-empty; clicking Configure Batches runs a silent connection check, opens the grouping dialog on success and only shows an error on failure; drag groups to change batch order, hold an address card to drag it to another batch (except the right-side dropdown) and clear/remove batch plans; clicking an instance selects its whole group, each service handles one complete group at a time, and batches advance from group 1 to the next in order; hovering a batch badge shows available, pending online, completed or locked state |
 | Spug release linkage | Bind an environment to a Spug application and map Nacos services to Spug deploy configurations; selected batches match Spug hosts by instance IP and create a release request containing only that batch's hosts; the default request title appends the last IP octet of each instance and commit records show their Spug commit time; releases execute automatically by default (full first, compensation on retry), status and logs are polled, with ANSI colors, normalized progress lines and independently scrolling multi-host log cards; after success the server polls Nacos until this batch's instances are online, then restores and reloads nginx comments; with an instance batch plan the next batch advances automatically; instances still processing an offline operation are blocked with a prompt until it finishes; 3.x/4.x endpoints and capabilities are detected automatically, and configuration, binding, request creation, execution and restore are audited |
 | Background tasks | A persistent header entry refreshes running batches every second and shows a count badge; the panel has Batch operations and Release linkage tabs, with release linkage showing the latest 30 records with finished tasks ordered newest first and supporting clearing finished ones; success/skipped/failed summary cards filter the result table |
+| Online visitors | A header entry shows the IPs active in the last 60 seconds with their latest page, client and activity time; the panel refreshes automatically, badges the online count and marks the current visitor as Me |
 | nginx orchestration | Offline: comment every nginx target bound to the batch, reload, then call Nacos; if any target fails, roll back and skip Nacos, and if Nacos fails, restore the targets commented in this run; online: call Nacos, immediately restore all bound targets, and instances restored successfully skip log checks |
 | Config safety | Backup before change, atomic replacement, `nginx -t`, reload and automatic rollback with verification; the backup is removed after a successful reload and kept only for failed changes |
 | Agent management | Registration tokens, heartbeat, online state, version, task records, Linux binary hosting and update push |
@@ -553,6 +554,7 @@ The console has **no login**. Anyone who can reach the port can take instances o
 | Operations | `POST /api/operations`, `GET /api/operations/active`, `GET /api/operations/{id}`, `GET /api/operations/{id}/events` |
 | Spug release linkage | `GET/PUT /api/spug/config`, `POST /api/spug/test`, `GET /api/spug/apps`, `GET /api/spug/deploys`, `GET /api/spug/hosts`, `GET /api/spug/deploy-versions`, `POST /api/spug/release/preview`, `POST /api/spug/release`, `GET /api/spug/release/{requestId}`, `GET /api/spug/release/{requestId}/logs`, `POST /api/spug/release/{requestId}/retry`, `GET /api/spug/release/batch/{batchId}`, `GET /api/spug/release/monitors`, `POST /api/spug/release/monitors/clear` |
 | Audit | `GET /api/audit`, `POST /api/audit`, `POST /api/audit/clear` |
+| Online visitors | `GET /api/visitors`, `POST /api/visitors/heartbeat` |
 | Agents | `GET /api/agents` (with live `online` state), `GET/POST /api/agents/binaries`, `DELETE /api/agents/binaries/{id}`, `POST /api/agents/push`, `POST /api/agents/{id}/update` |
 | Agent tokens | `GET/POST /api/agent-tokens`, `PUT/DELETE /api/agent-tokens/{id}` |
 | Agent channel | `/api/agent/heartbeat`, `/api/agent/ws`, `/api/agent/download` |
@@ -651,7 +653,7 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                File routes and root document
 │   │   ├── pages/                 Six page components
-│   │   ├── components/            Layout, status, dialogs, background tasks, batch plans, Spug settings and release linkage, nginx actions, agent panels and base UI
+│   │   ├── components/            Layout, status, dialogs, background tasks, online visitors, batch plans, Spug settings and release linkage, nginx actions, agent panels and base UI
 │   │   ├── lib/                   API, SSE, batch selection, utilities
 │   │   ├── router.tsx             getRouter entry
 │   │   ├── routeTree.gen.ts       Generated route tree
