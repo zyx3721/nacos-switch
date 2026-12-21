@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"reflect"
 	"strconv"
@@ -423,6 +424,7 @@ func (a *App) loadInstances(w http.ResponseWriter, r *http.Request) {
 
 	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
+	allInstances := result.Instances
 	filtered := make([]nacos.Instance, 0, len(result.Instances))
 	for _, instance := range result.Instances {
 		if query != "" {
@@ -448,7 +450,29 @@ func (a *App) loadInstances(w http.ResponseWriter, r *http.Request) {
 		filtered = append(filtered, instance)
 	}
 	result.Instances = filtered
-	batchPlans, batchWarnings := service.ResolveBatchPlan(env.BatchPlan, env.BatchPlanState, result.Instances)
+	batchWarnings := make([]string, 0)
+	if recovered, recoveries := service.ReconcileBatchPlanState(env.BatchPlan, env.BatchPlanState, allInstances); len(recoveries) > 0 {
+		if err := a.store.UpdateEnvironmentBatchPlanState(env.ID, recovered); err != nil {
+			log.Printf("reconcile batch plan state failed, env=%d: %v", env.ID, err)
+		} else {
+			env.BatchPlanState = recovered
+			for _, item := range recoveries {
+				batchWarnings = append(batchWarnings, fmt.Sprintf("检测到服务 %s 第 %d/%d 批已恢复在线，批次进度已自动恢复", item.ServiceName, item.GroupIndex, item.TotalGroups))
+				if err := a.store.AddAudit(domain.AuditLog{
+					Module: service.AuditModuleInstances,
+					IP:     clientIP(r),
+					Action: "分批进度自动校准",
+					Target: env.Name,
+					Detail: fmt.Sprintf("服务 %s 第 %d/%d 批已恢复在线，批次进度恢复为可操作", item.ServiceName, item.GroupIndex, item.TotalGroups),
+					Result: service.AuditResultSuccess,
+				}); err != nil {
+					log.Printf("write batch plan reconcile audit failed: %v", err)
+				}
+			}
+		}
+	}
+	batchPlans, resolvedWarnings := service.ResolveBatchPlan(env.BatchPlan, env.BatchPlanState, result.Instances)
+	batchWarnings = append(batchWarnings, resolvedWarnings...)
 	writeOK(w, map[string]any{
 		"instances":     result.Instances,
 		"services":      result.Services,

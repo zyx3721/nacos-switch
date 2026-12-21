@@ -254,6 +254,48 @@ func NextBatchPlanState(plan domain.BatchPlan, state domain.BatchPlanState, serv
 	return result
 }
 
+// BatchPlanRecovery 描述一次分批进度的自动恢复。
+type BatchPlanRecovery struct {
+	ServiceName string
+	GroupIndex  int
+	TotalGroups int
+}
+
+// ReconcileBatchPlanState 将已下线但实际恢复在线的当前批次恢复为可操作状态。
+func ReconcileBatchPlanState(plan domain.BatchPlan, state domain.BatchPlanState, instances []nacos.Instance) (domain.BatchPlanState, []BatchPlanRecovery) {
+	if len(plan) == 0 || len(state) == 0 {
+		return state, nil
+	}
+	recoveries := make([]BatchPlanRecovery, 0)
+	result := make(domain.BatchPlanState, len(state))
+	for serviceName, value := range state {
+		result[serviceName] = value
+	}
+	for serviceName, groups := range plan {
+		current, ok := state[serviceName]
+		if !ok || current.Phase != batchPhaseOfflined {
+			continue
+		}
+		groupIndex := currentGroup(current, len(groups))
+		if groupIndex < 1 || groupIndex > len(groups) {
+			continue
+		}
+		if !BatchGroupAllOnline(plan, serviceName, groupIndex, instances) {
+			continue
+		}
+		result[serviceName] = domain.BatchGroupState{CurrentGroup: groupIndex, Phase: batchPhaseIdle}
+		recoveries = append(recoveries, BatchPlanRecovery{
+			ServiceName: serviceName,
+			GroupIndex:  groupIndex,
+			TotalGroups: len(groups),
+		})
+	}
+	if len(recoveries) == 0 {
+		return state, nil
+	}
+	return result, recoveries
+}
+
 // BatchPlanReleaseSelections 返回本次发布完整覆盖且当前已下线的批次。
 func BatchPlanReleaseSelections(plan domain.BatchPlan, state domain.BatchPlanState, serviceNames, addresses []string) map[string]int {
 	selections := make(map[string]int)

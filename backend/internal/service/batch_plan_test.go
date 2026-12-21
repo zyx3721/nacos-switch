@@ -168,3 +168,65 @@ func TestMergeBatchPlanStateResetsChangedService(t *testing.T) {
 		t.Fatalf("changed service state = %+v, want reset", merged["ad-server"])
 	}
 }
+
+func TestReconcileBatchPlanStateRecoversCurrentGroup(t *testing.T) {
+	plan := domain.BatchPlan{
+		"ad-web":  [][]string{{"10.0.0.1:80", "10.0.0.2:80"}, {"10.0.0.3:80"}},
+		"kpi-web": [][]string{{"10.0.1.1:80"}, {"10.0.1.2:80"}},
+	}
+	state := domain.BatchPlanState{
+		"ad-web":  {CurrentGroup: 1, Phase: batchPhaseOfflined},
+		"kpi-web": {CurrentGroup: 2, Phase: batchPhaseOfflined},
+	}
+	instances := []nacos.Instance{
+		{ServiceName: "ad-web", IP: "10.0.0.1", Port: 80, Enabled: true},
+		{ServiceName: "ad-web", IP: "10.0.0.2", Port: 80, Enabled: true},
+		{ServiceName: "ad-web", IP: "10.0.0.3", Port: 80, Enabled: false},
+		{ServiceName: "kpi-web", IP: "10.0.1.1", Port: 80, Enabled: true},
+		{ServiceName: "kpi-web", IP: "10.0.1.2", Port: 80, Enabled: false},
+	}
+	recovered, recoveries := ReconcileBatchPlanState(plan, state, instances)
+	if len(recoveries) != 1 || recoveries[0].ServiceName != "ad-web" || recoveries[0].GroupIndex != 1 {
+		t.Fatalf("recoveries = %+v, want ad-web group 1", recoveries)
+	}
+	if recovered["ad-web"] != (domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}) {
+		t.Fatalf("ad-web state = %+v, want idle group 1", recovered["ad-web"])
+	}
+	if recovered["kpi-web"].Phase != batchPhaseOfflined {
+		t.Fatalf("kpi-web should stay offlined, got %+v", recovered["kpi-web"])
+	}
+	if state["ad-web"].Phase != batchPhaseOfflined {
+		t.Fatalf("input state should not be mutated")
+	}
+	again, recoveriesAgain := ReconcileBatchPlanState(plan, recovered, instances)
+	if len(recoveriesAgain) != 0 || again["ad-web"].Phase != batchPhaseIdle {
+		t.Fatalf("reconcile should be idempotent, got %+v recoveries=%+v", again, recoveriesAgain)
+	}
+}
+
+func TestReconcileBatchPlanStateSkipsPartialMissingAndIdle(t *testing.T) {
+	plan := domain.BatchPlan{"ad-web": [][]string{{"10.0.0.1:80", "10.0.0.2:80"}, {"10.0.0.3:80"}}}
+	offlined := domain.BatchPlanState{"ad-web": {CurrentGroup: 1, Phase: batchPhaseOfflined}}
+	partial := []nacos.Instance{
+		{ServiceName: "ad-web", IP: "10.0.0.1", Port: 80, Enabled: true},
+		{ServiceName: "ad-web", IP: "10.0.0.2", Port: 80, Enabled: false},
+	}
+	if _, recoveries := ReconcileBatchPlanState(plan, offlined, partial); len(recoveries) != 0 {
+		t.Fatalf("partial online should not recover: %+v", recoveries)
+	}
+	missing := []nacos.Instance{{ServiceName: "ad-web", IP: "10.0.0.1", Port: 80, Enabled: true}}
+	if _, recoveries := ReconcileBatchPlanState(plan, offlined, missing); len(recoveries) != 0 {
+		t.Fatalf("missing address should not recover: %+v", recoveries)
+	}
+	idle := domain.BatchPlanState{"ad-web": {CurrentGroup: 1, Phase: batchPhaseIdle}}
+	full := []nacos.Instance{
+		{ServiceName: "ad-web", IP: "10.0.0.1", Port: 80, Enabled: true},
+		{ServiceName: "ad-web", IP: "10.0.0.2", Port: 80, Enabled: true},
+	}
+	if _, recoveries := ReconcileBatchPlanState(plan, idle, full); len(recoveries) != 0 {
+		t.Fatalf("idle state should not recover: %+v", recoveries)
+	}
+	if _, recoveries := ReconcileBatchPlanState(nil, offlined, full); len(recoveries) != 0 {
+		t.Fatalf("empty plan should not recover: %+v", recoveries)
+	}
+}
