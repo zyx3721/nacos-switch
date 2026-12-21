@@ -16,22 +16,26 @@ import (
 )
 
 type fakeNacosAuthServer struct {
-	server     *httptest.Server
-	mu         sync.Mutex
-	username   string
-	password   string
-	token      string
-	instances  map[string][]nacos.Instance
-	loginCount int
+	server         *httptest.Server
+	mu             sync.Mutex
+	username       string
+	password       string
+	token          string
+	instances      map[string][]nacos.Instance
+	staleInstances map[string][]nacos.Instance
+	staleRemaining map[string]int
+	loginCount     int
 }
 
 func newFakeNacosAuthServer(t *testing.T, username, password string) *fakeNacosAuthServer {
 	t.Helper()
 	fake := &fakeNacosAuthServer{
-		username:  username,
-		password:  password,
-		token:     "test-token",
-		instances: make(map[string][]nacos.Instance),
+		username:       username,
+		password:       password,
+		token:          "test-token",
+		instances:      make(map[string][]nacos.Instance),
+		staleInstances: make(map[string][]nacos.Instance),
+		staleRemaining: make(map[string]int),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/nacos/v3/auth/user/login", fake.handleLogin)
@@ -45,6 +49,14 @@ func (f *fakeNacosAuthServer) setInstances(serviceName string, instances ...naco
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.instances[serviceName] = append([]nacos.Instance(nil), instances...)
+}
+
+func (f *fakeNacosAuthServer) setDelayedInstances(serviceName string, staleCount int, stale, current []nacos.Instance) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.instances[serviceName] = append([]nacos.Instance(nil), current...)
+	f.staleInstances[serviceName] = append([]nacos.Instance(nil), stale...)
+	f.staleRemaining[serviceName] = staleCount
 }
 
 func (f *fakeNacosAuthServer) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +85,13 @@ func (f *fakeNacosAuthServer) handleInstanceList(w http.ResponseWriter, r *http.
 	}
 	serviceName := r.URL.Query().Get("serviceName")
 	f.mu.Lock()
-	instances := append([]nacos.Instance(nil), f.instances[serviceName]...)
+	var instances []nacos.Instance
+	if f.staleRemaining[serviceName] > 0 {
+		instances = append(instances, f.staleInstances[serviceName]...)
+		f.staleRemaining[serviceName]--
+	} else {
+		instances = append(instances, f.instances[serviceName]...)
+	}
 	f.mu.Unlock()
 	items := make([]map[string]any, 0, len(instances))
 	for _, instance := range instances {
@@ -210,6 +228,34 @@ func TestUpdateBatchPlanStateAdvancesAfterOnline(t *testing.T) {
 	state := env.BatchPlanState["demo-web"]
 	if state.CurrentGroup != 2 || state.Phase != batchPhaseIdle {
 		t.Fatalf("batch state after online = %+v, want group 2 idle", state)
+	}
+}
+
+func TestUpdateBatchPlanStateWaitsForNacosVisibility(t *testing.T) {
+	fake := newFakeNacosAuthServer(t, "nacos", "secret")
+	stale := []nacos.Instance{
+		{IP: "172.31.0.11", Port: 80, Cluster: "DEFAULT", Enabled: false},
+		{IP: "172.31.0.12", Port: 80, Cluster: "DEFAULT", Enabled: false},
+		{IP: "172.31.0.13", Port: 80, Cluster: "DEFAULT", Enabled: true},
+	}
+	current := []nacos.Instance{
+		{IP: "172.31.0.11", Port: 80, Cluster: "DEFAULT", Enabled: true},
+		{IP: "172.31.0.12", Port: 80, Cluster: "DEFAULT", Enabled: true},
+		{IP: "172.31.0.13", Port: 80, Cluster: "DEFAULT", Enabled: false},
+	}
+	fake.setDelayedInstances("demo-web", 1, stale, current)
+	envID, store, cipher := createEncryptedBatchEnvironment(t, fake.server.URL, domain.BatchPlanState{
+		"demo-web": {CurrentGroup: 1, Phase: batchPhaseOfflined},
+	})
+	operations := &OperationService{store: store, cipher: cipher}
+	operations.updateBatchPlanState(envID, "online", map[string]int{"demo-web": 1})
+	env, err := store.GetEnvironment(envID)
+	if err != nil {
+		t.Fatalf("get environment: %v", err)
+	}
+	state := env.BatchPlanState["demo-web"]
+	if state.CurrentGroup != 2 || state.Phase != batchPhaseIdle {
+		t.Fatalf("batch state after delayed online visibility = %+v, want group 2 idle", state)
 	}
 }
 

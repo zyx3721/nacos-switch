@@ -36,6 +36,11 @@ type NginxTaskResult struct {
 	Message         string                `json:"message"`
 }
 
+const (
+	batchStateSyncWait     = 10 * time.Second
+	batchStateSyncInterval = time.Second
+)
+
 // operationCounts 记录批次累计结果。
 type operationCounts struct {
 	success int
@@ -232,16 +237,11 @@ func (s *OperationService) updateBatchPlanState(envID int64, action string, sele
 		if currentGroup != groupIndex {
 			continue
 		}
-		instances, err := client.ListInstances(ctx, serviceName)
-		if err != nil {
-			log.Printf("load instances for batch plan state failed, service=%s: %v", serviceName, err)
-			continue
-		}
 		if action == "offline" {
 			if current.Phase == batchPhaseOfflined {
 				continue
 			}
-			if !BatchGroupAllOffline(env.BatchPlan, serviceName, groupIndex, instances) {
+			if !s.waitBatchGroupState(ctx, client, env.BatchPlan, serviceName, groupIndex, false) {
 				continue
 			}
 			next := domain.BatchGroupState{CurrentGroup: groupIndex, Phase: batchPhaseOfflined}
@@ -254,7 +254,7 @@ func (s *OperationService) updateBatchPlanState(envID int64, action string, sele
 			if current.Phase != batchPhaseOfflined {
 				continue
 			}
-			if !BatchGroupAllOnline(env.BatchPlan, serviceName, groupIndex, instances) {
+			if !s.waitBatchGroupState(ctx, client, env.BatchPlan, serviceName, groupIndex, true) {
 				continue
 			}
 			nextGroup := groupIndex + 1
@@ -265,6 +265,30 @@ func (s *OperationService) updateBatchPlanState(envID int64, action string, sele
 			if err := s.store.UpdateEnvironmentBatchGroupState(envID, serviceName, next); err != nil {
 				log.Printf("update batch plan state failed, service=%s: %v", serviceName, err)
 			}
+		}
+	}
+}
+
+// waitBatchGroupState 轮询等待 Nacos 反映批次目标状态，避免持久化实例状态延迟导致进度不推进。
+func (s *OperationService) waitBatchGroupState(ctx context.Context, client *nacos.Client, plan domain.BatchPlan, serviceName string, groupIndex int, online bool) bool {
+	deadline := time.Now().Add(batchStateSyncWait)
+	for {
+		instances, err := client.ListInstances(ctx, serviceName)
+		if err != nil {
+			log.Printf("load instances for batch plan state failed, service=%s: %v", serviceName, err)
+		} else if online && BatchGroupAllOnline(plan, serviceName, groupIndex, instances) {
+			return true
+		} else if !online && BatchGroupAllOffline(plan, serviceName, groupIndex, instances) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			log.Printf("batch plan state not reflected by nacos, service=%s group=%d online=%t", serviceName, groupIndex, online)
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(batchStateSyncInterval):
 		}
 	}
 }
