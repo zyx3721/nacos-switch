@@ -1,11 +1,13 @@
 package router
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"nacos-switch-backend/internal/domain"
@@ -42,22 +44,16 @@ func (a *App) createOperation(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "读取环境凭据失败: "+err.Error())
 		return
 	}
-	if recovered, recoveries := service.ReconcileBatchPlanState(env.BatchPlan, env.BatchPlanState, request.Instances); len(recoveries) > 0 {
-		if err := a.store.UpdateEnvironmentBatchPlanState(env.ID, recovered); err != nil {
-			log.Printf("reconcile batch plan state before operation failed, env=%d: %v", env.ID, err)
-		} else {
-			env.BatchPlanState = recovered
-			for _, item := range recoveries {
-				if err := a.store.AddAudit(domain.AuditLog{
-					Module: service.AuditModuleInstances,
-					IP:     clientIP(r),
-					Action: "分批进度自动校准",
-					Target: env.Name,
-					Detail: fmt.Sprintf("服务 %s 第 %d/%d 批已恢复在线，批次进度恢复为可操作", item.ServiceName, item.GroupIndex, item.TotalGroups),
-					Result: service.AuditResultSuccess,
-				}); err != nil {
-					log.Printf("write batch plan reconcile audit failed: %v", err)
-				}
+	if strings.EqualFold(strings.TrimSpace(request.Action), "offline") && len(env.BatchPlan) > 0 && !a.hasActiveBatchPlanActivity(env.ID) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		recovered, recoveries := a.operations.ReconcileBatchPlanLive(ctx, env)
+		cancel()
+		if len(recoveries) > 0 {
+			if err := a.store.UpdateEnvironmentBatchPlanState(env.ID, recovered); err != nil {
+				log.Printf("reconcile batch plan state before operation failed, env=%d: %v", env.ID, err)
+			} else {
+				env.BatchPlanState = recovered
+				a.recordBatchPlanRecoveries(r, env, recoveries)
 			}
 		}
 	}

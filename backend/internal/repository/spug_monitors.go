@@ -69,6 +69,15 @@ func (s *Store) ListActiveSpugReleaseMonitors() ([]domain.SpugReleaseMonitor, er
 	return scanSpugReleaseMonitors(rows)
 }
 
+// HasActiveSpugReleaseMonitor 判断指定环境是否存在运行中的发布监控任务。
+func (s *Store) HasActiveSpugReleaseMonitor(envID int64) (bool, error) {
+	var count int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM spug_release_monitor
+		WHERE env_id=? AND (release_status='monitoring' OR (release_status='success' AND restore_status='waiting_online'))`,
+		envID).Scan(&count)
+	return count > 0, err
+}
+
 // ListSpugReleaseMonitors 返回最近的发布监控任务。
 func (s *Store) ListSpugReleaseMonitors(limit int) ([]domain.SpugReleaseMonitor, error) {
 	if limit <= 0 {

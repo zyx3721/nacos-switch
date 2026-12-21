@@ -42,7 +42,7 @@ func New(cfg config.Config, store *repository.Store, cipher *security.Cipher) (*
 	events := service.NewEventHub()
 	agents := service.NewAgentService(store, hub, cfg.AutoUpdate, cfg.TaskTimeout)
 	instances := service.NewInstanceService()
-	operations := service.NewOperationService(store, agents, events, cfg.NginxBackupKeep, instances)
+	operations := service.NewOperationService(store, agents, events, cfg.NginxBackupKeep, instances, cipher)
 	spug := service.NewSpugService(store, cipher)
 	app := &App{
 		cfg:         cfg,
@@ -54,7 +54,7 @@ func New(cfg config.Config, store *repository.Store, cipher *security.Cipher) (*
 		agents:      agents,
 		operations:  operations,
 		spug:        spug,
-		spugMonitor: service.NewSpugMonitorService(store, spug, operations),
+		spugMonitor: service.NewSpugMonitorService(store, spug, operations, cipher),
 		visitors:    service.NewVisitorService(time.Minute),
 	}
 	return app, nil

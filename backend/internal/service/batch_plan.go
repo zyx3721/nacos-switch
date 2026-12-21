@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 
 	"nacos-switch-backend/internal/domain"
@@ -344,6 +345,24 @@ func BatchPlanReleaseSelections(plan domain.BatchPlan, state domain.BatchPlanSta
 		}
 	}
 	return selections
+}
+
+// offlinedBatchPlanServices 返回当前处于待上线状态的分批计划服务名。
+func offlinedBatchPlanServices(plan domain.BatchPlan, state domain.BatchPlanState) []string {
+	names := make([]string, 0, len(plan))
+	for serviceName, groups := range plan {
+		current, ok := state[serviceName]
+		if !ok || current.Phase != batchPhaseOfflined {
+			continue
+		}
+		groupIndex := currentGroup(current, len(groups))
+		if groupIndex < 1 || groupIndex > len(groups) {
+			continue
+		}
+		names = append(names, serviceName)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func batchGroupState(state domain.BatchGroupState, groupIndex, total int) string {

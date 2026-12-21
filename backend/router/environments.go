@@ -451,22 +451,22 @@ func (a *App) loadInstances(w http.ResponseWriter, r *http.Request) {
 	}
 	result.Instances = filtered
 	batchWarnings := make([]string, 0)
-	if recovered, recoveries := service.ReconcileBatchPlanState(env.BatchPlan, env.BatchPlanState, allInstances); len(recoveries) > 0 {
-		if err := a.store.UpdateEnvironmentBatchPlanState(env.ID, recovered); err != nil {
-			log.Printf("reconcile batch plan state failed, env=%d: %v", env.ID, err)
+	if !a.hasActiveBatchPlanActivity(env.ID) {
+		freshEnv, err := a.store.GetEnvironment(env.ID)
+		if err != nil {
+			log.Printf("reload environment for batch plan reconcile failed, env=%d: %v", env.ID, err)
 		} else {
-			env.BatchPlanState = recovered
-			for _, item := range recoveries {
-				batchWarnings = append(batchWarnings, fmt.Sprintf("检测到服务 %s 第 %d/%d 批已恢复在线，批次进度已自动恢复", item.ServiceName, item.GroupIndex, item.TotalGroups))
-				if err := a.store.AddAudit(domain.AuditLog{
-					Module: service.AuditModuleInstances,
-					IP:     clientIP(r),
-					Action: "分批进度自动校准",
-					Target: env.Name,
-					Detail: fmt.Sprintf("服务 %s 第 %d/%d 批已恢复在线，批次进度恢复为可操作", item.ServiceName, item.GroupIndex, item.TotalGroups),
-					Result: service.AuditResultSuccess,
-				}); err != nil {
-					log.Printf("write batch plan reconcile audit failed: %v", err)
+			env.BatchPlan = freshEnv.BatchPlan
+			env.BatchPlanState = freshEnv.BatchPlanState
+			if recovered, recoveries := service.ReconcileBatchPlanState(env.BatchPlan, env.BatchPlanState, allInstances); len(recoveries) > 0 {
+				if err := a.store.UpdateEnvironmentBatchPlanState(env.ID, recovered); err != nil {
+					log.Printf("reconcile batch plan state failed, env=%d: %v", env.ID, err)
+				} else {
+					env.BatchPlanState = recovered
+					for _, item := range recoveries {
+						batchWarnings = append(batchWarnings, fmt.Sprintf("检测到服务 %s 第 %d/%d 批已恢复在线，批次进度已自动恢复", item.ServiceName, item.GroupIndex, item.TotalGroups))
+					}
+					a.recordBatchPlanRecoveries(r, env, recoveries)
 				}
 			}
 		}
@@ -710,17 +710,32 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 }
 
 func (a *App) decryptEnvironment(env domain.Environment) (domain.Environment, error) {
-	password, err := a.cipher.Decrypt(env.PasswordCipher)
-	if err != nil {
-		return env, err
+	return service.DecryptEnvironment(env, a.cipher)
+}
+
+// recordBatchPlanRecoveries 记录分批进度自动校准审计。
+func (a *App) recordBatchPlanRecoveries(r *http.Request, env domain.Environment, recoveries []service.BatchPlanRecovery) {
+	for _, item := range recoveries {
+		detail := fmt.Sprintf("服务 %s 第 %d/%d 批已恢复在线，批次进度恢复为可操作", item.ServiceName, item.GroupIndex, item.TotalGroups)
+		a.recordAudit(r, service.AuditModuleInstances, "分批进度自动校准", env.Name, detail, service.AuditResultSuccess)
 	}
-	token, err := a.cipher.Decrypt(env.AccessTokenCipher)
-	if err != nil {
-		return env, err
+}
+
+// hasActiveBatchPlanActivity 判断环境是否存在本平台发起的运行中批次或发布监控。
+func (a *App) hasActiveBatchPlanActivity(envID int64) bool {
+	if running, err := a.store.HasRunningOperation(envID); err != nil {
+		log.Printf("check running operations for batch plan reconcile failed, env=%d: %v", envID, err)
+		return true
+	} else if running {
+		return true
 	}
-	env.Password = password
-	env.AccessToken = token
-	return env, nil
+	if active, err := a.store.HasActiveSpugReleaseMonitor(envID); err != nil {
+		log.Printf("check active spug release monitors for batch plan reconcile failed, env=%d: %v", envID, err)
+		return true
+	} else if active {
+		return true
+	}
+	return false
 }
 
 func normalizeVersion(raw string) (string, error) {

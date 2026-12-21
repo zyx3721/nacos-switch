@@ -13,6 +13,7 @@ import (
 	"nacos-switch-backend/internal/domain"
 	"nacos-switch-backend/internal/nacos"
 	"nacos-switch-backend/internal/repository"
+	"nacos-switch-backend/internal/security"
 )
 
 const (
@@ -27,12 +28,13 @@ type SpugMonitorService struct {
 	store      *repository.Store
 	spug       *SpugService
 	operations *OperationService
+	cipher     *security.Cipher
 	mu         sync.Mutex
 }
 
 // NewSpugMonitorService 创建发布监控服务。
-func NewSpugMonitorService(store *repository.Store, spug *SpugService, operations *OperationService) *SpugMonitorService {
-	return &SpugMonitorService{store: store, spug: spug, operations: operations}
+func NewSpugMonitorService(store *repository.Store, spug *SpugService, operations *OperationService, cipher *security.Cipher) *SpugMonitorService {
+	return &SpugMonitorService{store: store, spug: spug, operations: operations, cipher: cipher}
 }
 
 // Track 将已自动执行的发布申请写入监控任务。
@@ -309,7 +311,7 @@ func (m *SpugMonitorService) releaseAddressesOnline(
 	if len(serviceNames) == 0 {
 		return true, nil
 	}
-	env, err := m.store.GetEnvironment(item.EnvID)
+	env, err := LoadDecryptedEnvironment(m.store, m.cipher, item.EnvID)
 	if err != nil {
 		return false, fmt.Errorf("load environment failed: %w", err)
 	}

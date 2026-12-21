@@ -1,12 +1,14 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"nacos-switch-backend/internal/domain"
+	"nacos-switch-backend/internal/nacos"
 	"nacos-switch-backend/internal/repository"
 )
 
@@ -72,7 +74,7 @@ func TestTrackSpugReleaseMonitor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create environment: %v", err)
 	}
-	monitor := NewSpugMonitorService(store, nil, nil)
+	monitor := NewSpugMonitorService(store, nil, nil, nil)
 	items, err := monitor.Track("SPUG-1-1", envID, 0, []SpugCreateLink{
 		{
 			RequestID: 100, Executed: true, Status: "2",
@@ -190,5 +192,28 @@ func TestAdvanceBatchPlanAfterRelease(t *testing.T) {
 	state := env.BatchPlanState["ad-web"]
 	if state.CurrentGroup != 2 || state.Phase != batchPhaseIdle {
 		t.Fatalf("batch state = %+v, want group 2 idle", state)
+	}
+}
+
+func TestReleaseAddressesOnlineUsesDecryptedCredentials(t *testing.T) {
+	fake := newFakeNacosAuthServer(t, "nacos", "secret")
+	fake.setInstances("demo-web",
+		nacos.Instance{IP: "172.31.0.11", Port: 80, Cluster: "DEFAULT", Enabled: true},
+		nacos.Instance{IP: "172.31.0.12", Port: 80, Cluster: "DEFAULT", Enabled: true},
+	)
+	envID, store, cipher := createEncryptedBatchEnvironment(t, fake.server.URL, domain.BatchPlanState{
+		"demo-web": {CurrentGroup: 1, Phase: batchPhaseOfflined},
+	})
+	monitor := &SpugMonitorService{store: store, cipher: cipher}
+	online, err := monitor.releaseAddressesOnline(context.Background(), domain.SpugReleaseMonitor{
+		EnvID:        envID,
+		ServiceNames: []string{"demo-web"},
+		Addresses:    []string{"172.31.0.11:80", "172.31.0.12:80"},
+	})
+	if err != nil {
+		t.Fatalf("release addresses online: %v", err)
+	}
+	if !online {
+		t.Fatal("release addresses should be online")
 	}
 }

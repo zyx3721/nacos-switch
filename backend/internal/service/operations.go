@@ -12,6 +12,7 @@ import (
 	"nacos-switch-backend/internal/domain"
 	"nacos-switch-backend/internal/nacos"
 	"nacos-switch-backend/internal/repository"
+	"nacos-switch-backend/internal/security"
 )
 
 // ToggleRequest 是批量上下线请求。
@@ -50,18 +51,20 @@ type OperationService struct {
 	events     *EventHub
 	instances  *InstanceService
 	backupKeep int
+	cipher     *security.Cipher
 	claims     *claimRegistry
 	nginxCall  func(target domain.NginxTarget, taskType, address string, operationID int64) domain.NginxTargetResult
 }
 
 // NewOperationService 创建编排服务。
-func NewOperationService(store *repository.Store, agents *AgentService, events *EventHub, backupKeep int, instances *InstanceService) *OperationService {
+func NewOperationService(store *repository.Store, agents *AgentService, events *EventHub, backupKeep int, instances *InstanceService, cipher *security.Cipher) *OperationService {
 	return &OperationService{
 		store:      store,
 		agents:     agents,
 		events:     events,
 		instances:  instances,
 		backupKeep: backupKeep,
+		cipher:     cipher,
 		claims:     newClaimRegistry(),
 	}
 }
@@ -165,6 +168,7 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 		status = "partial"
 	}
 	message := fmt.Sprintf("成功 %d，跳过 %d，失败 %d，共 %d 个", success, skipped, failed, len(instances))
+	s.updateBatchPlanState(env.ID, action, planSelections)
 	_ = s.store.FinishOperation(operationID, success, skipped, failed, status, message)
 	actionLabel := "批量上线"
 	if action == "offline" {
@@ -192,7 +196,6 @@ func (s *OperationService) run(operationID int64, env domain.Environment, action
 	}); err != nil {
 		log.Printf("write operation audit failed: %v", err)
 	}
-	s.updateBatchPlanState(env.ID, action, planSelections)
 	s.publish(operationID, "operation_finished", map[string]any{
 		"operationId": operationID, "status": status, "message": message,
 		"success": success, "skipped": skipped, "failed": failed, "total": len(instances),
@@ -205,9 +208,9 @@ func (s *OperationService) updateBatchPlanState(envID int64, action string, sele
 	if len(selections) == 0 {
 		return
 	}
-	env, err := s.store.GetEnvironment(envID)
+	env, err := LoadDecryptedEnvironment(s.store, s.cipher, envID)
 	if err != nil {
-		log.Printf("load environment for batch plan state failed: %v", err)
+		log.Printf("load environment for batch plan state failed, env=%d: %v", envID, err)
 		return
 	}
 	if len(env.BatchPlan) == 0 {
@@ -264,6 +267,25 @@ func (s *OperationService) updateBatchPlanState(envID int64, action string, sele
 			}
 		}
 	}
+}
+
+// ReconcileBatchPlanLive 拉取待上线批次对应服务的实时实例并校准批次进度。
+func (s *OperationService) ReconcileBatchPlanLive(ctx context.Context, env domain.Environment) (domain.BatchPlanState, []BatchPlanRecovery) {
+	serviceNames := offlinedBatchPlanServices(env.BatchPlan, env.BatchPlanState)
+	if len(serviceNames) == 0 {
+		return env.BatchPlanState, nil
+	}
+	client := nacos.New(env, 30*time.Second)
+	instances := make([]nacos.Instance, 0)
+	for _, serviceName := range serviceNames {
+		items, err := client.ListInstances(ctx, serviceName)
+		if err != nil {
+			log.Printf("load instances for batch plan reconcile failed, service=%s: %v", serviceName, err)
+			continue
+		}
+		instances = append(instances, items...)
+	}
+	return ReconcileBatchPlanState(env.BatchPlan, env.BatchPlanState, instances)
 }
 
 // advanceBatchPlanAfterRelease 将发布完整覆盖且已下线的当前批次推进到下一批。

@@ -305,7 +305,7 @@ func TestSpugMonitorPollingAndRetry(t *testing.T) {
 		t.Fatalf("create environment: %v", err)
 	}
 	spugService := NewSpugService(store, cipher)
-	monitor := NewSpugMonitorService(store, spugService, nil)
+	monitor := NewSpugMonitorService(store, spugService, nil, cipher)
 	if _, err := monitor.Track("SPUG-POLL", envID, 0, []SpugCreateLink{
 		{RequestID: 100, Executed: true, Status: "2"},
 	}); err != nil {
