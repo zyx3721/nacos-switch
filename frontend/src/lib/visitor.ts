@@ -47,11 +47,11 @@ export function visitorUserAgentLabel(userAgent: string): string {
   return system ? `${browser} · ${system}` : browser;
 }
 
-// visitorRelativeTime 将时间转换为相对当前时刻的中文描述。
-export function visitorRelativeTime(value: string): string {
+// visitorRelativeTime 将时间转换为相对指定时刻的中文描述。
+export function visitorRelativeTime(value: string, now: number = Date.now()): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
-  const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
+  const seconds = Math.max(0, Math.round((now - date.getTime()) / 1000));
   if (seconds < 5) return '刚刚';
   if (seconds < 60) return `${seconds} 秒前`;
   const minutes = Math.floor(seconds / 60);

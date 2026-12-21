@@ -23,6 +23,7 @@ function postVisitorHeartbeat(pathname: string, active: boolean) {
 
 export function OnlineVisitorsButton() {
   const [open, setOpen] = useState(false);
+  const [clock, setClock] = useState(() => Date.now());
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pathname = useRouterState({ select: state => state.location.pathname });
   const pathnameRef = useRef(pathname);
@@ -90,6 +91,13 @@ export function OnlineVisitorsButton() {
 
   useEffect(() => {
     if (!open) return;
+    setClock(Date.now());
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -108,6 +116,7 @@ export function OnlineVisitorsButton() {
   const onlineCount = visitors.length;
   const selfIp = visitorsQuery.data?.selfIp ?? '';
   const windowSeconds = visitorsQuery.data?.onlineWindowSec ?? 60;
+  const now = Math.max(clock, visitorsQuery.dataUpdatedAt || 0);
 
   return (
     <div ref={rootRef} className="relative">
@@ -181,6 +190,7 @@ export function OnlineVisitorsButton() {
                     key={visitor.ip}
                     visitor={visitor}
                     self={Boolean(selfIp) && visitor.ip === selfIp}
+                    now={now}
                   />
                 ))}
               </div>
@@ -199,7 +209,15 @@ export function OnlineVisitorsButton() {
   );
 }
 
-function VisitorRow({ visitor, self }: { visitor: VisitorEntry; self: boolean }) {
+function VisitorRow({
+  visitor,
+  self,
+  now,
+}: {
+  visitor: VisitorEntry;
+  self: boolean;
+  now: number;
+}) {
   const pathLabel = visitorPathLabel(visitor.lastPath);
   const agentLabel = visitorUserAgentLabel(visitor.userAgent);
   return (
@@ -243,7 +261,7 @@ function VisitorRow({ visitor, self }: { visitor: VisitorEntry; self: boolean })
         className="shrink-0 cursor-help pt-0.5"
       >
         <span className="whitespace-nowrap text-[11px] text-[var(--ns-text-muted)] transition-colors duration-200 group-hover:text-[var(--ns-text)]">
-          {visitorRelativeTime(visitor.lastActive || visitor.lastSeen)}
+          {visitorRelativeTime(visitor.lastActive || visitor.lastSeen, now)}
         </span>
       </AppTooltip>
     </div>
