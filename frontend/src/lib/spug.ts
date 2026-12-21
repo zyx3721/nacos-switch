@@ -33,7 +33,7 @@ export function isReleaseMonitorActive(item: {
   );
 }
 
-export function restoreStatusLabel(status: string): string {
+export function restoreStatusLabel(status: string, releaseStatus?: string): string {
   switch (status) {
     case 'pending':
       return '待恢复';
@@ -45,8 +45,14 @@ export function restoreStatusLabel(status: string): string {
       return '恢复失败';
     case 'online_timeout':
       return '上线超时';
+    case 'not_found':
+      return '未找到注释';
+    case 'no_target':
+      return '未配置 nginx';
+    case 'not_run':
+      return '未执行恢复';
     case 'skipped':
-      return '保持注释';
+      return releaseStatus && releaseStatus !== 'success' ? '未执行恢复' : '无需恢复';
     default:
       return status;
   }

@@ -319,12 +319,12 @@ func TestSpugMonitorPollingAndRetry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get monitor: %v", err)
 	}
-	if item.ReleaseStatus != "success" || item.RestoreStatus != "skipped" {
+	if item.ReleaseStatus != "success" || item.RestoreStatus != restoreStatusNotFound {
 		t.Fatalf("monitor after success = %#v", item)
 	}
 
 	item.ReleaseStatus = "failed"
-	item.RestoreStatus = "skipped"
+	item.RestoreStatus = restoreStatusNotRun
 	item.LastStatus = "-3"
 	if err := store.UpdateSpugReleaseMonitor(item); err != nil {
 		t.Fatalf("mark monitor failed: %v", err)

@@ -70,7 +70,7 @@ function ReleaseTaskCard({ item, onOpen }: { item: SpugReleaseMonitor; onOpen: (
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
         <span className="min-w-0 truncate text-[var(--ns-text-muted)]">{services}</span>
         <Badge tone={restoreTone(item.restoreStatus)}>
-          nginx：{restoreStatusLabel(item.restoreStatus)}
+          nginx：{restoreStatusLabel(item.restoreStatus, item.releaseStatus)}
         </Badge>
       </div>
 

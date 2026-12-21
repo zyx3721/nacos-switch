@@ -101,14 +101,14 @@ export function SpugReleaseLogsDialog({
             ) : null}
             {logs.data?.restoreStatus ? (
               <AppTooltip
-                label={`nginx 恢复状态：${restoreStatusLabel(logs.data.restoreStatus)}`}
+                label={`nginx 恢复状态：${restoreStatusLabel(logs.data.restoreStatus, logs.data.releaseStatus)}`}
                 wrap
                 wrapAlign="center"
                 alignText="center"
                 maxWidth={320}
               >
                 <Badge tone={restoreTone(logs.data.restoreStatus)}>
-                  {restoreStatusLabel(logs.data.restoreStatus)}
+                  {restoreStatusLabel(logs.data.restoreStatus, logs.data.releaseStatus)}
                 </Badge>
               </AppTooltip>
             ) : null}

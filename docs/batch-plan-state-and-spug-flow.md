@@ -104,7 +104,7 @@ Spug 发布联动用于替代“上线操作前在外部平台手工发版”的
 | 发布成功 | `releaseStatus=success`，`restoreStatus=waiting_online`；等待本批实例在 Nacos 全部在线 |
 | 等待上线超时 | `restoreStatus=online_timeout`，不恢复 nginx、不推进批次 |
 | 实例全部在线 | 恢复本批实例地址对应的 nginx 注释并重载 |
-| nginx 恢复成功或无需恢复 | `restoreStatus=restored` 或 `skipped`；若配置了分批计划、当前批次为待上线且发布地址完整覆盖当前批次，自动推进到下一批 |
+| nginx 恢复成功、未找到注释或未配置 nginx | `restoreStatus=restored`、`not_found` 或 `no_target`（历史 `skipped` 兼容）；若配置了分批计划、当前批次为待上线且发布地址完整覆盖当前批次，自动推进到下一批 |
 | nginx 恢复失败 | `restoreStatus=failed`，不推进批次，保留待上线 |
 | 监控期间刷新实例页 | 存在活跃发布监控（`monitoring` 或 `success + waiting_online`），跳过自动校准，不弹提示、不写校准审计 |
 
@@ -187,7 +187,7 @@ demo-web：
 | 第 1 批下线完成 | `{1, offlined}` | 实例离线，可发起发布联动 |
 | 创建发布申请并自动执行 | `{1, offlined}` | 生成发布监控，`releaseStatus=monitoring` |
 | Spug 发布成功，等待实例上线 | `{1, offlined}` | `restoreStatus=waiting_online`；刷新实例页跳过校准 |
-| 实例全部在线，恢复 nginx | `{2, idle}` | `restoreStatus=restored` 或 `skipped` 后推进第 2 批 |
+| 实例全部在线，恢复 nginx | `{2, idle}` | `restoreStatus=restored`、`not_found` 或 `no_target` 后推进第 2 批 |
 | 发布监控结束 | `{2, idle}` | 后续刷新不再满足校准条件，无校准提示/审计 |
 
 如果 Spug 发布成功但等待上线超时，或 nginx 恢复失败，批次保持 `{1, offlined}`，不推进；若发布监控结束后实例实际已全部在线，下一次实例页刷新会按外部恢复触发一次校准，状态回到 `{1, idle}` 并写提示与审计。

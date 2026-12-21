@@ -193,7 +193,17 @@ export type SpugReleaseMonitor = {
   addresses: string[];
   nginxTargetIds: number[];
   releaseStatus: 'monitoring' | 'success' | 'failed' | 'unknown' | string;
-  restoreStatus: 'pending' | 'restored' | 'failed' | 'skipped' | string;
+  restoreStatus:
+    | 'pending'
+    | 'waiting_online'
+    | 'online_timeout'
+    | 'restored'
+    | 'failed'
+    | 'not_found'
+    | 'no_target'
+    | 'not_run'
+    | 'skipped'
+    | string;
   mode: string;
   attempts: number;
   lastStatus: string;

@@ -64,7 +64,7 @@ export function SpugReleaseResult({
                   发布：{monitorStatusLabel(monitor.releaseStatus)}
                 </Badge>
                 <Badge tone={restoreTone(monitor.restoreStatus)}>
-                  nginx：{restoreStatusLabel(monitor.restoreStatus)}
+                  nginx：{restoreStatusLabel(monitor.restoreStatus, monitor.releaseStatus)}
                 </Badge>
                 {monitor.attempts > 0 ? <span>已轮询 {monitor.attempts} 次</span> : null}
                 {monitor.lastError ? (

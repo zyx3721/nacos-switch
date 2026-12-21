@@ -575,7 +575,7 @@ An environment can bind a Spug application and map Nacos services to Spug deploy
 - Failure feedback: when loading fails or Spug returns no branches or tags, the dialog shows the service, reason and a reload action instead of leaving an empty dropdown
 - Auto release: the release executes automatically by default; the first run is full and failures can be retried in compensation mode
 - Polling and restore: the server polls status and logs at the environment's configured interval; after a successful release it polls Nacos until this batch's instances are online, then restores this batch's nginx comments and reloads, and never brings Nacos instances online by itself
-- Batch advancement: when an instance batch plan exists and the release covers the current batch, the next batch advances automatically after a successful restore
+- Batch advancement: when an instance batch plan exists and the release covers the current batch, the next batch advances automatically after a successful restore, when no nginx comment is found, or when no nginx target is configured
 - Online wait window: a minimum five-minute window is kept after Spug success; a timeout is marked as an online timeout and nginx comments stay in place
 - Multiple requests: partial success restores each request separately
 - Version adapters: the adapter detects Spug 3.x/4.x automatically; 3.x only supports `all/fail` execution, while 4.x also exposes gray capability, and request fields and status differences are handled inside `backend/internal/spug/`

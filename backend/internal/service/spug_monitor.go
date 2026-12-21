@@ -20,6 +20,9 @@ const (
 	spugMonitorWorkerInterval  = time.Second
 	restoreStatusWaitingOnline = "waiting_online"
 	restoreStatusOnlineTimeout = "online_timeout"
+	restoreStatusNotFound      = "not_found"
+	restoreStatusNoTarget      = "no_target"
+	restoreStatusNotRun        = "not_run"
 	spugOnlineWaitMin          = 5 * time.Minute
 )
 
@@ -197,7 +200,7 @@ func (m *SpugMonitorService) pollOne(ctx context.Context, item domain.SpugReleas
 		item.LastError = err.Error()
 		if monitorExpired(item, now) {
 			item.ReleaseStatus = "unknown"
-			item.RestoreStatus = "skipped"
+			item.RestoreStatus = restoreStatusNotRun
 			item.FinishedAt = now.UTC().Format(time.RFC3339)
 		}
 		m.save(item)
@@ -215,12 +218,12 @@ func (m *SpugMonitorService) pollOne(ctx context.Context, item domain.SpugReleas
 		m.startOnlineWait(ctx, &item, now)
 	case "failed":
 		item.ReleaseStatus = "failed"
-		item.RestoreStatus = "skipped"
+		item.RestoreStatus = restoreStatusNotRun
 		item.FinishedAt = now.UTC().Format(time.RFC3339)
 	default:
 		if monitorExpired(item, now) {
 			item.ReleaseStatus = "unknown"
-			item.RestoreStatus = "skipped"
+			item.RestoreStatus = restoreStatusNotRun
 			item.LastError = "超过最长轮询时长，请到 Spug 查看发布结果"
 			item.FinishedAt = now.UTC().Format(time.RFC3339)
 		}
@@ -344,7 +347,7 @@ func (m *SpugMonitorService) save(item domain.SpugReleaseMonitor) {
 
 func (m *SpugMonitorService) restore(item *domain.SpugReleaseMonitor) {
 	if len(item.Addresses) == 0 {
-		item.RestoreStatus = "skipped"
+		item.RestoreStatus = restoreStatusNotFound
 		return
 	}
 	if m.operations == nil {
@@ -359,7 +362,7 @@ func (m *SpugMonitorService) restore(item *domain.SpugReleaseMonitor) {
 		}
 	}
 	if len(targetIDs) == 0 {
-		item.RestoreStatus = "skipped"
+		item.RestoreStatus = restoreStatusNoTarget
 		return
 	}
 	var failures []string
@@ -384,7 +387,7 @@ func (m *SpugMonitorService) restore(item *domain.SpugReleaseMonitor) {
 		return
 	}
 	if len(restored) == 0 {
-		item.RestoreStatus = "skipped"
+		item.RestoreStatus = restoreStatusNotFound
 		return
 	}
 	item.RestoreStatus = "restored"

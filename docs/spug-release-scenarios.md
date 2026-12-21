@@ -194,12 +194,12 @@ Spug 主机以主机记录 ID 为准，不按 Nacos 实例端口拆分。多个 
 | 失败重试 | 按申请单号补偿重试，`mode=fail` |
 | 上线等待 | 发布成功后按申请记录的服务名与实例地址轮询 Nacos，全部在线才进入恢复；超时标记 `online_timeout` |
 | nginx 恢复 | 等待上线成功后按申请对应的实例地址恢复，对本批全部 nginx 目标调用 Agent 查找注释；实际恢复的目标才 reload |
-| 批次推进 | `restoreStatus` 为 `restored` 或 `skipped` 且配置了分批计划、发布地址完整覆盖当前待上线批次时，自动推进到下一批 |
+| 批次推进 | `restoreStatus` 为 `restored`、`not_found` 或 `no_target` 且配置了分批计划、发布地址完整覆盖当前待上线批次时，自动推进到下一批 |
 
 多申请部分成功时：
 
 - 成功申请先等待本批实例在 Nacos 在线，再恢复对应实例的 nginx 注释并 reload
-- 成功且 nginx 恢复成功/无需恢复的申请可独立参与批次推进；失败或等待上线超时的申请保留 nginx 注释且不推进批次
+- 成功且 nginx 恢复成功、未找到注释或未配置 nginx 的申请可独立参与批次推进；失败或等待上线超时的申请保留 nginx 注释且不推进批次
 - 不会自动上线 Nacos，依赖 Spug 发布后重新注册实例
 - 发布监控处于 `monitoring` 或 `success + waiting_online` 期间，实例页自动校准会跳过，避免平台正常流程被误判为外部恢复
 

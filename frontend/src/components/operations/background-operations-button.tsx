@@ -199,7 +199,7 @@ export function BackgroundOperationsButton() {
         const item = current.get(monitorId);
         if (!item || isReleaseMonitorActive(item)) continue;
         notifiedReleaseRef.current.add(monitorId);
-        const message = `Spug 发布 #${item.requestId}（${item.envName || `环境 #${item.envId}`}）${monitorStatusLabel(item.releaseStatus)}，nginx ${restoreStatusLabel(item.restoreStatus)}`;
+        const message = `Spug 发布 #${item.requestId}（${item.envName || `环境 #${item.envId}`}）${monitorStatusLabel(item.releaseStatus)}，nginx ${restoreStatusLabel(item.restoreStatus, item.releaseStatus)}`;
         if (item.releaseStatus === 'failed') toast.error(message);
         else if (
           item.releaseStatus === 'unknown' ||

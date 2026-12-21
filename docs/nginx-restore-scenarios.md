@@ -57,13 +57,16 @@
    - 未找到：返回 `notFound`，不修改文件、不 reload
 6. 所有目标处理完成后：
    - 至少一个地址实际恢复：`restoreStatus=restored`
-   - 没有任何地址实际恢复，也没有失败：`restoreStatus=skipped`
+   - 没有可恢复地址，或没有任何地址实际恢复且没有失败：`restoreStatus=not_found`
+   - 没有任何可用的 nginx 目标：`restoreStatus=no_target`
    - 存在恢复失败：`restoreStatus=failed`
 7. 批次推进：
-   - `restored` 或 `skipped`：若配置了分批计划、当前批次为待上线且发布地址完整覆盖当前批次，自动推进到下一批
+   - `restored`、`not_found` 或 `no_target`：若配置了分批计划、当前批次为待上线且发布地址完整覆盖当前批次，自动推进到下一批
    - `failed` 或 `online_timeout`：不推进批次，保留待上线状态
 
-`skipped` 表示**已经调用过 Agent 查找，但没有任何目标存在本批地址的注释**，不是“未调用 Agent”。
+`not_found` 表示**没有可恢复的实例地址，或已经调用过 Agent 查找但没有任何目标存在本批地址的注释**，不是“未调用 Agent”；`no_target` 表示监控记录和环境都没有绑定可用的 nginx 目标。
+
+Spug 发布失败、结果未知或监控轮询超时时不会进入恢复阶段，`restoreStatus` 记为 `not_run`。
 
 ## 四、多目标场景对比
 
@@ -109,7 +112,7 @@ A、B 也可能位于同一台 Agent，只是配置文件不同。
 | 目标 A | 调用 Agent，`notFound` | 调用 Agent，`notFound` |
 | 目标 B | 调用 Agent，`notFound` | 调用 Agent，`notFound` |
 | 最终 nginx | 不变 | 不变 |
-| 最终状态 | 进入日志恢复检查 | `restoreStatus=skipped` |
+| 最终状态 | 进入日志恢复检查 | `restoreStatus=not_found` |
 
 ### 4.4 目标 A 有注释但恢复失败
 
@@ -140,9 +143,13 @@ A、B 也可能位于同一台 Agent，只是配置文件不同。
 | `pending` | 发布尚未成功，等待恢复 |
 | `waiting_online` | 发布已成功，等待本批实例在 Nacos 全部在线 |
 | `restored` | 至少一个本批地址的注释已实际恢复并 reload |
-| `skipped` | 已调用 Agent 查找，但没有目标存在本批地址的注释 |
+| `not_found` | 没有可恢复地址，或已调用 Agent 查找但没有目标存在本批地址的注释 |
+| `no_target` | 监控记录和环境都没有可用 nginx 目标 |
+| `not_run` | Spug 发布失败、结果未知或监控超时，未进入恢复阶段 |
 | `failed` | 存在恢复失败，需要人工处理 |
 | `online_timeout` | 等待实例上线超时，未恢复 nginx、未推进批次 |
+
+历史记录中的 `skipped` 兼容显示为「无需恢复」（发布成功）或「未执行恢复」（发布非成功）。
 
 正常 Nacos 批次的单目标结果：
 
