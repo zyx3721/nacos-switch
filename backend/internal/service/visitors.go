@@ -7,14 +7,15 @@ import (
 	"time"
 )
 
-// Visitor 描述一个在线访客的最近活动。
+// Visitor 描述一个在线访客的在线状态与最近真人活跃。
 type Visitor struct {
-	IP        string    `json:"ip"`
-	UserAgent string    `json:"userAgent"`
-	LastPath  string    `json:"lastPath"`
-	FirstSeen time.Time `json:"firstSeen"`
-	LastSeen  time.Time `json:"lastSeen"`
-	Requests  int       `json:"requests"`
+	IP         string    `json:"ip"`
+	UserAgent  string    `json:"userAgent"`
+	LastPath   string    `json:"lastPath"`
+	FirstSeen  time.Time `json:"firstSeen"`
+	LastSeen   time.Time `json:"lastSeen"`
+	LastActive time.Time `json:"lastActive"`
+	Requests   int       `json:"requests"`
 }
 
 // VisitorService 在内存中维护控制台访客的在线状态。
@@ -37,8 +38,8 @@ func (s *VisitorService) Window() time.Duration {
 	return s.window
 }
 
-// Touch 记录一次访客活动，pagePath 非空时同时更新最近访问页面。
-func (s *VisitorService) Touch(ip, userAgent, pagePath string, now time.Time) {
+// Touch 记录一次访客在线信号，active 为真时同时刷新最近真人活跃时间。
+func (s *VisitorService) Touch(ip, userAgent, pagePath string, active bool, now time.Time) {
 	ip = strings.TrimSpace(ip)
 	if ip == "" {
 		return
@@ -54,6 +55,9 @@ func (s *VisitorService) Touch(ip, userAgent, pagePath string, now time.Time) {
 		s.visitors[ip] = visitor
 	}
 	visitor.LastSeen = now
+	if active || visitor.LastActive.IsZero() {
+		visitor.LastActive = now
+	}
 	visitor.Requests++
 	if userAgent != "" {
 		visitor.UserAgent = userAgent
@@ -63,7 +67,7 @@ func (s *VisitorService) Touch(ip, userAgent, pagePath string, now time.Time) {
 	}
 }
 
-// Snapshot 返回在线访客快照，清理过期记录并按最近活跃倒序排列。
+// Snapshot 返回在线访客快照，清理过期记录并按最近真人活跃时间倒序排列。
 func (s *VisitorService) Snapshot(now time.Time) []Visitor {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -77,10 +81,13 @@ func (s *VisitorService) Snapshot(now time.Time) []Visitor {
 		items = append(items, *visitor)
 	}
 	sort.Slice(items, func(i, j int) bool {
-		if items[i].LastSeen.Equal(items[j].LastSeen) {
-			return items[i].IP < items[j].IP
+		if items[i].LastActive.Equal(items[j].LastActive) {
+			if items[i].LastSeen.Equal(items[j].LastSeen) {
+				return items[i].IP < items[j].IP
+			}
+			return items[i].LastSeen.After(items[j].LastSeen)
 		}
-		return items[i].LastSeen.After(items[j].LastSeen)
+		return items[i].LastActive.After(items[j].LastActive)
 	})
 	return items
 }

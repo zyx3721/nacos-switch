@@ -8,23 +8,78 @@ import { visitorPathLabel, visitorRelativeTime, visitorUserAgentLabel } from '@/
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { Badge, EmptyState, Spinner } from '@/components/ui/primitives';
 
-const heartbeatIntervalMs = 20000;
+const keepaliveIntervalMs = 20000;
 const activePollMs = 4000;
 const idlePollMs = 20000;
+const interactionThrottleMs = 5000;
+const interactionEvents = ['pointerdown', 'keydown', 'wheel', 'scroll'] as const;
+const interactionListenerOptions = { passive: true, capture: true } as const;
+
+function postVisitorHeartbeat(pathname: string, active: boolean) {
+  void api
+    .post('/api/visitors/heartbeat', { path: pathname, active })
+    .catch(() => undefined);
+}
 
 export function OnlineVisitorsButton() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pathname = useRouterState({ select: state => state.location.pathname });
+  const pathnameRef = useRef(pathname);
+  const lastInteractionRef = useRef(0);
 
   useEffect(() => {
-    const send = () => {
-      void api.post('/api/visitors/heartbeat', { path: pathname }).catch(() => undefined);
-    };
-    send();
-    const timer = window.setInterval(send, heartbeatIntervalMs);
-    return () => window.clearInterval(timer);
+    pathnameRef.current = pathname;
+    lastInteractionRef.current = Date.now();
+    postVisitorHeartbeat(pathname, true);
   }, [pathname]);
+
+  useEffect(() => {
+    const sendInteraction = () => {
+      const now = Date.now();
+      if (now - lastInteractionRef.current < interactionThrottleMs) return;
+      lastInteractionRef.current = now;
+      postVisitorHeartbeat(pathnameRef.current, true);
+    };
+    interactionEvents.forEach(eventName => {
+      document.addEventListener(eventName, sendInteraction, interactionListenerOptions);
+    });
+    return () => {
+      interactionEvents.forEach(eventName => {
+        document.removeEventListener(eventName, sendInteraction, { capture: true });
+      });
+    };
+  }, []);
+
+  useEffect(() => {
+    let timer: number | null = null;
+    const stop = () => {
+      if (timer === null) return;
+      window.clearInterval(timer);
+      timer = null;
+    };
+    const start = () => {
+      stop();
+      timer = window.setInterval(
+        () => postVisitorHeartbeat(pathnameRef.current, false),
+        keepaliveIntervalMs
+      );
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        stop();
+        return;
+      }
+      postVisitorHeartbeat(pathnameRef.current, false);
+      start();
+    };
+    if (document.visibilityState === 'visible') start();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
 
   const visitorsQuery = useQuery({
     queryKey: ['online-visitors'],
@@ -90,7 +145,7 @@ export function OnlineVisitorsButton() {
                 在线访客
               </p>
               <p className="mt-0.5 text-[11px] text-[var(--ns-text-muted)]">
-                最近 {windowSeconds} 秒内活跃的控制台访问
+                最近 {windowSeconds} 秒内在线 · 时间显示最近操作
               </p>
             </div>
             <Badge tone={onlineCount > 0 ? 'blue' : 'slate'} dot>
@@ -183,9 +238,14 @@ function VisitorRow({ visitor, self }: { visitor: VisitorEntry; self: boolean })
           </p>
         </AppTooltip>
       </div>
-      <span className="shrink-0 whitespace-nowrap pt-0.5 text-[11px] text-[var(--ns-text-muted)] transition-colors duration-200 group-hover:text-[var(--ns-text)]">
-        {visitorRelativeTime(visitor.lastSeen)}
-      </span>
+      <AppTooltip
+        label="最近操作时间，页面可见时由保活心跳维持在线"
+        className="shrink-0 cursor-help pt-0.5"
+      >
+        <span className="whitespace-nowrap text-[11px] text-[var(--ns-text-muted)] transition-colors duration-200 group-hover:text-[var(--ns-text)]">
+          {visitorRelativeTime(visitor.lastActive || visitor.lastSeen)}
+        </span>
+      </AppTooltip>
     </div>
   );
 }

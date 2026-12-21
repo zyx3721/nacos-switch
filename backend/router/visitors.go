@@ -11,10 +11,11 @@ func (a *App) listVisitors(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, a.visitorSnapshot(r))
 }
 
-// visitorHeartbeat 更新当前访客的在线状态与页面路径。
+// visitorHeartbeat 更新当前访客的在线状态，并按交互标记刷新真人活跃时间。
 func (a *App) visitorHeartbeat(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Path string `json:"path"`
+		Path   string `json:"path"`
+		Active *bool  `json:"active"`
 	}
 	if !decodeJSON(w, r, &request) {
 		return
@@ -23,18 +24,16 @@ func (a *App) visitorHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if pagePath != "" && (!strings.HasPrefix(pagePath, "/") || len(pagePath) > 200) {
 		pagePath = ""
 	}
-	a.visitors.Touch(clientIP(r), r.UserAgent(), pagePath, time.Now())
+	a.visitors.Touch(clientIP(r), r.UserAgent(), pagePath, heartbeatActive(request.Active), time.Now())
 	writeOK(w, a.visitorSnapshot(r))
 }
 
-// trackVisitors 记录控制台接口请求的访客活跃时间。
-func (a *App) trackVisitors(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if a.visitors != nil && shouldTrackVisitor(r) {
-			a.visitors.Touch(clientIP(r), r.UserAgent(), "", time.Now())
-		}
-		next.ServeHTTP(w, r)
-	})
+// heartbeatActive 解析心跳交互标记，旧客户端未传时按交互处理。
+func heartbeatActive(flag *bool) bool {
+	if flag == nil {
+		return true
+	}
+	return *flag
 }
 
 func (a *App) visitorSnapshot(r *http.Request) map[string]any {
@@ -43,15 +42,4 @@ func (a *App) visitorSnapshot(r *http.Request) map[string]any {
 		"selfIp":          clientIP(r),
 		"onlineWindowSec": int(a.visitors.Window() / time.Second),
 	}
-}
-
-func shouldTrackVisitor(r *http.Request) bool {
-	path := r.URL.Path
-	if r.Method == http.MethodOptions || !strings.HasPrefix(path, "/api/") {
-		return false
-	}
-	if path == "/api/health" || path == "/api/visitors" || path == "/api/visitors/heartbeat" {
-		return false
-	}
-	return !strings.HasPrefix(path, "/api/agent/")
 }

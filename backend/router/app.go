@@ -73,7 +73,6 @@ func (a *App) Routes() http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(a.cors)
 	r.Use(a.guard)
-	r.Use(a.trackVisitors)
 
 	r.Mount("/swagger", swagger.Handler())
 	r.Get("/api/health", func(w http.ResponseWriter, _ *http.Request) {

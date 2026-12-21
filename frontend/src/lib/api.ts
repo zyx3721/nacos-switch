@@ -493,6 +493,7 @@ export type VisitorEntry = {
   lastPath: string;
   firstSeen: string;
   lastSeen: string;
+  lastActive?: string;
   requests: number;
 };
 
