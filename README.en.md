@@ -725,6 +725,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v2.1.2](verchanglog/v2.1.2.md) | 2026-12-17 | UI: audit logs now use pink and Spug releases use cyan, giving all six audit modules distinct badge colors; dashboard module accents updated |
 | [v2.2.0](verchanglog/v2.2.0.md) | 2026-12-17 | Enhancement: Spug commit options show commit time; release request titles append instance IP octets by default; version lists load concurrently with a request timeout of 60 seconds by default (configurable in Spug settings); failures show the reason with a reload action; fixed commit time overlapping selected text |
 | [v2.2.1](verchanglog/v2.2.1.md) | 2026-12-20 | Feature: a header online-visitors entry shows IPs, pages and clients active in the last 60 seconds with an online-count badge and auto refresh; fixes tooltip whitespace on long paths, visitor-card positioning and dark-mode colors |
+| [v2.2.2](verchanglog/v2.2.2.md) | 2026-12-21 | Behavior change: visitor activity time now tracks real user interaction while online state is kept by visible-page keepalive heartbeats, so automatic polling no longer refreshes it to "just now"; the panel clarifies online versus last-interaction time |
 
 ### Agent
 
