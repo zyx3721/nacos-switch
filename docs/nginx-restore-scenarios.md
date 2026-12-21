@@ -45,18 +45,23 @@
 
 ## 三、Spug 发布联动自动恢复
 
-发布成功后，按申请执行：
+发布成功并确认本批实例在 Nacos 全部在线后，按申请执行：
 
-1. 读取本批实例地址
-2. 读取发布监控任务记录的环境 nginx 目标
-3. 对每个目标、每个本批地址调用 Agent `enable`
-4. Agent 在配置文件中查找注释：
+1. 发布状态为成功时先进入 `waiting_online`，轮询 Nacos 等待本批发布地址全部在线
+   - 等待超时标记 `restoreStatus=online_timeout`，不恢复 nginx、不推进批次
+2. 全部在线后读取本批实例地址
+3. 读取发布监控任务记录的环境 nginx 目标
+4. 对每个目标、每个本批地址调用 Agent `enable`
+5. Agent 在配置文件中查找注释：
    - 找到：取消注释、执行 `nginx -t`、reload，并将 `nginx_change` 更新为 `restored`
    - 未找到：返回 `notFound`，不修改文件、不 reload
-5. 所有目标处理完成后：
+6. 所有目标处理完成后：
    - 至少一个地址实际恢复：`restoreStatus=restored`
    - 没有任何地址实际恢复，也没有失败：`restoreStatus=skipped`
    - 存在恢复失败：`restoreStatus=failed`
+7. 批次推进：
+   - `restored` 或 `skipped`：若配置了分批计划、当前批次为待上线且发布地址完整覆盖当前批次，自动推进到下一批
+   - `failed` 或 `online_timeout`：不推进批次，保留待上线状态
 
 `skipped` 表示**已经调用过 Agent 查找，但没有任何目标存在本批地址的注释**，不是“未调用 Agent”。
 
@@ -133,9 +138,11 @@ A、B 也可能位于同一台 Agent，只是配置文件不同。
 | 状态 | 含义 |
 | --- | --- |
 | `pending` | 发布尚未成功，等待恢复 |
+| `waiting_online` | 发布已成功，等待本批实例在 Nacos 全部在线 |
 | `restored` | 至少一个本批地址的注释已实际恢复并 reload |
 | `skipped` | 已调用 Agent 查找，但没有目标存在本批地址的注释 |
 | `failed` | 存在恢复失败，需要人工处理 |
+| `online_timeout` | 等待实例上线超时，未恢复 nginx、未推进批次 |
 
 正常 Nacos 批次的单目标结果：
 
@@ -178,6 +185,8 @@ A、B 也可能位于同一台 Agent，只是配置文件不同。
 
 - 正常下线恢复：`backend/internal/service/nginx_fanout.go`
 - 正常上线恢复：`backend/internal/service/operations_online.go`
-- 发布联动恢复：`backend/internal/service/spug_monitor.go`
+- 发布联动等待上线、恢复与批次推进：`backend/internal/service/spug_monitor.go`
+- 分支批次推进判断：`backend/internal/service/batch_plan.go`、`backend/internal/service/operations.go` 的 `advanceBatchPlanAfterRelease`
 - 单个目标恢复：`backend/internal/service/operations.go` 的 `RestoreNginxAddress`
 - Agent 恢复逻辑：`agent/internal/nginx/engine.go` 的 `Enable`
+- 完整状态关系与示例见 [实例分批计划状态与上下线、Spug 发布联动关系说明](batch-plan-state-and-spug-flow.md)
