@@ -728,6 +728,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v2.2.2](verchanglog/v2.2.2.md) | 2026-12-21 | Behavior change: visitor activity time now tracks real user interaction while online state is kept by visible-page keepalive heartbeats, so automatic polling no longer refreshes it to "just now"; the panel clarifies online versus last-interaction time |
 | [v2.2.3](verchanglog/v2.2.3.md) | 2026-12-21 | Fixes: automatically reconcile batch-plan pending-online state with audit and page notice; the online visitors panel updates relative time every second while open without extra polling |
 | [v2.2.4](verchanglog/v2.2.4.md) | 2026-12-21 | Fixes: decrypt credentials for batch state write-back and Spug online-wait polling; stop normal in-platform offline/online flows from triggering auto-reconcile; wait for Nacos target state (10s polling) before advancing batches; add a batch plan and Spug state relationship guide |
+| [v2.2.5](verchanglog/v2.2.5.md) | 2026-12-21 | Fixes: split Spug release linkage nginx restore states, replacing "comments kept" with "comment not found", "nginx not configured" and "restore not run", with legacy record compatibility |
 
 ### Agent
 
