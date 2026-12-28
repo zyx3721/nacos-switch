@@ -94,6 +94,7 @@ func (a *App) Routes() http.Handler {
 			r.Delete("/{id}", a.deleteEnvironment)
 			r.Post("/{id}/copy", a.copyEnvironment)
 			r.Post("/{id}/test", a.testEnvironment)
+			r.Get("/{id}/batch-plan", a.getEnvironmentBatchPlan)
 			r.Post("/{id}/batch-plan/reset", a.resetEnvironmentBatchPlan)
 			r.Get("/{id}/instances", a.loadInstances)
 		})

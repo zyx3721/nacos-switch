@@ -304,27 +304,6 @@ func (a *App) previewEnvironmentInstances(w http.ResponseWriter, r *http.Request
 	writeOK(w, result)
 }
 
-// resetEnvironmentBatchPlan 将环境分批进度重置到第 1 批。
-func (a *App) resetEnvironmentBatchPlan(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseID(w, r)
-	if !ok {
-		return
-	}
-	env, err := a.store.GetEnvironment(id)
-	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	state := service.InitializeBatchPlanState(env.BatchPlan)
-	if err := a.store.UpdateEnvironmentBatchPlanState(id, state); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	a.recordAudit(r, service.AuditModuleEnvironments, "重置分批进度", env.Name,
-		"环境 "+env.Name+" 的分批进度已重置", service.AuditResultSuccess)
-	writeOK(w, map[string]bool{"reset": true})
-}
-
 func (a *App) probeEnvironment(w http.ResponseWriter, r *http.Request, env domain.Environment) {
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)

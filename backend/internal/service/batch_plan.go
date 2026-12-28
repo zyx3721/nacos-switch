@@ -92,6 +92,91 @@ func MergeBatchPlanState(oldPlan, newPlan domain.BatchPlan, oldState domain.Batc
 	return state
 }
 
+// BatchPlanServiceNames 返回分批计划内按名称升序排列的服务名。
+func BatchPlanServiceNames(plan domain.BatchPlan) []string {
+	names := make([]string, 0, len(plan))
+	for serviceName := range plan {
+		names = append(names, serviceName)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// BatchPlanServiceProgress 描述单个服务的分批进度摘要。
+type BatchPlanServiceProgress struct {
+	ServiceName  string `json:"serviceName"`
+	TotalGroups  int    `json:"totalGroups"`
+	CurrentGroup int    `json:"currentGroup"`
+	Phase        string `json:"phase"`
+	Initial      bool   `json:"initial"`
+}
+
+// BatchPlanProgress 返回计划内全部服务的归一化进度摘要。
+func BatchPlanProgress(plan domain.BatchPlan, state domain.BatchPlanState) []BatchPlanServiceProgress {
+	names := BatchPlanServiceNames(plan)
+	progress := make([]BatchPlanServiceProgress, 0, len(names))
+	for _, serviceName := range names {
+		groups := plan[serviceName]
+		current := currentGroup(state[serviceName], len(groups))
+		phase := normalizedBatchPhase(state[serviceName].Phase)
+		progress = append(progress, BatchPlanServiceProgress{
+			ServiceName:  serviceName,
+			TotalGroups:  len(groups),
+			CurrentGroup: current,
+			Phase:        phase,
+			Initial:      current == 1 && phase == batchPhaseIdle,
+		})
+	}
+	return progress
+}
+
+// ResetBatchPlanServices 将指定服务恢复为初始进度并保留其他服务进度。
+func ResetBatchPlanServices(plan domain.BatchPlan, state domain.BatchPlanState, serviceNames []string) (domain.BatchPlanState, []string, error) {
+	if len(plan) == 0 {
+		return nil, nil, fmt.Errorf("当前环境未配置实例分批计划")
+	}
+	if len(serviceNames) == 0 {
+		return nil, nil, fmt.Errorf("请选择需要重置的服务")
+	}
+	resetSet := make(map[string]bool, len(serviceNames))
+	resetNames := make([]string, 0, len(serviceNames))
+	for _, raw := range serviceNames {
+		serviceName := strings.TrimSpace(raw)
+		if serviceName == "" {
+			return nil, nil, fmt.Errorf("服务名不能为空")
+		}
+		if resetSet[serviceName] {
+			continue
+		}
+		if _, ok := plan[serviceName]; !ok {
+			return nil, nil, fmt.Errorf("服务 %s 未配置分批计划", serviceName)
+		}
+		resetSet[serviceName] = true
+		resetNames = append(resetNames, serviceName)
+	}
+	sort.Strings(resetNames)
+	next := make(domain.BatchPlanState, len(plan))
+	for serviceName := range plan {
+		if resetSet[serviceName] {
+			next[serviceName] = domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}
+			continue
+		}
+		if existing, ok := state[serviceName]; ok {
+			next[serviceName] = existing
+			continue
+		}
+		next[serviceName] = domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}
+	}
+	return next, resetNames, nil
+}
+
+func normalizedBatchPhase(phase string) string {
+	if phase == batchPhaseOfflined {
+		return batchPhaseOfflined
+	}
+	return batchPhaseIdle
+}
+
 // ResolveBatchPlan 将配置分组与实际实例匹配，返回分组视图与告警。
 func ResolveBatchPlan(plan domain.BatchPlan, state domain.BatchPlanState, instances []nacos.Instance) (BatchPlanView, []string) {
 	view := make(BatchPlanView, len(plan))

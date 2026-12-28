@@ -15,6 +15,26 @@ export type BatchPlanService = {
 
 export type BatchPlanView = Record<string, BatchPlanService>;
 
+export type BatchPlanServiceProgress = {
+  serviceName: string;
+  totalGroups: number;
+  currentGroup: number;
+  phase: 'idle' | 'offlined';
+  initial: boolean;
+};
+
+export type BatchPlanProgress = {
+  environmentId: number;
+  environmentName: string;
+  hasBatchPlan: boolean;
+  services: BatchPlanServiceProgress[];
+};
+
+export type BatchPlanResetResult = {
+  reset: boolean;
+  resetServices: string[];
+};
+
 export type Environment = {
   id: number;
   name: string;

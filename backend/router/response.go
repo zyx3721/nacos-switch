@@ -2,6 +2,8 @@ package router
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -31,6 +33,19 @@ func writeError(w http.ResponseWriter, status int, message string) {
 func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20))
 	if err := decoder.Decode(target); err != nil {
+		writeError(w, http.StatusBadRequest, "请求体解析失败: "+err.Error())
+		return false
+	}
+	return true
+}
+
+// decodeOptionalJSON 解析可选 JSON 请求体，空请求体保持目标零值。
+func decodeOptionalJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20))
+	if err := decoder.Decode(target); err != nil {
+		if errors.Is(err, io.EOF) {
+			return true
+		}
 		writeError(w, http.StatusBadRequest, "请求体解析失败: "+err.Error())
 		return false
 	}

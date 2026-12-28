@@ -24,6 +24,7 @@ import { ExportDialog } from '@/components/dialogs/export-dialog';
 import { InstanceActionDialog } from '@/components/dialogs/instance-action-dialog';
 import { useOperationProgress } from '@/components/operations/operation-progress-provider';
 import { EnvironmentSelect } from '@/components/instances/environment-select';
+import { BatchPlanResetAction } from '@/components/instances/batch-plan-reset-action';
 import { InstanceAutoRefreshControl } from '@/components/instances/auto-refresh-control';
 import { SpugReleaseAction } from '@/components/instances/spug-release-action';
 
@@ -246,6 +247,11 @@ export function InstancesPage() {
                 setPage(1);
                 window.localStorage.setItem('ns.envId', String(value ?? ''));
               }}
+            />
+            <BatchPlanResetAction
+              environmentId={selectedEnvId}
+              environmentName={environment?.name ?? ''}
+              enabled={Boolean(selectedEnvId && environment?.hasBatchPlan)}
             />
             <InstanceAutoRefreshControl
               enabled={autoRefresh.enabled}

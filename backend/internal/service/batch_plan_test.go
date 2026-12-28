@@ -230,3 +230,86 @@ func TestReconcileBatchPlanStateSkipsPartialMissingAndIdle(t *testing.T) {
 		t.Fatalf("empty plan should not recover: %+v", recoveries)
 	}
 }
+
+func TestBatchPlanProgressNormalizesServices(t *testing.T) {
+	plan := domain.BatchPlan{
+		"pm-web":     [][]string{{"10.0.2.1:80"}, {"10.0.2.2:80"}},
+		"ad-web":     [][]string{{"10.0.0.1:80"}, {"10.0.0.2:80"}},
+		"static-web": [][]string{{"10.0.3.1:80"}, {"10.0.3.2:80"}},
+		"kpi-web":    [][]string{{"10.0.1.1:80"}, {"10.0.1.2:80"}},
+	}
+	state := domain.BatchPlanState{
+		"pm-web":  {CurrentGroup: 2, Phase: batchPhaseIdle},
+		"ad-web":  {CurrentGroup: 1, Phase: batchPhaseOfflined},
+		"kpi-web": {CurrentGroup: 9, Phase: "legacy"},
+	}
+	progress := BatchPlanProgress(plan, state)
+	wantNames := []string{"ad-web", "kpi-web", "pm-web", "static-web"}
+	if len(progress) != len(wantNames) {
+		t.Fatalf("progress count = %d, want %d", len(progress), len(wantNames))
+	}
+	for index, name := range wantNames {
+		if progress[index].ServiceName != name {
+			t.Fatalf("progress[%d].ServiceName = %s, want %s", index, progress[index].ServiceName, name)
+		}
+		if progress[index].TotalGroups != 2 {
+			t.Fatalf("%s totalGroups = %d, want 2", name, progress[index].TotalGroups)
+		}
+	}
+	if progress[0].Initial || progress[0].Phase != batchPhaseOfflined || progress[0].CurrentGroup != 1 {
+		t.Fatalf("ad-web progress = %+v, want non-initial offlined group 1", progress[0])
+	}
+	if !progress[1].Initial || progress[1].Phase != batchPhaseIdle || progress[1].CurrentGroup != 1 {
+		t.Fatalf("kpi-web progress = %+v, want normalized initial state", progress[1])
+	}
+	if progress[2].Initial || progress[2].CurrentGroup != 2 || progress[2].Phase != batchPhaseIdle {
+		t.Fatalf("pm-web progress = %+v, want non-initial idle group 2", progress[2])
+	}
+	if !progress[3].Initial || progress[3].CurrentGroup != 1 || progress[3].Phase != batchPhaseIdle {
+		t.Fatalf("static-web progress = %+v, want initial state for missing state", progress[3])
+	}
+}
+
+func TestResetBatchPlanServicesResetsSelectedOnly(t *testing.T) {
+	plan := domain.BatchPlan{
+		"ad-web":     [][]string{{"10.0.0.1:80"}, {"10.0.0.2:80"}},
+		"kpi-web":    [][]string{{"10.0.1.1:80"}, {"10.0.1.2:80"}},
+		"static-web": [][]string{{"10.0.2.1:80"}, {"10.0.2.2:80"}},
+	}
+	state := domain.BatchPlanState{
+		"ad-web":  {CurrentGroup: 2, Phase: batchPhaseIdle},
+		"kpi-web": {CurrentGroup: 1, Phase: batchPhaseOfflined},
+	}
+	next, reset, err := ResetBatchPlanServices(plan, state, []string{" ad-web ", "ad-web"})
+	if err != nil {
+		t.Fatalf("reset selected services: %v", err)
+	}
+	if len(reset) != 1 || reset[0] != "ad-web" {
+		t.Fatalf("reset services = %v, want [ad-web]", reset)
+	}
+	if next["ad-web"] != (domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}) {
+		t.Fatalf("ad-web state = %+v, want initial", next["ad-web"])
+	}
+	if next["kpi-web"] != (domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseOfflined}) {
+		t.Fatalf("kpi-web state = %+v, want preserved offlined", next["kpi-web"])
+	}
+	if next["static-web"] != (domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}) {
+		t.Fatalf("static-web state = %+v, want initial", next["static-web"])
+	}
+	if state["ad-web"].CurrentGroup != 2 {
+		t.Fatalf("input state should not be mutated")
+	}
+
+	if _, _, err := ResetBatchPlanServices(domain.BatchPlan{}, state, []string{"ad-web"}); err == nil || !strings.Contains(err.Error(), "未配置实例分批计划") {
+		t.Fatalf("empty plan error = %v, want unconfigured plan", err)
+	}
+	if _, _, err := ResetBatchPlanServices(plan, state, nil); err == nil || !strings.Contains(err.Error(), "请选择") {
+		t.Fatalf("empty selection error = %v, want selection error", err)
+	}
+	if _, _, err := ResetBatchPlanServices(plan, state, []string{" "}); err == nil || !strings.Contains(err.Error(), "服务名不能为空") {
+		t.Fatalf("blank service error = %v, want blank error", err)
+	}
+	if _, _, err := ResetBatchPlanServices(plan, state, []string{"missing"}); err == nil || !strings.Contains(err.Error(), "未配置分批计划") {
+		t.Fatalf("unknown service error = %v, want unknown error", err)
+	}
+}
