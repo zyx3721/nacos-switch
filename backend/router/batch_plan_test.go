@@ -205,3 +205,167 @@ func TestEnvironmentBatchPlanProgressAndReset(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvironmentBatchPlanAdjust(t *testing.T) {
+	store, err := repository.Open(filepath.Join(t.TempDir(), "router-batch-adjust.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	envID, err := store.CreateEnvironment(domain.Environment{
+		Name: "erp-gw01", Version: "2.x", ServerURL: "http://nacos:8848",
+		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
+		Parallel: 4, Enabled: true,
+		BatchPlan: domain.BatchPlan{
+			"ad-server": [][]string{{"10.0.0.1:80"}, {"10.0.0.2:80"}},
+			"ad-web":    [][]string{{"10.0.1.1:80"}, {"10.0.1.2:80"}},
+			"kpi-web":   [][]string{{"10.0.2.1:80"}, {"10.0.2.2:80"}},
+		},
+		BatchPlanState: domain.BatchPlanState{
+			"ad-server": {CurrentGroup: 1, Phase: "offlined"},
+			"ad-web":    {CurrentGroup: 1, Phase: "offlined"},
+			"kpi-web":   {CurrentGroup: 2, Phase: "idle"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create environment: %v", err)
+	}
+	emptyEnvID, err := store.CreateEnvironment(domain.Environment{
+		Name: "empty-adjust", Version: "2.x", ServerURL: "http://nacos:8848",
+		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
+		Parallel: 4, Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create empty environment: %v", err)
+	}
+	spugEnvID, err := store.CreateEnvironment(domain.Environment{
+		Name: "spug-active", Version: "2.x", ServerURL: "http://nacos:8848",
+		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
+		Parallel: 4, Enabled: true,
+		BatchPlan:      domain.BatchPlan{"ad-web": [][]string{{"10.0.3.1:80"}, {"10.0.3.2:80"}}},
+		BatchPlanState: domain.BatchPlanState{"ad-web": {CurrentGroup: 1, Phase: "offlined"}},
+	})
+	if err != nil {
+		t.Fatalf("create spug environment: %v", err)
+	}
+	if _, err := store.CreateSpugReleaseMonitor(domain.SpugReleaseMonitor{
+		BatchID: "SPUG-1-1", EnvID: spugEnvID, OperationID: 1, RequestID: 100,
+		ServiceNames: []string{"ad-web"}, Addresses: []string{"10.0.3.1:80"},
+		ReleaseStatus: "success", RestoreStatus: "waiting_online", Mode: "all", PollInterval: 5,
+	}); err != nil {
+		t.Fatalf("create active monitor: %v", err)
+	}
+	timeoutEnvID, err := store.CreateEnvironment(domain.Environment{
+		Name: "spug-timeout", Version: "2.x", ServerURL: "http://nacos:8848",
+		Namespace: "public", Group: "DEFAULT_GROUP", Cluster: "DEFAULT",
+		Parallel: 4, Enabled: true,
+		BatchPlan:      domain.BatchPlan{"ad-web": [][]string{{"10.0.4.1:80"}, {"10.0.4.2:80"}}},
+		BatchPlanState: domain.BatchPlanState{"ad-web": {CurrentGroup: 1, Phase: "offlined"}},
+	})
+	if err != nil {
+		t.Fatalf("create timeout environment: %v", err)
+	}
+	if _, err := store.CreateSpugReleaseMonitor(domain.SpugReleaseMonitor{
+		BatchID: "SPUG-2-2", EnvID: timeoutEnvID, OperationID: 2, RequestID: 200,
+		ServiceNames: []string{"ad-web"}, Addresses: []string{"10.0.4.1:80"},
+		ReleaseStatus: "success", RestoreStatus: "online_timeout", Mode: "all", PollInterval: 5,
+		FinishedAt: "2026-12-29T17:55:09+08:00",
+	}); err != nil {
+		t.Fatalf("create timeout monitor: %v", err)
+	}
+	app := &App{store: store}
+	router := chi.NewRouter()
+	router.Post("/api/environments/{id}/batch-plan/adjust", app.adjustEnvironmentBatchPlan)
+	requestJSON := func(path string, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		return recorder
+	}
+
+	adjustPath := fmt.Sprintf("/api/environments/%d/batch-plan/adjust", envID)
+	success := requestJSON(adjustPath, `{"items":[{"serviceName":"ad-server","targetGroup":2},{"serviceName":"ad-web","targetGroup":2}]}`)
+	if success.Code != http.StatusOK {
+		t.Fatalf("adjust status = %d, body = %s", success.Code, success.Body.String())
+	}
+	var payload struct {
+		Data struct {
+			Updated []struct {
+				ServiceName   string `json:"serviceName"`
+				PreviousGroup int    `json:"previousGroup"`
+				PreviousPhase string `json:"previousPhase"`
+				CurrentGroup  int    `json:"currentGroup"`
+				TotalGroups   int    `json:"totalGroups"`
+			} `json:"updated"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(success.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode adjust response: %v", err)
+	}
+	if len(payload.Data.Updated) != 2 || payload.Data.Updated[0].ServiceName != "ad-server" ||
+		payload.Data.Updated[0].PreviousGroup != 1 || payload.Data.Updated[0].PreviousPhase != "offlined" ||
+		payload.Data.Updated[0].CurrentGroup != 2 || payload.Data.Updated[0].TotalGroups != 2 {
+		t.Fatalf("updated payload = %+v", payload.Data.Updated)
+	}
+	env, err := store.GetEnvironment(envID)
+	if err != nil {
+		t.Fatalf("get environment after adjust: %v", err)
+	}
+	if env.BatchPlanState["ad-server"] != (domain.BatchGroupState{CurrentGroup: 2, Phase: "idle"}) ||
+		env.BatchPlanState["ad-web"] != (domain.BatchGroupState{CurrentGroup: 2, Phase: "idle"}) {
+		t.Fatalf("adjusted state = %+v", env.BatchPlanState)
+	}
+	if env.BatchPlanState["kpi-web"] != (domain.BatchGroupState{CurrentGroup: 2, Phase: "idle"}) {
+		t.Fatalf("kpi-web state should be preserved: %+v", env.BatchPlanState["kpi-web"])
+	}
+	audits, err := store.ListAudit(10)
+	if err != nil {
+		t.Fatalf("list audit: %v", err)
+	}
+	if len(audits) == 0 || audits[0].Action != "手动调整分批进度" ||
+		!strings.Contains(audits[0].Detail, "ad-server") || !strings.Contains(audits[0].Detail, "第 1/2 批（待上线）→ 第 2/2 批（可操作）") {
+		t.Fatalf("latest audit = %+v, want adjust audit detail", audits)
+	}
+
+	invalidBodies := []string{
+		`{}`,
+		`{"items":[]}`,
+		`{"items":[{"serviceName":"missing","targetGroup":2}]}`,
+		`{"items":[{"serviceName":"ad-server","targetGroup":2}]}`,
+		`{"items":[{"serviceName":"kpi-web","targetGroup":3}]}`,
+		`{"items":[{"serviceName":"ad-web","targetGroup":2},{"serviceName":"ad-web","targetGroup":1}]}`,
+	}
+	for _, body := range invalidBodies {
+		recorder := requestJSON(adjustPath, body)
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("invalid body %s status = %d, want 400, response = %s", body, recorder.Code, recorder.Body.String())
+		}
+	}
+	emptyRecorder := requestJSON(fmt.Sprintf("/api/environments/%d/batch-plan/adjust", emptyEnvID),
+		`{"items":[{"serviceName":"ad-web","targetGroup":2}]}`)
+	if emptyRecorder.Code != http.StatusBadRequest {
+		t.Fatalf("empty plan status = %d, want 400", emptyRecorder.Code)
+	}
+
+	operationID, err := store.CreateOperation(domain.Operation{
+		EnvID: envID, Action: "offline", SourceIP: "127.0.0.1", Total: 1,
+	})
+	if err != nil || operationID <= 0 {
+		t.Fatalf("create running operation = %d, err = %v", operationID, err)
+	}
+	runningRecorder := requestJSON(adjustPath, `{"items":[{"serviceName":"ad-web","targetGroup":1}]}`)
+	if runningRecorder.Code != http.StatusConflict {
+		t.Fatalf("running operation status = %d, want 409", runningRecorder.Code)
+	}
+	spugRecorder := requestJSON(fmt.Sprintf("/api/environments/%d/batch-plan/adjust", spugEnvID),
+		`{"items":[{"serviceName":"ad-web","targetGroup":2}]}`)
+	if spugRecorder.Code != http.StatusConflict {
+		t.Fatalf("active spug monitor status = %d, want 409", spugRecorder.Code)
+	}
+	timeoutRecorder := requestJSON(fmt.Sprintf("/api/environments/%d/batch-plan/adjust", timeoutEnvID),
+		`{"items":[{"serviceName":"ad-web","targetGroup":2}]}`)
+	if timeoutRecorder.Code != http.StatusOK {
+		t.Fatalf("finished online_timeout monitor status = %d, want 200, body = %s", timeoutRecorder.Code, timeoutRecorder.Body.String())
+	}
+}

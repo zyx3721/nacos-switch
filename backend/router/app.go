@@ -96,6 +96,7 @@ func (a *App) Routes() http.Handler {
 			r.Post("/{id}/test", a.testEnvironment)
 			r.Get("/{id}/batch-plan", a.getEnvironmentBatchPlan)
 			r.Post("/{id}/batch-plan/reset", a.resetEnvironmentBatchPlan)
+			r.Post("/{id}/batch-plan/adjust", a.adjustEnvironmentBatchPlan)
 			r.Get("/{id}/instances", a.loadInstances)
 		})
 		r.Route("/nginx-targets", func(r chi.Router) {

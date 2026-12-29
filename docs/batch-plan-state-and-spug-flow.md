@@ -102,7 +102,7 @@ Spug 发布联动用于替代“上线操作前在外部平台手工发版”的
 | 创建发布申请 | 按 Spug 发布配置分组创建申请，每个申请生成发布监控任务，`releaseStatus=monitoring` |
 | 自动执行与轮询 | 监控任务轮询 Spug 申请状态 |
 | 发布成功 | `releaseStatus=success`，`restoreStatus=waiting_online`；等待本批实例在 Nacos 全部在线 |
-| 等待上线超时 | `restoreStatus=online_timeout`，不恢复 nginx、不推进批次 |
+| 等待上线超时 | `restoreStatus=online_timeout`，不恢复 nginx、不推进批次；可在实例页「调整批次」手动指定后续批次可操作 |
 | 实例全部在线 | 恢复本批实例地址对应的 nginx 注释并重载 |
 | nginx 恢复成功、未找到注释或未配置 nginx | `restoreStatus=restored`、`not_found` 或 `no_target`（历史 `skipped` 兼容）；若配置了分批计划、当前批次为待上线且发布地址完整覆盖当前批次，自动推进到下一批 |
 | nginx 恢复失败 | `restoreStatus=failed`，不推进批次，保留待上线 |
@@ -209,7 +209,7 @@ demo-web：
 
 - `{CurrentGroup: 2, Phase: idle}`：第 2 批恢复可操作，第 1 批仍为已完成
 - 不会自动回到第 1 批，也不会自动推进本轮结束
-- 若需开始新一轮，可正常执行第 2 批下线后再上线（完成最后一批自动回绕第 1 批），或调用重置接口 `POST /api/environments/{id}/batch-plan/reset`、实例页「恢复批次」按服务或全部直接回到第 1 批
+- 若需开始新一轮，可正常执行第 2 批下线后再上线（完成最后一批自动回绕第 1 批），或调用重置接口 `POST /api/environments/{id}/batch-plan/reset`、实例页「调整批次」恢复为第 1 批，或手动指定目标批次可操作
 
 ### 5.5 上线失败或 10 秒等待超时
 
@@ -220,16 +220,21 @@ demo-web：
 
 - 不显示批次徽标，不做分组校验，不执行自动校准
 - 正常上下线行为与未配置批次前一致
-- 实例页「恢复批次」按钮保持禁用
+- 实例页「调整批次」按钮保持禁用
 - 如配置了 Spug 发布联动：发布成功后仍会等待实例上线并恢复 nginx，但不涉及批次推进
 
-### 5.7 手动按服务恢复初始状态
+### 5.7 手动调整分批进度
 
-- 实例页环境选择器与自动刷新控件之间的「恢复批次」按钮，仅在选择的环境配置了分批计划时可用
-- 弹窗只列出批次进度不在初始状态的服务，支持单服务恢复、多选恢复与全选恢复
-- 恢复将所选服务写为 `{currentGroup: 1, phase: idle}`，未选服务保留原进度，并写入「重置分批进度」审计
-- 恢复只修改平台保存的批次进度，不改变 Nacos 实例状态、nginx 注释、Spug 发布监控或运行中的批次
-- 如存在运行中的相关批次，其完成时可能按自身结果再次写回进度，建议等待批次结束后再恢复
+- 实例页环境选择器与自动刷新控件之间的「调整批次」按钮，仅在选择的环境配置了分批计划时可用
+- 弹窗列出全部计划内服务，包括当前处于初始状态的服务，支持单选、多选与全选
+- 恢复第 1 批：将所选服务写为 `{currentGroup: 1, phase: idle}`，写入「重置分批进度」审计
+- 手动调整：勾选服务后选择目标批次并设为可操作，写入 `{currentGroup: 目标批次, phase: idle}` 与「手动调整分批进度」审计
+- 调整后目标批次之前的分组显示为已完成，目标批次显示为可操作，后续分组保持锁定
+- 目标批次可选 1 至所选服务分组总数的最小值；已是目标批次可操作的服务不会提交
+- 手动调整只修改平台保存的批次进度，不改变 Nacos 实例状态、nginx 注释、Spug 发布监控或运行中的批次
+- 环境存在运行中批次或活跃 Spug 发布监控时，调整接口返回 409 并提示等待结束后再调整
+- `online_timeout` 等已结束的发布监控不属于活跃监控，不影响手动调整
+- 手动调整写入的 `idle` 状态不会被自动校准回退；自动校准只处理 `offlined` 状态
 
 ## 六、审计与提示对照
 
@@ -240,6 +245,7 @@ demo-web：
 | 外部恢复触发校准（实例页） | `检测到服务 ... 已恢复在线，批次进度已自动恢复` | 分批进度自动校准 | 无 |
 | 外部恢复触发校准（创建下线批次前） | 无独立页面提示 | 分批进度自动校准 | 随后生成下线批次 |
 | 手动重置分批进度 | 弹窗列表刷新成功提示 | 重置分批进度（按服务时详情含服务名） | 无 |
+| 手动调整分批进度 | 弹窗列表刷新成功提示 | 手动调整分批进度（详情含服务、调整前后批次） | 无 |
 
 ## 七、常见问题排查
 
@@ -248,9 +254,10 @@ demo-web：
 | 上线成功后仍显示待上线 | 10 秒内 Nacos 未确认整组在线，或上线实例失败 | 查看批次明细；稍后刷新，确认在线后可重试；必要时执行一次下线后再上线 |
 | 点第 2 批提示尚未解锁 | 状态仍为第 1 批 `idle` 或 `offlined` | 完成第 1 批正常下线并上线；或检查是否被外部恢复校准为第 1 批可操作 |
 | 刷新实例页弹出校准提示 | 当前批次为待上线，但实例已全部在线，且无平台运行中批次/Spug 发布监控 | 多为外部恢复；确认实例是否确实已上线，决定继续发布或执行下线流程 |
-| 第 2 批正确上线后没有回到第 1 批 | 第 2 批可能未走正常上线推进，而是被自动校准恢复为第 2 批可操作 | 正常执行第 2 批下线再上线，或调用重置接口、实例页「恢复批次」 |
-| Spug 发布成功但一直未恢复 nginx | 发布监控处于 `waiting_online`，实例尚未全部在线，或已 `online_timeout` | 查看发布监控与日志，确认 Nacos 实例是否在线；超时后需人工处理 |
+| 第 2 批正确上线后没有回到第 1 批 | 第 2 批可能未走正常上线推进，而是被自动校准恢复为第 2 批可操作 | 正常执行第 2 批下线再上线，或调用重置接口、实例页「调整批次」 |
+| Spug 发布成功但一直未恢复 nginx | 发布监控处于 `waiting_online`，实例尚未全部在线，或已 `online_timeout` | 查看发布监控与日志，确认 Nacos 实例是否在线；超时后需人工处理，可手动恢复 nginx 注释并通过「调整批次」指定后续批次可操作 |
 | Spug 发布成功但批次未推进 | nginx 恢复失败，或发布地址未完整覆盖当前批次 | 检查发布监控 `restoreStatus` 与发布地址是否与当前批次完全一致 |
+| 调整批次提示存在运行中批次或发布监控 | 环境存在运行中批次，或 `monitoring`、`success + waiting_online` 发布监控 | 等待批次或发布监控结束后再调整；已结束的 `online_timeout` 不阻塞 |
 
 ## 八、实现位置
 
@@ -263,7 +270,8 @@ demo-web：
 | Spug 发布等待上线、恢复 nginx 与推进批次 | `backend/internal/service/spug_monitor.go`、`backend/internal/service/operations.go` 的 `advanceBatchPlanAfterRelease` |
 | 状态持久化 | `backend/internal/repository/environments.go` 的 `UpdateEnvironmentBatchGroupState`、`UpdateEnvironmentBatchPlanState` |
 | 分批进度摘要与按服务重置 | `backend/internal/service/batch_plan.go` 的 `BatchPlanProgress`、`ResetBatchPlanServices` |
-| 分批进度接口 | `backend/router/batch_plan.go` 的 `getEnvironmentBatchPlan`、`resetEnvironmentBatchPlan` |
-| 实例页恢复入口与弹窗 | `frontend/src/components/instances/batch-plan-reset-action.tsx`、`frontend/src/components/dialogs/batch-plan-reset-dialog.tsx` |
+| 手动调整分批进度 | `backend/internal/service/batch_plan.go` 的 `AdjustBatchPlanServices` |
+| 分批进度接口 | `backend/router/batch_plan.go` 的 `getEnvironmentBatchPlan`、`resetEnvironmentBatchPlan`、`adjustEnvironmentBatchPlan` |
+| 实例页调整入口与弹窗 | `frontend/src/components/instances/batch-plan-adjust-action.tsx`、`frontend/src/components/dialogs/batch-plan-adjust-dialog.tsx` |
 | 实例加载与创建批次入口 | `backend/router/environments.go`、`backend/router/operations.go` |
 | 实例页自动选组与徽标 | `frontend/src/lib/use-batch-plan-selection.ts`、`frontend/src/pages/instances.tsx` |

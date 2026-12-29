@@ -313,3 +313,83 @@ func TestResetBatchPlanServicesResetsSelectedOnly(t *testing.T) {
 		t.Fatalf("unknown service error = %v, want unknown error", err)
 	}
 }
+
+func TestAdjustBatchPlanServicesSetsTargetAndPreservesOthers(t *testing.T) {
+	plan := domain.BatchPlan{
+		"ad-server": [][]string{{"10.0.0.1:80"}, {"10.0.0.2:80"}},
+		"ad-web":    [][]string{{"10.0.1.1:80"}, {"10.0.1.2:80"}, {"10.0.1.3:80"}},
+		"kpi-web":   [][]string{{"10.0.2.1:80"}, {"10.0.2.2:80"}},
+	}
+	state := domain.BatchPlanState{
+		"ad-server": {CurrentGroup: 1, Phase: batchPhaseOfflined},
+		"ad-web":    {CurrentGroup: 1, Phase: batchPhaseOfflined},
+		"kpi-web":   {CurrentGroup: 2, Phase: batchPhaseIdle},
+	}
+	next, changes, err := AdjustBatchPlanServices(plan, state, []BatchPlanAdjustItem{
+		{ServiceName: " ad-web ", TargetGroup: 2},
+		{ServiceName: "ad-server", TargetGroup: 2},
+	})
+	if err != nil {
+		t.Fatalf("adjust services: %v", err)
+	}
+	if next["ad-web"] != (domain.BatchGroupState{CurrentGroup: 2, Phase: batchPhaseIdle}) {
+		t.Fatalf("ad-web state = %+v, want group 2 idle", next["ad-web"])
+	}
+	if next["ad-server"] != (domain.BatchGroupState{CurrentGroup: 2, Phase: batchPhaseIdle}) {
+		t.Fatalf("ad-server state = %+v, want group 2 idle", next["ad-server"])
+	}
+	if next["kpi-web"] != (domain.BatchGroupState{CurrentGroup: 2, Phase: batchPhaseIdle}) {
+		t.Fatalf("kpi-web state = %+v, want preserved group 2 idle", next["kpi-web"])
+	}
+	if len(changes) != 2 || changes[0].ServiceName != "ad-server" || changes[1].ServiceName != "ad-web" {
+		t.Fatalf("changes = %+v, want sorted ad-server and ad-web", changes)
+	}
+	if changes[0].PreviousGroup != 1 || changes[0].PreviousPhase != batchPhaseOfflined ||
+		changes[0].CurrentGroup != 2 || changes[0].TotalGroups != 2 {
+		t.Fatalf("ad-server change = %+v", changes[0])
+	}
+	if state["ad-web"].CurrentGroup != 1 || state["ad-server"].Phase != batchPhaseOfflined {
+		t.Fatalf("input state should not be mutated: %+v", state)
+	}
+	same, sameChanges, err := AdjustBatchPlanServices(plan, domain.BatchPlanState{
+		"ad-web": {CurrentGroup: 1, Phase: batchPhaseOfflined},
+	}, []BatchPlanAdjustItem{{ServiceName: "ad-web", TargetGroup: 1}})
+	if err != nil {
+		t.Fatalf("adjust current offlined group: %v", err)
+	}
+	if same["ad-web"] != (domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}) {
+		t.Fatalf("same group state = %+v, want idle", same["ad-web"])
+	}
+	if len(sameChanges) != 1 || sameChanges[0].PreviousPhase != batchPhaseOfflined {
+		t.Fatalf("same group changes = %+v", sameChanges)
+	}
+}
+
+func TestAdjustBatchPlanServicesRejectsInvalidRequests(t *testing.T) {
+	plan := domain.BatchPlan{
+		"ad-web": [][]string{{"10.0.0.1:80"}, {"10.0.0.2:80"}},
+	}
+	state := domain.BatchPlanState{
+		"ad-web": {CurrentGroup: 1, Phase: batchPhaseIdle},
+	}
+	cases := []struct {
+		name    string
+		plan    domain.BatchPlan
+		items   []BatchPlanAdjustItem
+		message string
+	}{
+		{"empty plan", domain.BatchPlan{}, []BatchPlanAdjustItem{{ServiceName: "ad-web", TargetGroup: 2}}, "未配置实例分批计划"},
+		{"empty items", plan, nil, "请选择"},
+		{"blank service", plan, []BatchPlanAdjustItem{{ServiceName: " ", TargetGroup: 2}}, "服务名不能为空"},
+		{"unknown service", plan, []BatchPlanAdjustItem{{ServiceName: "missing", TargetGroup: 2}}, "未配置分批计划"},
+		{"duplicate service", plan, []BatchPlanAdjustItem{{ServiceName: "ad-web", TargetGroup: 2}, {ServiceName: "ad-web", TargetGroup: 2}}, "重复提交"},
+		{"target too small", plan, []BatchPlanAdjustItem{{ServiceName: "ad-web", TargetGroup: 0}}, "必须在 1 到 2 之间"},
+		{"target too large", plan, []BatchPlanAdjustItem{{ServiceName: "ad-web", TargetGroup: 3}}, "必须在 1 到 2 之间"},
+		{"no change", plan, []BatchPlanAdjustItem{{ServiceName: "ad-web", TargetGroup: 1}}, "已是第 1 批可操作"},
+	}
+	for _, item := range cases {
+		if _, _, err := AdjustBatchPlanServices(item.plan, state, item.items); err == nil || !strings.Contains(err.Error(), item.message) {
+			t.Fatalf("%s error = %v, want %s", item.name, err, item.message)
+		}
+	}
+}

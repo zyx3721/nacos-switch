@@ -35,6 +35,23 @@ export type BatchPlanResetResult = {
   resetServices: string[];
 };
 
+export type BatchPlanAdjustItem = {
+  serviceName: string;
+  targetGroup: number;
+};
+
+export type BatchPlanAdjustChange = {
+  serviceName: string;
+  previousGroup: number;
+  previousPhase: 'idle' | 'offlined';
+  currentGroup: number;
+  totalGroups: number;
+};
+
+export type BatchPlanAdjustResult = {
+  updated: BatchPlanAdjustChange[];
+};
+
 export type Environment = {
   id: number;
   name: string;

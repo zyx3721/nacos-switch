@@ -170,6 +170,77 @@ func ResetBatchPlanServices(plan domain.BatchPlan, state domain.BatchPlanState, 
 	return next, resetNames, nil
 }
 
+// BatchPlanAdjustItem 描述手动调整单个服务的目标批次。
+type BatchPlanAdjustItem struct {
+	ServiceName string
+	TargetGroup int
+}
+
+// BatchPlanAdjustChange 描述单个服务手动调整前后的批次进度。
+type BatchPlanAdjustChange struct {
+	ServiceName   string `json:"serviceName"`
+	PreviousGroup int    `json:"previousGroup"`
+	PreviousPhase string `json:"previousPhase"`
+	CurrentGroup  int    `json:"currentGroup"`
+	TotalGroups   int    `json:"totalGroups"`
+}
+
+// AdjustBatchPlanServices 手动将指定服务写为目标批次可操作并保留其他服务进度。
+func AdjustBatchPlanServices(plan domain.BatchPlan, state domain.BatchPlanState, items []BatchPlanAdjustItem) (domain.BatchPlanState, []BatchPlanAdjustChange, error) {
+	if len(plan) == 0 {
+		return nil, nil, fmt.Errorf("当前环境未配置实例分批计划")
+	}
+	if len(items) == 0 {
+		return nil, nil, fmt.Errorf("请选择需要调整的服务")
+	}
+	next := make(domain.BatchPlanState, len(plan))
+	for _, serviceName := range BatchPlanServiceNames(plan) {
+		if existing, ok := state[serviceName]; ok {
+			next[serviceName] = existing
+		} else {
+			next[serviceName] = domain.BatchGroupState{CurrentGroup: 1, Phase: batchPhaseIdle}
+		}
+	}
+	seen := make(map[string]bool, len(items))
+	changes := make([]BatchPlanAdjustChange, 0, len(items))
+	for _, item := range items {
+		serviceName := strings.TrimSpace(item.ServiceName)
+		if serviceName == "" {
+			return nil, nil, fmt.Errorf("服务名不能为空")
+		}
+		if seen[serviceName] {
+			return nil, nil, fmt.Errorf("服务 %s 重复提交", serviceName)
+		}
+		seen[serviceName] = true
+		groups, ok := plan[serviceName]
+		if !ok {
+			return nil, nil, fmt.Errorf("服务 %s 未配置分批计划", serviceName)
+		}
+		total := len(groups)
+		if item.TargetGroup < 1 || item.TargetGroup > total {
+			return nil, nil, fmt.Errorf("服务 %s 的目标批次必须在 1 到 %d 之间", serviceName, total)
+		}
+		current := next[serviceName]
+		previousGroup := currentGroup(current, total)
+		previousPhase := normalizedBatchPhase(current.Phase)
+		if previousGroup == item.TargetGroup && previousPhase == batchPhaseIdle {
+			return nil, nil, fmt.Errorf("服务 %s 已是第 %d 批可操作", serviceName, item.TargetGroup)
+		}
+		next[serviceName] = domain.BatchGroupState{CurrentGroup: item.TargetGroup, Phase: batchPhaseIdle}
+		changes = append(changes, BatchPlanAdjustChange{
+			ServiceName:   serviceName,
+			PreviousGroup: previousGroup,
+			PreviousPhase: previousPhase,
+			CurrentGroup:  item.TargetGroup,
+			TotalGroups:   total,
+		})
+	}
+	sort.Slice(changes, func(left, right int) bool {
+		return changes[left].ServiceName < changes[right].ServiceName
+	})
+	return next, changes, nil
+}
+
 func normalizedBatchPhase(phase string) string {
 	if phase == batchPhaseOfflined {
 		return batchPhaseOfflined

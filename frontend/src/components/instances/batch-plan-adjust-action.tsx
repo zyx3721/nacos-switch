@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
-import { BatchPlanResetDialog } from '@/components/dialogs/batch-plan-reset-dialog';
+import { BatchPlanAdjustDialog } from '@/components/dialogs/batch-plan-adjust-dialog';
 
-export function BatchPlanResetAction({
+export function BatchPlanAdjustAction({
   environmentId,
   environmentName,
   enabled,
@@ -19,7 +19,7 @@ export function BatchPlanResetAction({
     ? '请先选择环境'
     : !enabled
       ? '当前环境未配置实例分批计划'
-      : '将非初始状态的服务批次恢复为第 1 批可操作';
+      : '查看并手动调整服务的分批进度';
 
   return (
     <>
@@ -30,10 +30,10 @@ export function BatchPlanResetAction({
           onClick={() => setOpen(true)}
           disabled={disabled}
         >
-          <RotateCcw /> 恢复批次
+          <SlidersHorizontal /> 调整批次
         </Button>
       </AppTooltip>
-      <BatchPlanResetDialog
+      <BatchPlanAdjustDialog
         open={open}
         environmentId={environmentId}
         environmentName={environmentName}
