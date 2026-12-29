@@ -743,6 +743,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v2.2.4](verchanglog/v2.2.4.md) | 2026-12-21 | Fixes: decrypt credentials for batch state write-back and Spug online-wait polling; stop normal in-platform offline/online flows from triggering auto-reconcile; wait for Nacos target state (10s polling) before advancing batches; add a batch plan and Spug state relationship guide |
 | [v2.2.5](verchanglog/v2.2.5.md) | 2026-12-21 | Fixes: split Spug release linkage nginx restore states, replacing "comments kept" with "comment not found", "nginx not configured" and "restore not run", with legacy record compatibility |
 | [v2.2.6](verchanglog/v2.2.6.md) | 2026-12-28 | Feature: the instances page lists non-initial services and restores one, selected, or all to initial batch progress; add batch plan progress summary API and per-service reset support |
+| [v2.2.7](verchanglog/v2.2.7.md) | 2026-12-30 | Feature and enhancement: manually adjust instance batch progress (multiple services to a target batch, restore batch 1 and audit); Spug version lists use an independent 30-second short cache, the release linkage dialog adds Refresh commits / Refresh tags, and creating a release clears the deploy version cache |
 
 ### Agent
 
