@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Rocket, TriangleAlert } from 'lucide-react';
+import { RefreshCw, Rocket, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
@@ -239,6 +239,39 @@ export function SpugReleaseDialog({
     },
     onError: error => toast.error((error as Error).message),
   });
+  const refreshVersions = useMutation({
+    mutationFn: () =>
+      api.post<SpugPreviewResult>('/api/spug/release/preview', {
+        envId,
+        instances,
+        refreshVersions: true,
+      }),
+    onSuccess: data => {
+      const errors = Object.values(data.versionErrors ?? {});
+      if (errors.length > 0) {
+        toast.error(`${versionMode === 'tag' ? '刷新标签' : '刷新提交'}失败：${errors[0]}`);
+        return;
+      }
+      queryClient.setQueryData(['spug-release-preview', envId, instanceKey], data);
+      const nextServices = data.services.filter(service => service.versionRequired);
+      const nextVersions = nextServices.length
+        ? data.versions[String(nextServices[0].deployId)]
+        : undefined;
+      const nextBranches = nextVersions?.branches ?? {};
+      if (branch && !(branch in nextBranches)) {
+        setBranch('');
+        setCommit('');
+      } else if (
+        branch &&
+        commit &&
+        !(nextBranches[branch] ?? []).some(item => item.id === commit)
+      ) {
+        setCommit('');
+      }
+      toast.success(versionMode === 'tag' ? '标签列表已刷新' : '提交列表已刷新');
+    },
+    onError: error => toast.error((error as Error).message),
+  });
   const retry = useMutation({
     mutationFn: (requestId: number) => api.post(`/api/spug/release/${requestId}/retry`),
     onSuccess: () => {
@@ -444,10 +477,32 @@ export function SpugReleaseDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             关闭
           </Button>
+          {versionServices.length > 0 ? (
+            <Button
+              variant="outline"
+              className="ns-btn-success-soft"
+              onClick={() => refreshVersions.mutate()}
+              disabled={
+                refreshVersions.isPending ||
+                preview.isFetching ||
+                create.isPending ||
+                !preview.data ||
+                Boolean(preview.error)
+              }
+            >
+              {refreshVersions.isPending ? <Spinner /> : <RefreshCw />}
+              {refreshVersions.isPending
+                ? '刷新中'
+                : versionMode === 'tag'
+                  ? '刷新标签'
+                  : '刷新提交'}
+            </Button>
+          ) : null}
           <Button
             onClick={() => create.mutate()}
             disabled={
               create.isPending ||
+              refreshVersions.isPending ||
               Boolean(result) ||
               blocked ||
               !versionReady ||

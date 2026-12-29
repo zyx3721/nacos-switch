@@ -822,6 +822,19 @@ body tbody tr.ns-table-row-selected:hover {
   color: var(--ns-accent-hover);
 }
 
+.ns-btn-success-soft {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.42);
+  color: var(--ns-success);
+  box-shadow: none;
+}
+
+.ns-btn.ns-btn-success-soft:hover:not(:disabled) {
+  border-color: rgba(16, 185, 129, 0.65);
+  background: rgba(16, 185, 129, 0.17);
+  color: var(--ns-success);
+}
+
 .ns-btn-ghost {
   background: transparent;
   color: var(--ns-text-muted);

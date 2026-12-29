@@ -58,7 +58,7 @@ type SpugPreviewResult struct {
 }
 
 // Preview 计算选中实例与 Spug 发布配置、主机的匹配结果。
-func (s *SpugService) Preview(ctx context.Context, envID int64, instances []nacos.Instance) (SpugPreviewResult, error) {
+func (s *SpugService) Preview(ctx context.Context, envID int64, instances []nacos.Instance, refreshVersions bool) (SpugPreviewResult, error) {
 	env, err := s.store.GetEnvironment(envID)
 	if err != nil {
 		return SpugPreviewResult{}, err
@@ -218,7 +218,7 @@ func (s *SpugService) Preview(ctx context.Context, envID int64, instances []naco
 		result.Services = append(result.Services, preview)
 	}
 	var versionWarnings []string
-	result.Versions, result.VersionErrors, versionWarnings = s.loadPreviewVersions(ctx, client, result.Services)
+	result.Versions, result.VersionErrors, versionWarnings = s.loadPreviewVersions(ctx, client, result.Services, refreshVersions)
 	result.Warnings = append(result.Warnings, versionWarnings...)
 	requestsWG.Wait()
 	result.ExistingRequests = findExistingRequests(requests, result.Services)
@@ -235,7 +235,7 @@ type spugVersionFetch struct {
 	err      error
 }
 
-func (s *SpugService) loadPreviewVersions(ctx context.Context, client *spug.Client, services []SpugServicePreview) (map[string]spug.Versions, map[string]string, []string) {
+func (s *SpugService) loadPreviewVersions(ctx context.Context, client *spug.Client, services []SpugServicePreview, refresh bool) (map[string]spug.Versions, map[string]string, []string) {
 	targets := make([]spugVersionTarget, 0, len(services))
 	positions := make(map[int64]int, len(services))
 	for _, service := range services {
@@ -265,7 +265,7 @@ func (s *SpugService) loadPreviewVersions(ctx context.Context, client *spug.Clie
 		wg.Add(1)
 		go func(position int, deployID int64) {
 			defer wg.Done()
-			fetched[position].versions, fetched[position].err = s.cachedVersions(ctx, client, deployID)
+			fetched[position].versions, fetched[position].err = s.cachedVersions(ctx, client, deployID, refresh)
 		}(position, target.deployID)
 	}
 	wg.Wait()

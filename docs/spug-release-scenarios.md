@@ -205,7 +205,16 @@ Spug 主机以主机记录 ID 为准，不按 Nacos 实例端口拆分。多个 
 
 恢复时会对本批全部 nginx 目标逐个调用 Agent 查找注释，任何一个目标存在本批地址的注释都会恢复；没有注释的目标返回 `not_found`，不修改、不 reload。正常上下线与发布联动的多目标恢复对比见 [nginx 注释恢复场景说明](nginx-restore-scenarios.md)，批次状态关系与示例见 [实例分批计划状态与上下线、Spug 发布联动关系说明](batch-plan-state-and-spug-flow.md)。
 
-## 八、常见误区
+## 八、版本列表缓存与刷新
+
+- 版本列表（分支与标签）按 `deployId` 缓存，使用独立 30 秒短 TTL，不与主机、应用、发布配置等 `cacheMinutes` 缓存共用时长。
+- 预览请求可携带 `refreshVersions: true` 跳过版本缓存读取，强制重新拉取本次全部常规发布配置的版本列表并写回短 TTL 缓存。
+- 弹窗底部在「关闭」与「创建发布」之间提供浅绿色透明背景的「刷新提交」按钮，标签模式下自动显示「刷新标签」；刷新失败时保留当前列表与已选分支并提示原因。
+- 刷新成功后保留当前分支；若已选提交已不在新列表中则清空提交选择，否则保留原提交。
+- 创建发布申请成功后，按本次创建的发布配置 `deployId` 清理对应版本缓存；其他 Spug 数据缓存不受影响。
+- 版本请求失败不写入缓存，重新加载或刷新提交会重新请求。
+
+## 九、常见误区
 
 | 误区 | 实际情况 |
 | --- | --- |
@@ -216,10 +225,11 @@ Spug 主机以主机记录 ID 为准，不按 Nacos 实例端口拆分。多个 
 | 同服务多实例会创建多个申请 | 错误，同一服务只绑定一个发布配置，通常只创建一个申请 |
 | 已有待发布申请会被自动复用 | 错误，当前只提示，不复用 |
 
-## 九、实现位置
+## 十、实现位置
 
 - 实例与主机匹配、按服务分组：`backend/internal/service/spug.go`
 - 按发布配置分组：`backend/internal/service/spug_helpers.go` 的 `groupPreviewByDeploy`
 - 已有申请匹配与去重：`backend/internal/service/spug_helpers.go` 的 `findExistingRequests`
 - 自动执行与创建申请：`backend/internal/service/spug.go` 的 `CreateRelease`
+- 版本缓存、短 TTL、强制刷新与按 `deployId` 失效：`backend/internal/service/spug_cache.go`
 - 发布监控与 nginx 恢复：`backend/internal/service/spug_monitor.go`

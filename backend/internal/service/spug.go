@@ -190,7 +190,7 @@ func (s *SpugService) Versions(ctx context.Context, deployID int64) (spug.Versio
 	if err != nil {
 		return spug.Versions{}, err
 	}
-	return s.cachedVersions(ctx, client, deployID)
+	return s.cachedVersions(ctx, client, deployID, false)
 }
 
 // SpugCreateInput 是创建发布申请的入参。
@@ -235,7 +235,7 @@ type SpugCreateResult struct {
 
 // CreateRelease 按选中实例创建 Spug 发布申请。
 func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) (SpugCreateResult, error) {
-	preview, err := s.Preview(ctx, input.EnvID, input.Instances)
+	preview, err := s.Preview(ctx, input.EnvID, input.Instances, false)
 	if err != nil {
 		return SpugCreateResult{}, err
 	}
@@ -318,6 +318,7 @@ func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) 
 		if err != nil {
 			return SpugCreateResult{}, fmt.Errorf("创建服务 %s 的 Spug 发布申请失败: %w", strings.Join(group.ServiceNames, "、"), err)
 		}
+		s.invalidateVersions(group.DeployID)
 		status := "1"
 		if requestID > 0 {
 			if request, err := client.GetRequest(ctx, requestID); err == nil && strings.TrimSpace(request.Status) != "" {

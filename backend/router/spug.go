@@ -23,8 +23,9 @@ type spugConnectionRequest struct {
 }
 
 type spugPreviewRequest struct {
-	EnvID     int64            `json:"envId"`
-	Instances []nacos.Instance `json:"instances"`
+	EnvID           int64            `json:"envId"`
+	Instances       []nacos.Instance `json:"instances"`
+	RefreshVersions bool             `json:"refreshVersions"`
 }
 
 type spugCreateRequest struct {
@@ -152,7 +153,7 @@ func (a *App) previewSpugRelease(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	result, err := a.spug.Preview(r.Context(), request.EnvID, request.Instances)
+	result, err := a.spug.Preview(r.Context(), request.EnvID, request.Instances, request.RefreshVersions)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
