@@ -25,6 +25,7 @@ import { InstanceActionDialog } from '@/components/dialogs/instance-action-dialo
 import { useOperationProgress } from '@/components/operations/operation-progress-provider';
 import { EnvironmentSelect } from '@/components/instances/environment-select';
 import { BatchPlanAdjustAction } from '@/components/instances/batch-plan-adjust-action';
+import { BatchBundleLinkageControl } from '@/components/instances/batch-bundle-linkage-control';
 import { InstanceAutoRefreshControl } from '@/components/instances/auto-refresh-control';
 import { SpugReleaseAction } from '@/components/instances/spug-release-action';
 
@@ -41,6 +42,7 @@ export function InstancesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultTablePageSize);
   const [action, setAction] = useState<'online' | 'offline' | null>(null);
+  const [batchBundleLinkage, setBatchBundleLinkage] = useState(true);
   const [nginxTargetIds, setNginxTargetIds] = useState<number[]>([]);
   const [note, setNote] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
@@ -161,7 +163,7 @@ export function InstancesPage() {
   const batchBundles = instancesQuery.data?.batchBundles ?? environment?.batchBundles ?? [];
   const planSelection = useBatchPlanSelection({
     plans: batchPlans,
-    bundles: batchBundles,
+    bundles: batchBundleLinkage ? batchBundles : [],
     instances: instancesQuery.data?.instances ?? [],
     paged,
     selected,
@@ -245,6 +247,7 @@ export function InstancesPage() {
               value={selectedEnvId}
               onChange={value => {
                 setSelectedEnvId(value);
+                setBatchBundleLinkage(true);
                 setSelected(new Set());
                 setPage(1);
                 window.localStorage.setItem('ns.envId', String(value ?? ''));
@@ -254,6 +257,13 @@ export function InstancesPage() {
               environmentId={selectedEnvId}
               environmentName={environment?.name ?? ''}
               enabled={Boolean(selectedEnvId && environment?.hasBatchPlan)}
+            />
+            <BatchBundleLinkageControl
+              environmentId={selectedEnvId}
+              hasBatchPlan={Boolean(environment?.hasBatchPlan)}
+              hasBatchBundles={batchBundles.length > 0}
+              enabled={batchBundleLinkage}
+              onChange={setBatchBundleLinkage}
             />
             <InstanceAutoRefreshControl
               enabled={autoRefresh.enabled}

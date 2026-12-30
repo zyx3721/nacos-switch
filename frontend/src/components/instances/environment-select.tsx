@@ -62,7 +62,7 @@ export function EnvironmentSelect({
   return (
     <div className="flex items-center gap-2">
       <span className="shrink-0 text-sm font-medium text-[var(--ns-text)]">环境</span>
-      <div className="w-86">
+      <div className="w-75">
         <Select
           aria-label="环境"
           value={value ?? ''}
@@ -78,7 +78,12 @@ export function EnvironmentSelect({
         >
           {orderedEnvironments.length ? (
             orderedEnvironments.map(item => (
-              <option key={item.id} value={item.id} disabled={!item.enabled}>
+              <option
+                key={item.id}
+                value={item.id}
+                disabled={!item.enabled}
+                title={`${item.name} · ${item.serverUrl}`}
+              >
                 {item.name} · {item.serverUrl}
               </option>
             ))

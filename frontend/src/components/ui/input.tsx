@@ -83,6 +83,9 @@ export function Select({
   const rawValue = value === undefined || value === null ? '' : String(value);
   const current = rawValue === '' ? (hasEmpty ? EMPTY_VALUE : '') : rawValue;
   const hasValue = current !== '';
+  const selectedOption = options.find(
+    option => option.value === current && option.value !== EMPTY_VALUE
+  );
   const reorderable = Boolean(onReorder);
   const draggingRef = React.useRef<string | null>(null);
   const [draggingValue, setDraggingValue] = React.useState<string | null>(null);
@@ -121,47 +124,57 @@ export function Select({
     onChange?.({ target: { value: '' } });
   }
 
+  const trigger = (
+    <SelectPrimitive.Trigger
+      className={cn('ns-control ns-select-trigger', className)}
+      aria-label={ariaLabel}
+    >
+      <SelectPrimitive.Value placeholder={placeholder} />
+      {clearable && hasValue ? (
+        <span
+          role="button"
+          tabIndex={-1}
+          aria-label="清除选择"
+          data-clear="true"
+          className="ns-select-clear"
+          onPointerDown={event => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onClick={event => {
+            event.preventDefault();
+            event.stopPropagation();
+            clearValue();
+          }}
+          onKeyDown={event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              event.stopPropagation();
+              clearValue();
+            }
+          }}
+        >
+          <X className="h-3.5 w-3.5" />
+        </span>
+      ) : (
+        <ChevronDown className="h-4 w-4 shrink-0" />
+      )}
+    </SelectPrimitive.Trigger>
+  );
+
   return (
     <SelectPrimitive.Root
       value={current}
       onValueChange={next => onChange?.({ target: { value: next === EMPTY_VALUE ? '' : next } })}
       disabled={disabled}
     >
-      <SelectPrimitive.Trigger
-        className={cn('ns-control ns-select-trigger', className)}
-        aria-label={ariaLabel}
-      >
-        <SelectPrimitive.Value placeholder={placeholder} />
-        {clearable && hasValue ? (
-          <span
-            role="button"
-            tabIndex={-1}
-            aria-label="清除选择"
-            data-clear="true"
-            className="ns-select-clear"
-            onPointerDown={event => {
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-            onClick={event => {
-              event.preventDefault();
-              event.stopPropagation();
-              clearValue();
-            }}
-            onKeyDown={event => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                event.stopPropagation();
-                clearValue();
-              }
-            }}
-          >
-            <X className="h-3.5 w-3.5" />
-          </span>
-        ) : (
-          <ChevronDown className="h-4 w-4 shrink-0" />
-        )}
-      </SelectPrimitive.Trigger>
+      {selectedOption?.hint ? (
+        <AppTooltip label={selectedOption.hint} align="start" className="block w-full">
+          {trigger}
+        </AppTooltip>
+      ) : (
+        trigger
+      )}
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content className="ns-select-content" position="popper" sideOffset={6}>
           <SelectPrimitive.Viewport className={cn('ns-select-viewport', viewportClassName)}>
@@ -231,7 +244,11 @@ export function Select({
                 }}
               >
                 {option.hint ? (
-                  <AppTooltip label={option.hint} placement="right" className="min-w-0 flex-1">
+                  <AppTooltip
+                    label={option.hint}
+                    align="start"
+                    className="-ml-3 min-w-0 flex-1 pl-3"
+                  >
                     <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
                   </AppTooltip>
                 ) : (
