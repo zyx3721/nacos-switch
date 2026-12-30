@@ -253,6 +253,13 @@ export type SpugReleaseMonitor = {
   finishedAt: string;
 };
 
+export type SpugDeployVersion = {
+  branch: string;
+  commit: string;
+  tag: string;
+  repositoryId: number;
+};
+
 export type SpugCreateResult = {
   batchId: string;
   links: SpugCreateLink[];

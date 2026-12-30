@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -15,6 +16,45 @@ type spugDeployGroup struct {
 	Extend       string
 	ServiceNames []string
 	HostIDs      []int64
+}
+
+type spugReleasePlan struct {
+	group   spugDeployGroup
+	kind    string
+	version SpugDeployVersion
+}
+
+func (input SpugCreateInput) deployVersion(deployID int64) SpugDeployVersion {
+	if version, ok := input.DeployVersions[deployID]; ok {
+		return SpugDeployVersion{
+			Branch:       strings.TrimSpace(version.Branch),
+			Commit:       strings.TrimSpace(version.Commit),
+			Tag:          strings.TrimSpace(version.Tag),
+			RepositoryID: version.RepositoryID,
+		}
+	}
+	return SpugDeployVersion{
+		Branch:       strings.TrimSpace(input.Branch),
+		Commit:       strings.TrimSpace(input.Commit),
+		Tag:          strings.TrimSpace(input.Tag),
+		RepositoryID: input.RepositoryID,
+	}
+}
+
+func validateDeployVersion(version SpugDeployVersion) error {
+	switch {
+	case strings.TrimSpace(version.Tag) != "":
+		return nil
+	case strings.TrimSpace(version.Branch) != "":
+		if strings.TrimSpace(version.Commit) == "" {
+			return errors.New("常规发布必须选择提交记录")
+		}
+		return nil
+	case version.RepositoryID > 0:
+		return nil
+	default:
+		return errors.New("常规发布必须选择分支、标签或构建版本")
+	}
 }
 
 func groupPreviewByDeploy(services []SpugServicePreview) []spugDeployGroup {
@@ -143,12 +183,15 @@ func releaseName(input, envName string) string {
 	return name
 }
 
-func releaseVersion(input SpugCreateInput) string {
-	if strings.TrimSpace(input.Tag) != "" {
-		return strings.TrimSpace(input.Tag)
+func releaseVersionFor(version SpugDeployVersion) string {
+	if tag := strings.TrimSpace(version.Tag); tag != "" {
+		return tag
 	}
-	if strings.TrimSpace(input.Branch) != "" {
-		return strings.TrimSpace(input.Branch) + "#" + strings.TrimSpace(input.Commit)
+	if branch := strings.TrimSpace(version.Branch); branch != "" {
+		return branch + "#" + strings.TrimSpace(version.Commit)
+	}
+	if version.RepositoryID > 0 {
+		return fmt.Sprintf("repository:%d", version.RepositoryID)
 	}
 	return ""
 }

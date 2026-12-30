@@ -29,16 +29,18 @@ type spugPreviewRequest struct {
 }
 
 type spugCreateRequest struct {
-	EnvID        int64            `json:"envId"`
-	Instances    []nacos.Instance `json:"instances"`
-	Name         string           `json:"name"`
-	Desc         string           `json:"desc"`
-	Branch       string           `json:"branch"`
-	Commit       string           `json:"commit"`
-	Tag          string           `json:"tag"`
-	RepositoryID int64            `json:"repositoryId"`
-	Execute      bool             `json:"execute"`
-	OperationID  int64            `json:"operationId"`
+	EnvID          int64                                `json:"envId"`
+	Instances      []nacos.Instance                     `json:"instances"`
+	Name           string                               `json:"name"`
+	Desc           string                               `json:"desc"`
+	Branch         string                               `json:"branch"`
+	Commit         string                               `json:"commit"`
+	Tag            string                               `json:"tag"`
+	RepositoryID   int64                                `json:"repositoryId"`
+	DeployVersions map[string]service.SpugDeployVersion `json:"deployVersions"`
+	DeployNames    map[string]string                    `json:"deployNames"`
+	Execute        bool                                 `json:"execute"`
+	OperationID    int64                                `json:"operationId"`
 }
 
 func (a *App) getSpugConfig(w http.ResponseWriter, _ *http.Request) {
@@ -166,18 +168,46 @@ func (a *App) createSpugRelease(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
+	deployVersions := make(map[int64]service.SpugDeployVersion, len(request.DeployVersions))
+	for rawID, version := range request.DeployVersions {
+		deployID, err := strconv.ParseInt(strings.TrimSpace(rawID), 10, 64)
+		if err != nil || deployID <= 0 {
+			writeError(w, http.StatusBadRequest, "发布配置版本映射中的发布配置 ID 无效")
+			return
+		}
+		if _, exists := deployVersions[deployID]; exists {
+			writeError(w, http.StatusBadRequest, "发布配置版本映射包含重复的发布配置 ID")
+			return
+		}
+		deployVersions[deployID] = version
+	}
+	deployNames := make(map[int64]string, len(request.DeployNames))
+	for rawID, title := range request.DeployNames {
+		deployID, err := strconv.ParseInt(strings.TrimSpace(rawID), 10, 64)
+		if err != nil || deployID <= 0 {
+			writeError(w, http.StatusBadRequest, "发布配置标题映射中的发布配置 ID 无效")
+			return
+		}
+		if _, exists := deployNames[deployID]; exists {
+			writeError(w, http.StatusBadRequest, "发布配置标题映射包含重复的发布配置 ID")
+			return
+		}
+		deployNames[deployID] = title
+	}
 	result, err := a.spug.CreateRelease(r.Context(), service.SpugCreateInput{
-		EnvID:        request.EnvID,
-		Instances:    request.Instances,
-		Name:         request.Name,
-		Desc:         request.Desc,
-		Branch:       request.Branch,
-		Commit:       request.Commit,
-		Tag:          request.Tag,
-		RepositoryID: request.RepositoryID,
-		Execute:      request.Execute,
-		OperationID:  request.OperationID,
-		OperatorIP:   clientIP(r),
+		EnvID:          request.EnvID,
+		Instances:      request.Instances,
+		Name:           request.Name,
+		Desc:           request.Desc,
+		Branch:         request.Branch,
+		Commit:         request.Commit,
+		Tag:            request.Tag,
+		RepositoryID:   request.RepositoryID,
+		DeployVersions: deployVersions,
+		DeployNames:    deployNames,
+		Execute:        request.Execute,
+		OperationID:    request.OperationID,
+		OperatorIP:     clientIP(r),
 	})
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())

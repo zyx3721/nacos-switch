@@ -193,19 +193,29 @@ func (s *SpugService) Versions(ctx context.Context, deployID int64) (spug.Versio
 	return s.cachedVersions(ctx, client, deployID, false)
 }
 
+// SpugDeployVersion 是单个 Spug 发布配置的版本选择。
+type SpugDeployVersion struct {
+	Branch       string `json:"branch"`
+	Commit       string `json:"commit"`
+	Tag          string `json:"tag"`
+	RepositoryID int64  `json:"repositoryId"`
+}
+
 // SpugCreateInput 是创建发布申请的入参。
 type SpugCreateInput struct {
-	EnvID        int64
-	Instances    []nacos.Instance
-	Name         string
-	Desc         string
-	Branch       string
-	Commit       string
-	Tag          string
-	RepositoryID int64
-	Execute      bool
-	OperationID  int64
-	OperatorIP   string
+	EnvID          int64
+	Instances      []nacos.Instance
+	Name           string
+	Desc           string
+	Branch         string
+	Commit         string
+	Tag            string
+	RepositoryID   int64
+	DeployVersions map[int64]SpugDeployVersion
+	DeployNames    map[int64]string
+	Execute        bool
+	OperationID    int64
+	OperatorIP     string
 }
 
 // SpugCreateLink 是单个发布申请的结果。
@@ -281,6 +291,20 @@ func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) 
 		baseURL = strings.TrimRight(cfg.BaseURL, "/")
 	}
 	grouped := groupPreviewByDeploy(preview.Services)
+	plans := make([]spugReleasePlan, 0, len(grouped))
+	for _, group := range grouped {
+		kind := "custom"
+		if group.Extend == "1" {
+			kind = "regular"
+		}
+		version := input.deployVersion(group.DeployID)
+		if kind == "regular" {
+			if err := validateDeployVersion(version); err != nil {
+				return SpugCreateResult{}, fmt.Errorf("发布配置 #%d（服务 %s）版本选择不完整: %w", group.DeployID, strings.Join(group.ServiceNames, "、"), err)
+			}
+		}
+		plans = append(plans, spugReleasePlan{group: group, kind: kind, version: version})
+	}
 	result := SpugCreateResult{
 		BatchID:            fmt.Sprintf("SPUG-%d-%d", time.Now().UnixMilli(), input.EnvID),
 		Links:              make([]SpugCreateLink, 0),
@@ -291,8 +315,14 @@ func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) 
 	if autoExecuteBlocked {
 		result.Warnings = append(result.Warnings, "含需审核发布配置，创建后需审核通过再发布，本次未自动执行")
 	}
-	for _, group := range grouped {
-		name := releaseName(input.Name, env.Name)
+	for _, plan := range plans {
+		group := plan.group
+		version := plan.version
+		requestTitle := input.Name
+		if title, ok := input.DeployNames[group.DeployID]; ok {
+			requestTitle = title
+		}
+		name := releaseName(requestTitle, env.Name)
 		hostIDs := group.HostIDs
 		sort.Slice(hostIDs, func(i, j int) bool { return hostIDs[i] < hostIDs[j] })
 		addresses := make([]string, 0)
@@ -300,20 +330,16 @@ func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) 
 			addresses = append(addresses, serviceAddresses[serviceName]...)
 		}
 		addresses = uniqueStrings(addresses)
-		kind := "custom"
-		if group.Extend == "1" {
-			kind = "regular"
-		}
 		requestID, err := client.CreateRequest(ctx, spug.CreateRequestInput{
 			DeployID:     group.DeployID,
 			Name:         name,
 			Desc:         input.Desc,
 			HostIDs:      hostIDs,
-			Kind:         kind,
-			Branch:       input.Branch,
-			Commit:       input.Commit,
-			Tag:          input.Tag,
-			RepositoryID: input.RepositoryID,
+			Kind:         plan.kind,
+			Branch:       version.Branch,
+			Commit:       version.Commit,
+			Tag:          version.Tag,
+			RepositoryID: version.RepositoryID,
 		})
 		if err != nil {
 			return SpugCreateResult{}, fmt.Errorf("创建服务 %s 的 Spug 发布申请失败: %w", strings.Join(group.ServiceNames, "、"), err)
@@ -364,7 +390,7 @@ func (s *SpugService) CreateRelease(ctx context.Context, input SpugCreateInput) 
 				DeployID:    group.DeployID,
 				RequestID:   requestID,
 				HostIDs:     hostIDs,
-				Version:     releaseVersion(input),
+				Version:     releaseVersionFor(version),
 				Status:      link.Status,
 				OperatorIP:  input.OperatorIP,
 			}); err != nil {
