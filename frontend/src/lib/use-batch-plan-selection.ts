@@ -127,7 +127,7 @@ export function useBatchPlanSelection({
   const allPagedSelected =
     selectablePagedKeys.size > 0 && [...selectablePagedKeys].every(key => selected.has(key));
 
-  const toggleOne = (instance: Instance) => {
+  const toggleOne = (instance: Instance): boolean => {
     const info = planInfo(instance);
     if (!info) {
       const key = instanceKey(instance);
@@ -137,12 +137,12 @@ export function useBatchPlanSelection({
         else next.add(key);
         return next;
       });
-      return;
+      return true;
     }
     const keys = groupKeys(info.serviceName, info.group);
     if (keys.length === 0) {
       toast.error(`${info.serviceName} 的分批计划地址与当前实例不匹配，请先更新环境配置`);
-      return;
+      return false;
     }
     const bundleServices = bundleServicesByService.get(info.serviceName);
     const fullySelected = keys.every(key => selected.has(key));
@@ -159,13 +159,13 @@ export function useBatchPlanSelection({
         }
         return next;
       });
-      return;
+      return true;
     }
     if (info.group.state === 'locked') {
       toast.error(
         `${info.serviceName} 第 ${info.group.index} 批尚未解锁，请先完成第 ${info.group.index - 1} 批上线`
       );
-      return;
+      return false;
     }
     const selections: Array<{ serviceName: string; keys: string[] }> = [
       { serviceName: info.serviceName, keys },
@@ -213,6 +213,7 @@ export function useBatchPlanSelection({
       }
       return next;
     });
+    return true;
   };
 
   const toggleAll = () => {

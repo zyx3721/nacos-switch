@@ -4,6 +4,7 @@ import { api, type Instance, type Operation, type OperationItem } from '@/lib/ap
 import { formatErrorMessage } from '@/lib/error-message';
 import { instanceKey } from '@/lib/utils';
 import { SpugLogo } from '@/components/SpugLogo';
+import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { Button } from '@/components/ui/button';
 import { SpugReleaseDialog } from '@/components/dialogs/spug-release-dialog';
 
@@ -83,14 +84,18 @@ export function SpugReleaseAction({
 
   return (
     <>
-      <Button
-        variant="outline"
-        className="ns-btn-accent-outline"
-        onClick={() => void openRelease()}
-        disabled={!instances.length || checking}
-      >
-        <SpugLogo size={16} /> 发布联动
-      </Button>
+      <AppTooltip label="发布联动">
+        <Button
+          variant="outline"
+          size="icon"
+          className="ns-btn-accent-outline"
+          aria-label="发布联动"
+          onClick={() => void openRelease()}
+          disabled={!instances.length || checking}
+        >
+          <SpugLogo size={16} />
+        </Button>
+      </AppTooltip>
       <SpugReleaseDialog
         open={open}
         envId={envId}

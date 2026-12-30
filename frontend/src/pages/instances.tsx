@@ -1,23 +1,30 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Search, Server, ShieldOff, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, type Environment, type InstanceLoadResult, type NginxTarget } from '@/lib/api';
+import {
+  api,
+  type Environment,
+  type Instance,
+  type InstanceLoadResult,
+  type NginxTarget,
+} from '@/lib/api';
 import { cn, instanceKey } from '@/lib/utils';
 import { formatErrorMessage } from '@/lib/error-message';
 import { displayMetadata, instanceExportColumns, type InstanceSortKey } from '@/lib/instance';
 import { useBatchPlanSelection, batchPlanStateLabel } from '@/lib/use-batch-plan-selection';
+import { useInstanceList } from '@/lib/use-instance-list';
 import {
   formatRefreshTime,
   instanceAutoRefreshMs,
   useInstanceAutoRefresh,
 } from '@/lib/use-instance-auto-refresh';
-import { nextSortState, rowNumberForDisplay, sortRows, type SortState } from '@/lib/table-sort';
+import { nextSortState, rowNumberForDisplay, type SortState } from '@/lib/table-sort';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Badge, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/primitives';
 import { Pagination } from '@/components/ui/pagination';
-import { defaultTablePageSize, tableEffectivePageSize } from '@/components/ui/pagination-constants';
+import { defaultTablePageSize } from '@/components/ui/pagination-constants';
 import { SortableHeader } from '@/components/ui/sortable-header';
 import { AppTooltip } from '@/components/feedback/app-tooltip';
 import { ExportDialog } from '@/components/dialogs/export-dialog';
@@ -90,68 +97,31 @@ export function InstancesPage() {
     if (next) void instancesQuery.refetch();
   };
 
-  const filtered = useMemo(() => {
-    const rows = instancesQuery.data?.instances ?? [];
-    const keyword = query.trim().toLowerCase();
-    return rows.filter(instance => {
-      if (keyword) {
-        const haystack = [
-          instance.serviceName,
-          instance.cluster,
-          `${instance.ip}:${instance.port}`,
-          String(instance.weight),
-          displayMetadata(instance.metadata),
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(keyword)) return false;
-      }
-      if (health === 'healthy' && !instance.healthy) return false;
-      if (health === 'unhealthy' && instance.healthy) return false;
-      if (online === 'online' && !instance.enabled) return false;
-      if (online === 'offline' && instance.enabled) return false;
-      if (instanceType === 'ephemeral' && !instance.ephemeral) return false;
-      if (instanceType === 'persistent' && instance.ephemeral) return false;
-      return true;
-    });
-  }, [instancesQuery.data, query, health, online, instanceType]);
-
-  useEffect(() => {
-    setSelected(previous => {
-      const available = new Set(filtered.map(instanceKey));
-      const next = new Set<string>();
-      for (const key of previous) {
-        if (available.has(key)) next.add(key);
-      }
-      return next;
-    });
-  }, [filtered]);
-
-  const sortedRows = useMemo(
-    () =>
-      sortRows(filtered, sort, (instance, key, index) => {
-        switch (key) {
-          case 'index':
-            return index;
-          case 'serviceName':
-            return instance.serviceName;
-          case 'cluster':
-            return instance.cluster;
-          case 'address':
-            return `${instance.ip}:${instance.port}`;
-          case 'weight':
-            return instance.weight;
-        }
-      }),
-    [filtered, sort]
-  );
-
-  const effectivePageSize = tableEffectivePageSize(pageSize, sortedRows.length);
-
-  const paged = useMemo(
-    () => sortedRows.slice((page - 1) * effectivePageSize, page * effectivePageSize),
-    [sortedRows, page, effectivePageSize]
-  );
+  const instances = instancesQuery.data?.instances ?? [];
+  const batchPlans = instancesQuery.data?.batchPlans ?? {};
+  const batchBundles = instancesQuery.data?.batchBundles ?? environment?.batchBundles ?? [];
+  const hideUnselected = Boolean(environment?.hasBatchPlan && batchBundles.length > 0);
+  const {
+    filtered,
+    selectedInstances,
+    sortedRows,
+    exportSortedRows,
+    effectivePageSize,
+    paged,
+    setSelectedOnlyMode,
+  } = useInstanceList({
+    instances,
+    query,
+    health,
+    online,
+    instanceType,
+    sort,
+    page,
+    pageSize,
+    selected,
+    setSelected,
+    hideUnselected,
+  });
 
   const changeSort = (key: InstanceSortKey) => {
     setSort(current => nextSortState(current, key));
@@ -159,27 +129,29 @@ export function InstancesPage() {
   };
   const indexDescending = sort?.key === 'index' && sort.direction === 'desc';
 
-  const batchPlans = instancesQuery.data?.batchPlans ?? {};
-  const batchBundles = instancesQuery.data?.batchBundles ?? environment?.batchBundles ?? [];
   const planSelection = useBatchPlanSelection({
     plans: batchPlans,
     bundles: batchBundleLinkage ? batchBundles : [],
-    instances: instancesQuery.data?.instances ?? [],
+    instances,
     paged,
     selected,
     setSelected,
   });
-  const { allPagedSelected, toggleAll, toggleOne } = planSelection;
+  const { allPagedSelected } = planSelection;
+  const toggleOne = (instance: Instance) => {
+    if (!planSelection.toggleOne(instance)) return;
+    if (hideUnselected) setSelectedOnlyMode(true);
+  };
+  const toggleAll = () => {
+    planSelection.toggleAll();
+    if (hideUnselected) setSelectedOnlyMode(true);
+  };
 
   useEffect(() => {
-    const maxPage = Math.max(1, Math.ceil(filtered.length / effectivePageSize));
+    const maxPage = Math.max(1, Math.ceil(sortedRows.length / effectivePageSize));
     if (page > maxPage) setPage(maxPage);
-  }, [filtered.length, page, effectivePageSize]);
+  }, [sortedRows.length, page, effectivePageSize]);
 
-  const selectedInstances = useMemo(
-    () => filtered.filter(instance => selected.has(instanceKey(instance))),
-    [filtered, selected]
-  );
   const batchPlanSummary = planSelection.planSummary(selectedInstances);
   const lastUpdated = formatRefreshTime(instancesQuery.dataUpdatedAt);
 
@@ -202,6 +174,7 @@ export function InstancesPage() {
       setNote('');
       openOperation(result.operationId);
       setSelected(new Set());
+      setSelectedOnlyMode(false);
       void queryClient.invalidateQueries({ queryKey: ['operations'] });
     },
     onError: error => toast.error(`执行失败：${(error as Error).message}`),
@@ -249,6 +222,7 @@ export function InstancesPage() {
                 setSelectedEnvId(value);
                 setBatchBundleLinkage(true);
                 setSelected(new Set());
+                setSelectedOnlyMode(false);
                 setPage(1);
                 window.localStorage.setItem('ns.envId', String(value ?? ''));
               }}
@@ -289,6 +263,7 @@ export function InstancesPage() {
               value={query}
               onChange={event => {
                 setQuery(event.target.value);
+                setSelectedOnlyMode(false);
                 setPage(1);
               }}
               placeholder="服务名、集群、地址、权重、元数据"
@@ -302,6 +277,7 @@ export function InstancesPage() {
               clearable
               onChange={event => {
                 setHealth(event.target.value);
+                setSelectedOnlyMode(false);
                 setPage(1);
               }}
             >
@@ -317,6 +293,7 @@ export function InstancesPage() {
               clearable
               onChange={event => {
                 setOnline(event.target.value);
+                setSelectedOnlyMode(false);
                 setPage(1);
               }}
             >
@@ -332,6 +309,7 @@ export function InstancesPage() {
               clearable
               onChange={event => {
                 setInstanceType(event.target.value);
+                setSelectedOnlyMode(false);
                 setPage(1);
               }}
             >
@@ -352,22 +330,30 @@ export function InstancesPage() {
               requireOffline={environment?.spugRequireOffline ?? true}
               enabled={Boolean(environment?.hasSpugBinding && selectedEnvId)}
             />
-            <Button
-              variant="success"
-              onClick={() => openAction('online')}
-              disabled={!selectedInstances.length}
-            >
-              <ShieldCheck /> 上线
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => openAction('offline')}
-              disabled={!selectedInstances.length}
-            >
-              <ShieldOff /> 下线
-            </Button>
+            <AppTooltip label="上线">
+              <Button
+                variant="success"
+                size="icon"
+                aria-label="上线"
+                onClick={() => openAction('online')}
+                disabled={!selectedInstances.length}
+              >
+                <ShieldCheck />
+              </Button>
+            </AppTooltip>
+            <AppTooltip label="下线">
+              <Button
+                variant="danger"
+                size="icon"
+                aria-label="下线"
+                onClick={() => openAction('offline')}
+                disabled={!selectedInstances.length}
+              >
+                <ShieldOff />
+              </Button>
+            </AppTooltip>
             <span className="ml-1 text-xs text-[var(--ns-text-muted)]">
-              共 {filtered.length} 个
+              共 {filtered.length} 个 · 已选 {selectedInstances.length} 个
             </span>
           </div>
         </div>
@@ -388,7 +374,7 @@ export function InstancesPage() {
           <div className="flex flex-1 items-center justify-center gap-2 px-5 py-10 text-sm text-[var(--ns-text-muted)]">
             <Spinner /> 加载实例
           </div>
-        ) : filtered.length === 0 ? (
+        ) : sortedRows.length === 0 ? (
           <EmptyState
             title={
               instancesQuery.error
@@ -543,7 +529,7 @@ export function InstancesPage() {
             <Pagination
               page={page}
               pageSize={pageSize}
-              total={filtered.length}
+              total={sortedRows.length}
               onPageChange={setPage}
               onPageSizeChange={size => {
                 setPageSize(size);
@@ -578,9 +564,9 @@ export function InstancesPage() {
         title="实例管理"
         description={`将当前筛选后的 ${filtered.length} 条实例进行导出`}
         filenamePrefix="实例管理"
-        items={sortedRows}
+        items={exportSortedRows}
         columns={instanceExportColumns}
-        successText={`已导出 ${sortedRows.length} 条实例`}
+        successText={`已导出 ${exportSortedRows.length} 条实例`}
         onExported={async count => {
           await api.post('/api/audit', {
             module: 'instances',
