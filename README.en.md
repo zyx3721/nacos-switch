@@ -684,8 +684,8 @@ nacos-switch/
 │   ├── src/
 │   │   ├── routes/                File routes and root document
 │   │   ├── pages/                 Six page components
-│   │   ├── components/            Layout, status, dialogs, background tasks, online visitors, batch plans, Spug settings and release linkage, nginx actions, agent panels and base UI
-│   │   ├── lib/                   API, SSE, batch selection, utilities
+│   │   ├── components/            Layout, status, dialogs, background tasks, online visitors, batch plans and linkage groups, Spug settings and release linkage, nginx actions, agent panels and base UI
+│   │   ├── lib/                   API, SSE, batch selection, instance list, utilities
 │   │   ├── router.tsx             getRouter entry
 │   │   ├── routeTree.gen.ts       Generated route tree
 │   │   ├── server.ts              TanStack Start server entry
@@ -762,6 +762,7 @@ The project has **two independent version lines**: the application (backend + fr
 | [v2.2.5](verchanglog/v2.2.5.md) | 2026-12-21 | Fixes: split Spug release linkage nginx restore states, replacing "comments kept" with "comment not found", "nginx not configured" and "restore not run", with legacy record compatibility |
 | [v2.2.6](verchanglog/v2.2.6.md) | 2026-12-28 | Feature: the instances page lists non-initial services and restores one, selected, or all to initial batch progress; add batch plan progress summary API and per-service reset support |
 | [v2.2.7](verchanglog/v2.2.7.md) | 2026-12-30 | Feature and enhancement: manually adjust instance batch progress (multiple services to a target batch, restore batch 1 and audit); Spug version lists use an independent 30-second short cache, the release linkage dialog adds Refresh commits / Refresh tags, and creating a release clears the deploy version cache |
+| [v2.3.0](verchanglog/v2.3.0.md) | 2026-12-30 | Features: Spug multi-application batch release with independent versions and titles creating separate requests; batch linkage groups, custom group names and an instance linkage toggle; selections retained across searches, selected-only table view, action area and online/offline dialog interaction improvements; project preview screenshots updated |
 
 ### Agent
 
