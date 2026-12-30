@@ -11,10 +11,12 @@ import {
 } from '@/lib/api';
 import {
   enabledPayload,
+  environmentBatchBundleCount,
   environmentBatchPlanCount,
   environmentExportColumns,
   environmentToForm,
   nextCopyName,
+  normalizeBatchBundles,
   type EnvironmentSortKey,
 } from '@/lib/environment';
 import { nextSortState, sortRows, type SortState } from '@/lib/table-sort';
@@ -32,6 +34,7 @@ import {
 import { ConfirmDialog } from '@/components/dialogs/confirm-dialog';
 import { ExportDialog } from '@/components/dialogs/export-dialog';
 import { BatchPlanDialog } from '@/components/dialogs/batch-plan-dialog';
+import { BatchBundleDialog } from '@/components/dialogs/batch-bundle-dialog';
 import { CopyPlanDialog } from '@/components/dialogs/copy-plan-dialog';
 import { SpugConfigDialog } from '@/components/dialogs/spug-config-dialog';
 import { SpugBindingDialog } from '@/components/dialogs/spug-binding-dialog';
@@ -51,6 +54,7 @@ export function EnvironmentsPage() {
   const [sort, setSort] = useState<SortState<EnvironmentSortKey>>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [batchPlanOpen, setBatchPlanOpen] = useState(false);
+  const [batchBundleOpen, setBatchBundleOpen] = useState(false);
   const [clearBatchPlanOpen, setClearBatchPlanOpen] = useState(false);
   const [copyPlanSource, setCopyPlanSource] = useState<Environment | null>(null);
   const [copyPlanSelected, setCopyPlanSelected] = useState(false);
@@ -171,6 +175,7 @@ export function EnvironmentsPage() {
 
   const resetTestState = () => {
     setBatchPlanOpen(false);
+    setBatchBundleOpen(false);
     setClearBatchPlanOpen(false);
   };
 
@@ -200,6 +205,12 @@ export function EnvironmentsPage() {
       ...environmentToForm(environment),
       name: nextCopyName(environment, environments.data ?? []),
       batchPlan: copyBatchPlan ? (environment.batchPlan ?? {}) : {},
+      batchBundles: copyBatchPlan
+        ? (environment.batchBundles ?? []).map(bundle => ({
+            ...(bundle.name ? { name: bundle.name } : {}),
+            services: [...bundle.services],
+          }))
+        : [],
       enabled: false,
     });
     resetTestState();
@@ -401,6 +412,7 @@ export function EnvironmentsPage() {
         saving={saveMutation.isPending}
         testing={batchPlanCheckMutation.isPending}
         batchPlanCount={environmentBatchPlanCount(form.batchPlan)}
+        batchBundleCount={environmentBatchBundleCount(form.batchBundles)}
         spugDeployCount={form.spugBindings.reduce(
           (total, binding) => total + Object.keys(binding.serviceDeploys ?? {}).length,
           0
@@ -420,6 +432,11 @@ export function EnvironmentsPage() {
           });
         }}
         onClearBatchPlan={() => setClearBatchPlanOpen(true)}
+        onOpenBatchBundles={() => setBatchBundleOpen(true)}
+        onClearBatchBundles={() => {
+          update('batchBundles', []);
+          toast.success('分批联动组已清除，保存环境后生效');
+        }}
         onOpenSpugBinding={() => {
           if (!spugConfig.data?.enabled) {
             toast.error('请先在 Spug 设置中启用 Spug');
@@ -457,7 +474,19 @@ export function EnvironmentsPage() {
         onOpenChange={setBatchPlanOpen}
         onSave={plan => {
           update('batchPlan', plan);
+          update('batchBundles', normalizeBatchBundles(plan, form.batchBundles));
           toast.success('分批计划已更新，保存环境后生效');
+        }}
+      />
+
+      <BatchBundleDialog
+        open={batchBundleOpen}
+        plan={form.batchPlan}
+        bundles={form.batchBundles}
+        onOpenChange={setBatchBundleOpen}
+        onSave={bundles => {
+          update('batchBundles', bundles);
+          toast.success('分批联动组已更新，保存环境后生效');
         }}
       />
 
@@ -482,6 +511,7 @@ export function EnvironmentsPage() {
         onOpenChange={open => !open && setClearBatchPlanOpen(false)}
         onConfirm={() => {
           update('batchPlan', {});
+          update('batchBundles', []);
           setClearBatchPlanOpen(false);
           toast.success('分批计划已清除，保存环境后生效');
         }}

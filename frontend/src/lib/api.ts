@@ -52,6 +52,11 @@ export type BatchPlanAdjustResult = {
   updated: BatchPlanAdjustChange[];
 };
 
+export type BatchBundle = {
+  name?: string;
+  services: string[];
+};
+
 export type Environment = {
   id: number;
   name: string;
@@ -76,7 +81,9 @@ export type Environment = {
   nginxTargetId: number | null;
   nginxTargetIds: number[];
   batchPlan?: BatchPlan;
+  batchBundles?: BatchBundle[];
   hasBatchPlan?: boolean;
+  hasBatchBundles?: boolean;
   spugAppId?: number | null;
   spugDeployMap?: Record<string, number>;
   spugBindings?: SpugBinding[];
@@ -408,6 +415,7 @@ export type InstanceLoadResult = {
   warnings: string[];
   elapsedMs: number;
   batchPlans?: BatchPlanView;
+  batchBundles?: BatchBundle[];
   batchWarnings?: string[];
 };
 

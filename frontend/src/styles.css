@@ -934,6 +934,20 @@ body tbody tr.ns-table-row-selected:hover {
   height: 2.75rem;
 }
 
+.ns-control.ns-bundle-name-input {
+  flex: 0 1 11rem;
+  width: 11rem;
+  min-width: 0;
+  height: 2rem;
+  padding: 0 0.5rem;
+  font-weight: 500;
+}
+
+.ns-control.ns-bundle-name-input.ns-bundle-name-invalid {
+  border-color: var(--ns-danger);
+  box-shadow: 0 0 0 1px var(--ns-danger);
+}
+
 /* 带上下切换按钮的输入框：为右侧按钮预留空间 */
 .ns-control.ns-input-stepper {
   padding-right: 2.5rem;

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Copy, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
-import type { BatchPlan, Environment, NginxTarget, SpugBinding } from '@/lib/api';
+import { Copy, Layers, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import type { BatchBundle, BatchPlan, Environment, NginxTarget, SpugBinding } from '@/lib/api';
 import { SpugLogo } from '@/components/SpugLogo';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -27,6 +27,7 @@ export type EnvironmentForm = {
   onlineVerifyMaxAttempts: number;
   nginxTargetIds: number[];
   batchPlan: BatchPlan;
+  batchBundles: BatchBundle[];
   spugBindings: SpugBinding[];
   spugHostAliases: Record<string, string>;
   spugRequireOffline: boolean;
@@ -55,6 +56,7 @@ export const emptyEnvironmentForm: EnvironmentForm = {
   onlineVerifyMaxAttempts: 4,
   nginxTargetIds: [],
   batchPlan: {},
+  batchBundles: [],
   spugBindings: [],
   spugHostAliases: {},
   spugRequireOffline: true,
@@ -73,6 +75,7 @@ export function EnvironmentDialog({
   saving,
   testing,
   batchPlanCount,
+  batchBundleCount,
   spugDeployCount,
   spugEnabled,
   spugTesting,
@@ -80,6 +83,8 @@ export function EnvironmentDialog({
   onChange,
   onOpenBatchPlan,
   onClearBatchPlan,
+  onOpenBatchBundles,
+  onClearBatchBundles,
   onOpenSpugBinding,
   onClearSpugBinding,
   onSave,
@@ -92,6 +97,7 @@ export function EnvironmentDialog({
   saving: boolean;
   testing: boolean;
   batchPlanCount: number;
+  batchBundleCount: number;
   spugDeployCount: number;
   spugEnabled: boolean;
   spugTesting: boolean;
@@ -99,6 +105,8 @@ export function EnvironmentDialog({
   onChange: <K extends keyof EnvironmentForm>(key: K, value: EnvironmentForm[K]) => void;
   onOpenBatchPlan: () => void;
   onClearBatchPlan: () => void;
+  onOpenBatchBundles: () => void;
+  onClearBatchBundles: () => void;
   onOpenSpugBinding: () => void;
   onClearSpugBinding: () => void;
   onSave: () => void;
@@ -337,6 +345,36 @@ export function EnvironmentDialog({
               </span>
             </div>
           </FormRow>
+          {batchPlanCount > 0 ? (
+            <FormRow label="分批联动组">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm text-[var(--ns-text-muted)]">
+                  {batchBundleCount > 0 ? `已配置 ${batchBundleCount} 个联动组` : '未配置'}
+                </span>
+                <Button
+                  size="sm"
+                  onClick={onOpenBatchBundles}
+                  disabled={saving || testing || spugTesting}
+                >
+                  <Link2 /> 配置联动组
+                </Button>
+                {batchBundleCount > 0 ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="ns-btn-danger"
+                    onClick={onClearBatchBundles}
+                    disabled={saving}
+                  >
+                    <Trash2 /> 清除联动组
+                  </Button>
+                ) : null}
+                <span className="text-xs text-[var(--ns-text-muted)]">
+                  将已配置分批的服务捆绑为组，实例页勾选时联动选中同组当前批次
+                </span>
+              </div>
+            </FormRow>
+          ) : null}
           <FormRow label="Spug 发布联动">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm text-[var(--ns-text-muted)]">

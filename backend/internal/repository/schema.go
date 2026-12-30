@@ -29,6 +29,7 @@ var schemaStatements = []string{
 		online_verify_max_attempts INTEGER NOT NULL DEFAULT 4,
 		batch_plan_json TEXT NOT NULL DEFAULT '{}',
 		batch_plan_state_json TEXT NOT NULL DEFAULT '{}',
+		batch_bundles_json TEXT NOT NULL DEFAULT '[]',
 		nginx_target_id INTEGER,
 		enabled INTEGER NOT NULL DEFAULT 1,
 		sort_order INTEGER NOT NULL DEFAULT 0,
@@ -352,6 +353,7 @@ func (s *Store) ensureEnvironmentBatchColumns() error {
 	return s.ensureColumns([]columnSpec{
 		{"nacos_env", "batch_plan_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"nacos_env", "batch_plan_state_json", "TEXT NOT NULL DEFAULT '{}'"},
+		{"nacos_env", "batch_bundles_json", "TEXT NOT NULL DEFAULT '[]'"},
 	})
 }
 

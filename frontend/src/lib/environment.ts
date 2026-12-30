@@ -1,4 +1,4 @@
-import type { BatchPlan, Environment, NginxTarget, SpugBinding } from '@/lib/api';
+import type { BatchBundle, BatchPlan, Environment, NginxTarget, SpugBinding } from '@/lib/api';
 import type { ExportColumn } from '@/lib/export-data';
 import type { EnvironmentForm } from '@/components/dialogs/environment-dialog';
 
@@ -41,6 +41,10 @@ export function environmentToForm(environment: Environment): EnvironmentForm {
     onlineVerifyMaxAttempts: environment.onlineVerifyMaxAttempts ?? 4,
     nginxTargetIds: environmentTargetIDs(environment),
     batchPlan: environment.batchPlan ?? {},
+    batchBundles: (environment.batchBundles ?? []).map(bundle => ({
+      name: bundle.name ?? '',
+      services: [...bundle.services],
+    })),
     spugBindings: environmentSpugBindings(environment),
     spugHostAliases: environment.spugHostAliases ?? {},
     spugRequireOffline: environment.spugRequireOffline ?? true,
@@ -68,6 +72,36 @@ export function targetNames(targets: NginxTarget[], ids: number[] | undefined): 
 
 export function environmentBatchPlanCount(plan: BatchPlan | undefined): number {
   return Object.keys(plan ?? {}).length;
+}
+
+export function environmentBatchBundleCount(bundles: BatchBundle[] | undefined): number {
+  return (bundles ?? []).length;
+}
+
+export function normalizeBatchBundles(
+  plan: BatchPlan | undefined,
+  bundles: BatchBundle[] | undefined
+): BatchBundle[] {
+  const validServices = new Set(Object.keys(plan ?? {}));
+  const used = new Set<string>();
+  const result: BatchBundle[] = [];
+  for (const bundle of bundles ?? []) {
+    const services: string[] = [];
+    for (const raw of bundle.services ?? []) {
+      const serviceName = raw.trim();
+      if (!serviceName || !validServices.has(serviceName) || used.has(serviceName)) continue;
+      if (services.includes(serviceName)) continue;
+      services.push(serviceName);
+    }
+    if (services.length < 2) continue;
+    services.forEach(serviceName => used.add(serviceName));
+    const name = (bundle.name ?? '').trim();
+    result.push({
+      ...(name ? { name } : {}),
+      services: services.sort((left, right) => left.localeCompare(right)),
+    });
+  }
+  return result;
 }
 
 export const environmentExportColumns: ExportColumn<Environment>[] = [
@@ -116,6 +150,7 @@ export function enabledPayload(environment: Environment, enabled: boolean) {
     nginxTargetId: environment.nginxTargetId,
     nginxTargetIds: environmentTargetIDs(environment),
     batchPlan: environment.batchPlan ?? {},
+    batchBundles: environment.batchBundles ?? [],
     spugBindings: environmentSpugBindings(environment),
     spugHostAliases: environment.spugHostAliases ?? {},
     spugRequireOffline: environment.spugRequireOffline ?? true,

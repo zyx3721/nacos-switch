@@ -15,7 +15,7 @@ var ErrNotFound = errors.New("记录不存在")
 // ListEnvironments 返回全部环境配置，按名称排序。
 func (s *Store) ListEnvironments() ([]domain.Environment, error) {
 	rows, err := s.db.Query(`SELECT id,name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,
-		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at,batch_plan_json,batch_plan_state_json,spug_app_id,spug_deploy_map_json,spug_host_alias_json,spug_bindings_json,spug_require_offline,spug_poll_interval_sec,spug_poll_max_minutes
+		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at,batch_plan_json,batch_plan_state_json,batch_bundles_json,spug_app_id,spug_deploy_map_json,spug_host_alias_json,spug_bindings_json,spug_require_offline,spug_poll_interval_sec,spug_poll_max_minutes
 		FROM nacos_env ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func (s *Store) ReorderEnvironments(ids []int64) error {
 // GetEnvironment 按 ID 读取环境配置，包含加密后的凭据。
 func (s *Store) GetEnvironment(id int64) (domain.Environment, error) {
 	row := s.db.QueryRow(`SELECT id,name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,
-		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at,batch_plan_json,batch_plan_state_json,spug_app_id,spug_deploy_map_json,spug_host_alias_json,spug_bindings_json,spug_require_offline,spug_poll_interval_sec,spug_poll_max_minutes
+		access_token_cipher,parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at,batch_plan_json,batch_plan_state_json,batch_bundles_json,spug_app_id,spug_deploy_map_json,spug_host_alias_json,spug_bindings_json,spug_require_offline,spug_poll_interval_sec,spug_poll_max_minutes
 		FROM nacos_env WHERE id=?`, id)
 	env, err := scanEnvironment(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -109,14 +109,15 @@ func (s *Store) CreateEnvironment(env domain.Environment) (int64, error) {
 	}
 	result, err := tx.Exec(`INSERT INTO nacos_env
 		(name,version,server_url,namespace_id,group_name,cluster_name,username,password_cipher,access_token_cipher,
-		 parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at,batch_plan_json,batch_plan_state_json,spug_app_id,spug_deploy_map_json,spug_host_alias_json,spug_bindings_json,spug_require_offline,spug_poll_interval_sec,spug_poll_max_minutes)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		 parallel,verify_buffer_sec,verify_interval_sec,verify_max_attempts,offline_verify_multiplier,online_verify_interval_sec,online_verify_max_attempts,nginx_target_id,enabled,sort_order,remark,created_at,updated_at,batch_plan_json,batch_plan_state_json,batch_bundles_json,spug_app_id,spug_deploy_map_json,spug_host_alias_json,spug_bindings_json,spug_require_offline,spug_poll_interval_sec,spug_poll_max_minutes)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		env.Name, env.Version, env.ServerURL, env.Namespace, env.Group, env.Cluster, env.Username,
 		env.PasswordCipher, env.AccessTokenCipher, env.Parallel, env.OfflineVerifyBufferSec,
 		env.OfflineVerifyIntervalSec, env.OfflineVerifyMaxAttempts, env.OfflineVerifyMultiplier,
 		env.OnlineVerifyIntervalSec, env.OnlineVerifyMaxAttempts, domain.PrimaryNginxTargetID(ids),
 		BoolInt(env.Enabled), sortOrder, env.Remark, now, now, marshalBatchPlan(env.BatchPlan),
-		marshalBatchPlanState(env.BatchPlanState), nullableInt64(env.SpugAppID),
+		marshalBatchPlanState(env.BatchPlanState), marshalBatchBundles(env.BatchBundles),
+		nullableInt64(env.SpugAppID),
 		marshalSpugDeployMap(env.SpugDeployMap), marshalSpugHostAliases(env.SpugHostAliases),
 		marshalSpugBindings(env.SpugBindings), BoolInt(env.SpugRequireOffline),
 		env.SpugPollIntervalSec, env.SpugPollMaxMinutes)
@@ -148,7 +149,7 @@ func (s *Store) UpdateEnvironment(env domain.Environment) error {
 		name=?,version=?,server_url=?,namespace_id=?,group_name=?,cluster_name=?,username=?,
 		password_cipher=?,access_token_cipher=?,parallel=?,verify_buffer_sec=?,verify_interval_sec=?,verify_max_attempts=?,
 		offline_verify_multiplier=?,online_verify_interval_sec=?,online_verify_max_attempts=?,
-		nginx_target_id=?,enabled=?,remark=?,updated_at=?,batch_plan_json=?,batch_plan_state_json=?,
+		nginx_target_id=?,enabled=?,remark=?,updated_at=?,batch_plan_json=?,batch_plan_state_json=?,batch_bundles_json=?,
 		spug_app_id=?,spug_deploy_map_json=?,spug_host_alias_json=?,spug_bindings_json=?,spug_require_offline=?,spug_poll_interval_sec=?,spug_poll_max_minutes=?
 		WHERE id=?`,
 		env.Name, env.Version, env.ServerURL, env.Namespace, env.Group, env.Cluster, env.Username,
@@ -156,7 +157,8 @@ func (s *Store) UpdateEnvironment(env domain.Environment) error {
 		env.OfflineVerifyIntervalSec, env.OfflineVerifyMaxAttempts, env.OfflineVerifyMultiplier,
 		env.OnlineVerifyIntervalSec, env.OnlineVerifyMaxAttempts, domain.PrimaryNginxTargetID(ids),
 		BoolInt(env.Enabled), env.Remark, Now(), marshalBatchPlan(env.BatchPlan),
-		marshalBatchPlanState(env.BatchPlanState), nullableInt64(env.SpugAppID),
+		marshalBatchPlanState(env.BatchPlanState), marshalBatchBundles(env.BatchBundles),
+		nullableInt64(env.SpugAppID),
 		marshalSpugDeployMap(env.SpugDeployMap), marshalSpugHostAliases(env.SpugHostAliases),
 		marshalSpugBindings(env.SpugBindings), BoolInt(env.SpugRequireOffline),
 		env.SpugPollIntervalSec, env.SpugPollMaxMinutes, env.ID)
@@ -296,7 +298,7 @@ func (s *Store) UpdateEnvironmentBatchPlanState(id int64, state domain.BatchPlan
 func scanEnvironment(row rowScanner) (domain.Environment, error) {
 	var env domain.Environment
 	var enabled int
-	var planJSON, stateJSON, deployMapJSON, bindingsJSON, aliasJSON string
+	var planJSON, stateJSON, bundlesJSON, deployMapJSON, bindingsJSON, aliasJSON string
 	var spugAppID sql.NullInt64
 	var spugRequireOffline int
 	err := row.Scan(&env.ID, &env.Name, &env.Version, &env.ServerURL, &env.Namespace, &env.Group, &env.Cluster,
@@ -304,7 +306,7 @@ func scanEnvironment(row rowScanner) (domain.Environment, error) {
 		&env.OfflineVerifyBufferSec, &env.OfflineVerifyIntervalSec, &env.OfflineVerifyMaxAttempts,
 		&env.OfflineVerifyMultiplier, &env.OnlineVerifyIntervalSec, &env.OnlineVerifyMaxAttempts,
 		&env.NginxTargetID,
-		&enabled, &env.SortOrder, &env.Remark, &env.CreatedAt, &env.UpdatedAt, &planJSON, &stateJSON,
+		&enabled, &env.SortOrder, &env.Remark, &env.CreatedAt, &env.UpdatedAt, &planJSON, &stateJSON, &bundlesJSON,
 		&spugAppID, &deployMapJSON, &aliasJSON, &bindingsJSON, &spugRequireOffline,
 		&env.SpugPollIntervalSec, &env.SpugPollMaxMinutes)
 	if err != nil {
@@ -315,6 +317,10 @@ func scanEnvironment(row rowScanner) (domain.Environment, error) {
 		return domain.Environment{}, err
 	}
 	state, err := parseBatchPlanState(stateJSON)
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	bundles, err := parseBatchBundles(bundlesJSON)
 	if err != nil {
 		return domain.Environment{}, err
 	}
@@ -332,7 +338,9 @@ func scanEnvironment(row rowScanner) (domain.Environment, error) {
 	}
 	env.BatchPlan = plan
 	env.BatchPlanState = state
+	env.BatchBundles = bundles
 	env.HasBatchPlan = len(plan) > 0
+	env.HasBatchBundles = len(bundles) > 0
 	if len(bindings) == 0 && spugAppID.Valid && spugAppID.Int64 > 0 {
 		bindings = []domain.SpugAppBinding{{AppID: spugAppID.Int64, ServiceDeploys: deployMap}}
 	}
@@ -403,6 +411,28 @@ func parseBatchPlanState(raw string) (domain.BatchPlanState, error) {
 		return nil, fmt.Errorf("解析环境分批进度失败: %w", err)
 	}
 	return state, nil
+}
+
+func marshalBatchBundles(bundles []domain.BatchBundle) string {
+	if len(bundles) == 0 {
+		return "[]"
+	}
+	raw, err := json.Marshal(bundles)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func parseBatchBundles(raw string) ([]domain.BatchBundle, error) {
+	bundles := make([]domain.BatchBundle, 0)
+	if raw == "" || raw == "[]" {
+		return bundles, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &bundles); err != nil {
+		return nil, fmt.Errorf("解析环境分批联动组失败: %w", err)
+	}
+	return bundles, nil
 }
 
 func nullableInt64(value *int64) any {

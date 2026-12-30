@@ -15,6 +15,12 @@ type BatchGroupState struct {
 // BatchPlanState 保存某个环境各服务的批次进度。
 type BatchPlanState map[string]BatchGroupState
 
+// BatchBundle 描述一个分批服务联动组。
+type BatchBundle struct {
+	Name     string   `json:"name,omitempty"`
+	Services []string `json:"services"`
+}
+
 // SpugAppBinding 描述环境在某个 Spug 应用下绑定的服务与发布配置。
 type SpugAppBinding struct {
 	AppID          int64            `json:"appId"`
@@ -51,7 +57,9 @@ type Environment struct {
 	OnlineVerifyMaxAttempts  int               `json:"onlineVerifyMaxAttempts"`
 	BatchPlan                BatchPlan         `json:"batchPlan,omitempty"`
 	BatchPlanState           BatchPlanState    `json:"-"`
+	BatchBundles             []BatchBundle     `json:"batchBundles,omitempty"`
 	HasBatchPlan             bool              `json:"hasBatchPlan"`
+	HasBatchBundles          bool              `json:"hasBatchBundles"`
 	SpugAppID                *int64            `json:"spugAppId,omitempty"`
 	SpugDeployMap            map[string]int64  `json:"spugDeployMap,omitempty"`
 	SpugBindings             []SpugAppBinding  `json:"spugBindings,omitempty"`

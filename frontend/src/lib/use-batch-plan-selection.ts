@@ -1,6 +1,12 @@
 import { useMemo, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
-import type { BatchPlanGroup, BatchPlanService, BatchPlanView, Instance } from '@/lib/api';
+import type {
+  BatchBundle,
+  BatchPlanGroup,
+  BatchPlanService,
+  BatchPlanView,
+  Instance,
+} from '@/lib/api';
 import { instanceKey } from '@/lib/utils';
 
 type PlanInfo = {
@@ -11,6 +17,19 @@ type PlanInfo = {
 
 function currentPlanGroup(plan: BatchPlanService): BatchPlanGroup | undefined {
   return plan.groups.find(group => group.index === plan.currentGroup) ?? plan.groups[0];
+}
+
+function batchStateText(state: BatchPlanGroup['state']): string {
+  switch (state) {
+    case 'available':
+      return '可操作';
+    case 'pending_online':
+      return '待上线';
+    case 'completed':
+      return '已完成';
+    default:
+      return '已锁定';
+  }
 }
 
 export function batchPlanStateLabel(state: BatchPlanGroup['state']): string {
@@ -28,12 +47,14 @@ export function batchPlanStateLabel(state: BatchPlanGroup['state']): string {
 
 export function useBatchPlanSelection({
   plans,
+  bundles,
   instances,
   paged,
   selected,
   setSelected,
 }: {
   plans: BatchPlanView;
+  bundles?: BatchBundle[];
   instances: Instance[];
   paged: Instance[];
   selected: Set<string>;
@@ -46,6 +67,20 @@ export function useBatchPlanSelection({
     }
     return result;
   }, [instances]);
+
+  const bundleServicesByService = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const bundle of bundles ?? []) {
+      const services = Array.from(
+        new Set((bundle.services ?? []).map(name => name.trim()).filter(Boolean))
+      );
+      if (services.length < 2) continue;
+      for (const serviceName of services) {
+        if (!map.has(serviceName)) map.set(serviceName, services);
+      }
+    }
+    return map;
+  }, [bundles]);
 
   const groupKeys = (serviceName: string, group: BatchPlanGroup): string[] =>
     group.addresses
@@ -109,11 +144,19 @@ export function useBatchPlanSelection({
       toast.error(`${info.serviceName} 的分批计划地址与当前实例不匹配，请先更新环境配置`);
       return;
     }
+    const bundleServices = bundleServicesByService.get(info.serviceName);
     const fullySelected = keys.every(key => selected.has(key));
     if (fullySelected) {
       setSelected(previous => {
         const next = new Set(previous);
         keys.forEach(key => next.delete(key));
+        for (const serviceName of bundleServices ?? []) {
+          if (serviceName === info.serviceName) continue;
+          const plan = plans[serviceName];
+          const current = plan ? currentPlanGroup(plan) : undefined;
+          if (!current) continue;
+          groupKeys(serviceName, current).forEach(key => next.delete(key));
+        }
         return next;
       });
       return;
@@ -124,10 +167,50 @@ export function useBatchPlanSelection({
       );
       return;
     }
+    const selections: Array<{ serviceName: string; keys: string[] }> = [
+      { serviceName: info.serviceName, keys },
+    ];
+    if (bundleServices && bundleServices.length > 1) {
+      const mismatched: string[] = [];
+      const unavailable: string[] = [];
+      for (const serviceName of bundleServices) {
+        if (serviceName === info.serviceName) continue;
+        const plan = plans[serviceName];
+        if (!plan) {
+          unavailable.push(`${serviceName}（未配置分批计划）`);
+          continue;
+        }
+        const current = currentPlanGroup(plan);
+        if (!current) {
+          unavailable.push(`${serviceName}（缺少当前批次）`);
+          continue;
+        }
+        const currentKeys = groupKeys(serviceName, current);
+        if (currentKeys.length === 0) {
+          unavailable.push(`${serviceName}（当前批次地址未匹配到实例）`);
+          continue;
+        }
+        if (current.index !== info.group.index || current.state !== info.group.state) {
+          mismatched.push(
+            `${serviceName}（当前第 ${current.index}/${plan.groups.length} 批${batchStateText(current.state)}）`
+          );
+          continue;
+        }
+        selections.push({ serviceName, keys: currentKeys });
+      }
+      if (mismatched.length > 0) {
+        toast.warning(`已跳过联动组内批次不一致的服务：${mismatched.join('、')}`);
+      }
+      if (unavailable.length > 0) {
+        toast.warning(`已跳过联动组内无法联动的服务：${unavailable.join('、')}`);
+      }
+    }
     setSelected(previous => {
       const next = new Set(previous);
-      serviceKeys(info.serviceName).forEach(key => next.delete(key));
-      keys.forEach(key => next.add(key));
+      for (const selection of selections) {
+        serviceKeys(selection.serviceName).forEach(key => next.delete(key));
+        selection.keys.forEach(key => next.add(key));
+      }
       return next;
     });
   };

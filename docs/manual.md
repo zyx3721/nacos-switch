@@ -1087,6 +1087,7 @@ server {
 | 上线最大检查轮数 | 1-20，默认 4；上线最多轮询次数 |
 | 默认 nginx 目标 | 可多选，执行时可覆盖；一个环境可绑定多台 nginx |
 | 实例分批计划 | 服务地址非空时可配置（新增环境默认预填 `http://127.0.0.1:8848`）；点击「配置分批」时使用当前表单静默测试连接；支持拖动分组调整批次顺序、按住地址卡片拖到其他批次（右侧下拉框除外），未配置时保持原手动选择 |
+| 分批联动组 | 仅配置了实例分批计划后显示；配置弹窗为左右分栏拖拽布局：左侧未分组服务、右侧联动组卡片，支持拖动服务加入组或新建组、组间拖动、拖回左侧移出、拖动组标题调整顺序（拖动时目标联动组高亮、靠近列表边缘自动滚动且可用鼠标滚轮滚动列表）；组名支持点击编辑自定义（最多 64 个字符，非空名称不能重复，留空按「联动组 N」展示）；每组至少 2 个服务且同一服务只能属于一个联动组，存在不足 2 个服务的组时禁用保存并提示；实例页勾选某服务实例时联动选中同组服务当前批次，批次或状态不一致的服务自动跳过并给出黄色警告提示 |
 | 启用 | 停用后不出现在执行页 |
 
 操作：添加、编辑、复制、启用/停用、删除、测试连通性。复制会打开表单预填副本；源环境配置了分批计划时会弹窗询问是否复制。删除前会检查是否有运行中的批次。
@@ -1118,6 +1119,7 @@ server {
    - 清空：该页签最右侧可清空全部已结束记录，监控中的任务不受影响
 8. 执行进度弹窗的实例总数、成功、跳过、失败四个摘要卡片可点击筛选下方结果表：点击成功/跳过/失败只显示对应实例，再次点击同一卡片取消筛选并恢复全部；点击实例总数始终显示全部。卡片悬浮显示手势、边框高亮并缓慢上移。
 9. 环境配置了实例分批计划后，点击计划实例会自动选中同组全部地址；再次点击取消该组，点击同服务另一个可用分组会切换分组。全选本页对计划服务自动选择当前批次。批次徽标悬浮显示当前状态：可操作、待上线、已完成、已锁定。
+   - 配置分批联动组后，勾选实例或取消勾选会同步选中/取消同组其他服务的当前批次；若同组服务当前批次序号或阶段不一致则跳过不选，并弹出黄色 `toast.warning` 提示具体服务与当前批次；同组服务地址缺失或未匹配到实例同样跳过并提示。
 10. 同一服务一次只能操作一个完整分组，下线与上线都必须在同一分组内执行；第 1 批未全部上线前不能选择第 2 批，最后一批上线后批次进度回到第 1 批。确认弹窗会显示本次批次与保留在线实例数。
 11. 实例页在环境选择器与自动刷新控件之间提供「调整批次」按钮，环境配置分批计划后才可点击：
     - 服务列表：展示当前环境全部计划内服务，支持单选、多选与全选；未选择环境或未配置分批计划时按钮禁用
@@ -1323,12 +1325,12 @@ Spug 创建申请接口不返回申请单号，服务端创建后按「发布配
 | DELETE | `/api/environments/{id}` | 删除环境 |
 | POST | `/api/environments/test` | 使用当前表单测试连接，不保存环境，不写审计 |
 | POST | `/api/environments/preview-instances` | 使用当前表单加载实例，不保存环境 |
-| POST | `/api/environments/{id}/copy` | 复制环境；请求体 `{"copyBatchPlan": true}` 时同时复制分批计划 |
+| POST | `/api/environments/{id}/copy` | 复制环境；请求体 `{"copyBatchPlan": true}` 时同时复制分批计划与分批联动组 |
 | POST | `/api/environments/{id}/test` | 测试已保存环境连通性，不写审计 |
 | GET | `/api/environments/{id}/batch-plan` | 获取环境内已配置分批计划服务的进度摘要 |
 | POST | `/api/environments/{id}/batch-plan/reset` | 将环境分批进度重置到第 1 批；请求体可选 `{"services":["服务名"]}`，省略时重置全部服务 |
 | POST | `/api/environments/{id}/batch-plan/adjust` | 手动将指定服务调整到目标批次可操作；请求体 `{"items":[{"serviceName":"服务名","targetGroup":2}]}` |
-| GET | `/api/environments/{id}/instances` | 加载环境实例，同时返回 `batchPlans` 与 `batchWarnings` |
+| GET | `/api/environments/{id}/instances` | 加载环境实例，同时返回 `batchPlans`、`batchBundles` 与 `batchWarnings` |
 
 环境新增/更新请求支持 `nginxTargetIds` 数组；旧的 `nginxTargetId` 单值继续兼容，列表为空时按单值处理。
 
@@ -1340,6 +1342,7 @@ Spug 创建申请接口不返回申请单号，服务端创建后按「发布配
 - 手动调整：`items` 非空且服务不重复，`targetGroup` 必须在 1 到该服务分组总数之间；`phase` 固定写为 `idle`，未列出的服务保留原进度
 - 调整校验：未配置分批计划、空项、空白或未知服务、重复服务、目标批次越界与已是目标批次可操作均返回 400；环境存在运行中批次或活跃 Spug 发布监控返回 409
 - 调整结果：返回 `updated` 列表，包含服务名、调整前批次与阶段、调整后批次与分组总数，并写入「手动调整分批进度」审计
+- 分批联动组：`batchBundles` 为 `[{"name":"广告联动组","services":["服务A","服务B"]}]`，`name` 可省略且最多 64 个字符，非空名称不能重复；服务必须属于当前分批计划，每组至少 2 个服务，同一服务只能属于一个联动组；未配置分批计划时不能配置联动组，清空分批计划会同时清空联动组；修改分批计划删除服务时联动组自动剔除该服务并移除不足 2 个服务的组；显式传入非法联动组返回 400，更新环境时审计记录「分批联动组」变更项；实例加载接口返回归一化后的 `batchBundles`
 
 - 下线字段：`offlineVerifyBufferSec`、`offlineVerifyIntervalSec`、`offlineVerifyMaxAttempts`、`offlineVerifyMultiplier`，默认 10 / 5 / 4 / 3
 - 上线字段：`onlineVerifyIntervalSec`、`onlineVerifyMaxAttempts`，默认 5 / 4
@@ -1495,7 +1498,7 @@ Spug 创建发布申请支持按发布配置选择版本：
 
 | 表 | 主要字段 |
 | --- | --- |
-| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个）、分批计划 `batch_plan_json` 与批次进度 `batch_plan_state_json`、Spug 发布绑定 `spug_bindings_json`（兼容 `spug_app_id`、`spug_deploy_map_json`）、实例下线校验 `spug_require_offline`、轮询间隔 `spug_poll_interval_sec`、最长等待 `spug_poll_max_minutes` 与主机别名 `spug_host_alias_json` |
+| `nacos_env` | 名称、版本、地址、命名空间/分组/集群、加密账号密码、并发、下线缓冲、每轮等待、最大检查轮数、总轮数倍数、展示顺序、默认 nginx 目标（可多个）、分批计划 `batch_plan_json`、批次进度 `batch_plan_state_json`、分批联动组 `batch_bundles_json`、Spug 发布绑定 `spug_bindings_json`（兼容 `spug_app_id`、`spug_deploy_map_json`）、实例下线校验 `spug_require_offline`、轮询间隔 `spug_poll_interval_sec`、最长等待 `spug_poll_max_minutes` 与主机别名 `spug_host_alias_json` |
 | `environment_nginx_target` | 环境与多个 nginx 目标的绑定关系 |
 | `nginx_target` | 名称、Agent、配置文件、启用、备注 |
 | `agent` | UUID、主机、平台/架构、版本、IP、主角色、角色集合、日志路径、本机 IP、状态、自动更新、心跳 |

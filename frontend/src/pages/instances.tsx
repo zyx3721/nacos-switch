@@ -158,8 +158,10 @@ export function InstancesPage() {
   const indexDescending = sort?.key === 'index' && sort.direction === 'desc';
 
   const batchPlans = instancesQuery.data?.batchPlans ?? {};
+  const batchBundles = instancesQuery.data?.batchBundles ?? environment?.batchBundles ?? [];
   const planSelection = useBatchPlanSelection({
     plans: batchPlans,
+    bundles: batchBundles,
     instances: instancesQuery.data?.instances ?? [],
     paged,
     selected,

@@ -63,6 +63,7 @@ type environmentRequest struct {
 	NginxTargetID            *int64                  `json:"nginxTargetId"`
 	NginxTargetIDs           []int64                 `json:"nginxTargetIds"`
 	BatchPlan                *domain.BatchPlan       `json:"batchPlan"`
+	BatchBundles             *[]domain.BatchBundle   `json:"batchBundles"`
 	SpugAppID                *int64                  `json:"spugAppId"`
 	SpugDeployMap            map[string]int64        `json:"spugDeployMap"`
 	SpugBindings             []domain.SpugAppBinding `json:"spugBindings"`
@@ -231,11 +232,14 @@ func (a *App) copyEnvironment(w http.ResponseWriter, r *http.Request) {
 	copied.Enabled = false
 	copied.BatchPlan = domain.BatchPlan{}
 	copied.BatchPlanState = domain.BatchPlanState{}
+	copied.BatchBundles = nil
 	if request.CopyBatchPlan && source.HasBatchPlan {
 		copied.BatchPlan = source.BatchPlan
 		copied.BatchPlanState = service.InitializeBatchPlanState(source.BatchPlan)
+		copied.BatchBundles = append([]domain.BatchBundle{}, source.BatchBundles...)
 	}
 	copied.HasBatchPlan = len(copied.BatchPlan) > 0
+	copied.HasBatchBundles = len(copied.BatchBundles) > 0
 	newID, err := a.store.CreateEnvironment(copied)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -244,6 +248,9 @@ func (a *App) copyEnvironment(w http.ResponseWriter, r *http.Request) {
 	auditDetail := "环境 " + source.Name + " 已复制为 " + name
 	if copied.HasBatchPlan {
 		auditDetail += "；已复制分批计划"
+	}
+	if copied.HasBatchBundles {
+		auditDetail += "与分批联动组"
 	}
 	a.recordAudit(r, service.AuditModuleEnvironments, "复制环境", source.Name,
 		auditDetail, service.AuditResultSuccess)
@@ -452,12 +459,14 @@ func (a *App) loadInstances(w http.ResponseWriter, r *http.Request) {
 	}
 	batchPlans, resolvedWarnings := service.ResolveBatchPlan(env.BatchPlan, env.BatchPlanState, result.Instances)
 	batchWarnings = append(batchWarnings, resolvedWarnings...)
+	batchBundles := service.NormalizeBatchBundles(env.BatchPlan, env.BatchBundles)
 	writeOK(w, map[string]any{
 		"instances":     result.Instances,
 		"services":      result.Services,
 		"warnings":      result.Warnings,
 		"elapsedMs":     result.ElapsedMS,
 		"batchPlans":    batchPlans,
+		"batchBundles":  batchBundles,
 		"batchWarnings": batchWarnings,
 	})
 }
@@ -594,6 +603,16 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 	if existing != nil {
 		batchPlanState = service.MergeBatchPlanState(existing.BatchPlan, batchPlan, existing.BatchPlanState)
 	}
+	batchBundles := make([]domain.BatchBundle, 0)
+	switch {
+	case request.BatchBundles != nil:
+		if err := service.ValidateBatchBundles(batchPlan, *request.BatchBundles); err != nil {
+			return domain.Environment{}, err
+		}
+		batchBundles = service.NormalizeBatchBundles(batchPlan, *request.BatchBundles)
+	case existing != nil:
+		batchBundles = service.NormalizeBatchBundles(batchPlan, existing.BatchBundles)
+	}
 
 	spugBindings := make([]domain.SpugAppBinding, 0)
 	switch {
@@ -672,7 +691,9 @@ func (a *App) environmentFromRequest(request environmentRequest, existing *domai
 		OnlineVerifyMaxAttempts:  onlineVerifyMaxAttempts,
 		BatchPlan:                batchPlan,
 		BatchPlanState:           batchPlanState,
+		BatchBundles:             batchBundles,
 		HasBatchPlan:             len(batchPlan) > 0,
+		HasBatchBundles:          len(batchBundles) > 0,
 		SpugAppID:                spugAppID,
 		SpugDeployMap:            spugDeployMap,
 		SpugBindings:             spugBindings,
@@ -784,6 +805,9 @@ func environmentChangeItems(before, after domain.Environment) []string {
 	if !sameBatchPlan(before.BatchPlan, after.BatchPlan) {
 		changes = append(changes, "实例分批计划")
 	}
+	if !sameBatchBundles(before.BatchBundles, after.BatchBundles) {
+		changes = append(changes, "分批联动组")
+	}
 	if !sameSpugBindings(before.SpugBindings, after.SpugBindings) {
 		changes = append(changes, "Spug 发布联动")
 	}
@@ -812,6 +836,13 @@ func environmentChangeItems(before, after domain.Environment) []string {
 }
 
 func sameBatchPlan(left, right domain.BatchPlan) bool {
+	if len(left) == 0 && len(right) == 0 {
+		return true
+	}
+	return reflect.DeepEqual(left, right)
+}
+
+func sameBatchBundles(left, right []domain.BatchBundle) bool {
 	if len(left) == 0 && len(right) == 0 {
 		return true
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -332,5 +333,144 @@ func TestLoadInstancesBatchReconcileSkipsPlatformActivity(t *testing.T) {
 	data, _ = payload["data"].(map[string]any)
 	if warnings, ok := data["batchWarnings"].([]any); !ok || len(warnings) == 0 {
 		t.Fatalf("batchWarnings after spug release finished = %#v, want reconcile warning", data["batchWarnings"])
+	}
+}
+
+func TestEnvironmentChangeItemsDetectsBatchBundlesInOrder(t *testing.T) {
+	before := domain.Environment{
+		BatchPlan: domain.BatchPlan{
+			"ad-server": {{"10.0.0.1:8080"}, {"10.0.0.2:8080"}},
+		},
+		BatchBundles: []domain.BatchBundle{{Services: []string{"ad-server", "ad-web"}}},
+		SpugBindings: []domain.SpugAppBinding{{AppID: 1, ServiceDeploys: map[string]int64{"ad-server": 101}}},
+	}
+	after := before
+	after.BatchPlan = domain.BatchPlan{
+		"ad-server": {{"10.0.0.1:8080", "10.0.0.2:8080"}},
+	}
+	after.BatchBundles = []domain.BatchBundle{{Services: []string{"ad-server", "ss-server"}}}
+	after.SpugBindings = []domain.SpugAppBinding{{AppID: 1, ServiceDeploys: map[string]int64{"ad-server": 102}}}
+
+	want := []string{"实例分批计划", "分批联动组", "Spug 发布联动"}
+	if got := environmentChangeItems(before, after); !reflect.DeepEqual(got, want) {
+		t.Fatalf("environmentChangeItems() = %v, want %v", got, want)
+	}
+}
+
+func TestEnvironmentFromRequestBatchBundles(t *testing.T) {
+	store, err := repository.Open(filepath.Join(t.TempDir(), "router-bundles.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	cipher, err := security.NewCipher("test-secret")
+	if err != nil {
+		t.Fatalf("new cipher: %v", err)
+	}
+	app := &App{store: store, cipher: cipher}
+	plan := domain.BatchPlan{
+		"ad-server": {{"10.0.0.1:8080"}, {"10.0.0.2:8080"}},
+		"ad-web":    {{"10.0.0.3:8080"}, {"10.0.0.4:8080"}},
+		"ss-server": {{"10.0.0.5:8080"}, {"10.0.0.6:8080"}},
+	}
+	request := environmentRequest{
+		Name: "demo", Version: "2.x", ServerURL: "http://nacos:8848",
+		BatchPlan: &plan,
+	}
+	if _, err := app.environmentFromRequest(request, nil); err != nil {
+		t.Fatalf("environment without bundles: %v", err)
+	}
+
+	invalid := []domain.BatchBundle{{Services: []string{"ad-server", "missing"}}}
+	request.BatchBundles = &invalid
+	if _, err := app.environmentFromRequest(request, nil); err == nil || !strings.Contains(err.Error(), "未配置分批计划") {
+		t.Fatalf("invalid bundle error = %v", err)
+	}
+	single := []domain.BatchBundle{{Services: []string{"ad-server"}}}
+	request.BatchBundles = &single
+	if _, err := app.environmentFromRequest(request, nil); err == nil || !strings.Contains(err.Error(), "至少需要 2 个服务") {
+		t.Fatalf("single bundle error = %v", err)
+	}
+
+	valid := []domain.BatchBundle{{Name: " 广告联动组 ", Services: []string{"ad-web", "ad-server"}}}
+	request.BatchBundles = &valid
+	env, err := app.environmentFromRequest(request, nil)
+	if err != nil {
+		t.Fatalf("valid bundles: %v", err)
+	}
+	if !env.HasBatchBundles || len(env.BatchBundles) != 1 || env.BatchBundles[0].Name != "广告联动组" || !reflect.DeepEqual(env.BatchBundles[0].Services, []string{"ad-server", "ad-web"}) {
+		t.Fatalf("normalized bundles = %#v", env.BatchBundles)
+	}
+
+	request.BatchBundles = nil
+	prunedPlan := domain.BatchPlan{
+		"ad-server": {{"10.0.0.1:8080"}, {"10.0.0.2:8080"}},
+		"ss-server": {{"10.0.0.5:8080"}, {"10.0.0.6:8080"}},
+	}
+	request.BatchPlan = &prunedPlan
+	updated, err := app.environmentFromRequest(request, &env)
+	if err != nil {
+		t.Fatalf("prune bundles: %v", err)
+	}
+	if len(updated.BatchBundles) != 0 {
+		t.Fatalf("bundles should be pruned away, got %#v", updated.BatchBundles)
+	}
+}
+
+func TestEnvironmentBatchBundlesPersistAndCopy(t *testing.T) {
+	store, err := repository.Open(filepath.Join(t.TempDir(), "router-bundles-copy.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	cipher, err := security.NewCipher("test-secret")
+	if err != nil {
+		t.Fatalf("new cipher: %v", err)
+	}
+	sourceID, err := store.CreateEnvironment(domain.Environment{
+		Name: "source", Version: "2.x", ServerURL: "http://nacos:8848", Enabled: true,
+		BatchPlan: domain.BatchPlan{
+			"ad-server": {{"10.0.0.1:8080"}, {"10.0.0.2:8080"}},
+			"ad-web":    {{"10.0.0.3:8080"}, {"10.0.0.4:8080"}},
+		},
+		BatchBundles: []domain.BatchBundle{{Name: "广告联动组", Services: []string{"ad-server", "ad-web"}}},
+	})
+	if err != nil {
+		t.Fatalf("create source: %v", err)
+	}
+	loaded, err := store.GetEnvironment(sourceID)
+	if err != nil {
+		t.Fatalf("get source: %v", err)
+	}
+	if len(loaded.BatchBundles) != 1 || !loaded.HasBatchBundles || loaded.BatchBundles[0].Name != "广告联动组" {
+		t.Fatalf("persisted bundles = %#v", loaded.BatchBundles)
+	}
+	app := &App{store: store, cipher: cipher}
+	router := chi.NewRouter()
+	router.Post("/api/environments/{id}/copy", app.copyEnvironment)
+	copyWithPlan := func(copyPlan bool) domain.Environment {
+		body := fmt.Sprintf(`{"copyBatchPlan":%t}`, copyPlan)
+		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/environments/%d/copy", sourceID), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("copy status = %d body=%s", rec.Code, rec.Body.String())
+		}
+		var payload struct {
+			Data domain.Environment `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode copy: %v", err)
+		}
+		return payload.Data
+	}
+	withPlan := copyWithPlan(true)
+	if len(withPlan.BatchBundles) != 1 || !withPlan.HasBatchBundles || withPlan.BatchBundles[0].Name != "广告联动组" {
+		t.Fatalf("copy with plan bundles = %#v", withPlan.BatchBundles)
+	}
+	withoutPlan := copyWithPlan(false)
+	if len(withoutPlan.BatchBundles) != 0 || withoutPlan.HasBatchBundles {
+		t.Fatalf("copy without plan bundles = %#v", withoutPlan.BatchBundles)
 	}
 }
