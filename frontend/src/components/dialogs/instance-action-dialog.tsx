@@ -49,28 +49,28 @@ export function InstanceActionDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader>
+        <DialogHeader className="shrink-0">
           <DialogTitle>{offline ? '批量下线' : '批量上线'}</DialogTitle>
           <DialogDescription>
             环境：{environmentName ?? '-'} · 已选 {instances.length} 个实例
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+        <DialogBody className="ns-hidden-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
           <div
-            className={
+            className={`shrink-0 rounded-lg border px-3 py-2 text-xs ${
               offline
-                ? 'rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-[var(--ns-warning)]'
-                : 'rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-[var(--ns-info)]'
-            }
+                ? 'border-amber-500/30 bg-amber-500/10 text-[var(--ns-warning)]'
+                : 'border-blue-500/30 bg-blue-500/10 text-[var(--ns-info)]'
+            }`}
           >
             {offline
               ? '下线将先注释 nginx 目标中对应地址，再调用 Nacos 下线；已处于下线状态的实例会跳过。若实例正被其他批次操作，本次会自动跳过该实例。'
               : '上线将先调用 Nacos 上线，再恢复 nginx 中该地址的注释；已处于上线状态的实例会跳过。若实例正被其他批次操作，本次会自动跳过该实例。'}
           </div>
           {batchPlanSummary.length > 0 ? (
-            <div className="rounded-lg border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-3 py-2">
+            <div className="shrink-0 rounded-lg border border-[var(--ns-border)] bg-[var(--ns-control-bg)] px-3 py-2">
               <p className="text-xs font-semibold text-[var(--ns-text)]">分批计划</p>
-              <div className="mt-1 space-y-1">
+              <div className="ns-scroll-visible mt-1 max-h-32 space-y-1 overflow-y-auto pr-1">
                 {batchPlanSummary.map(line => (
                   <p key={line} className="text-xs text-[var(--ns-text-muted)]">
                     {line}
@@ -79,7 +79,7 @@ export function InstanceActionDialog({
               </div>
             </div>
           ) : null}
-          <Field label="联动 nginx 目标">
+          <Field label="联动 nginx 目标" className="shrink-0">
             <MultiSelect
               options={targets.map(target => ({
                 value: target.id,
@@ -90,14 +90,14 @@ export function InstanceActionDialog({
               emptyLabel="不联动 nginx"
             />
           </Field>
-          <Field label="备注">
+          <Field label="备注" className="shrink-0">
             <Textarea
               value={note}
               onChange={event => onNoteChange(event.target.value)}
               placeholder="可选，记录本次操作原因"
             />
           </Field>
-          <div className="flex min-h-[140px] flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)]">
+          <div className="flex max-h-64 min-h-[140px] flex-1 shrink-0 flex-col overflow-hidden rounded-xl border border-[var(--ns-border)] bg-[var(--ns-control-bg)]">
             <div
               className="flex items-center justify-between gap-2 border-b px-3.5 py-2.5"
               style={{ borderColor: 'var(--ns-border)' }}
@@ -132,7 +132,7 @@ export function InstanceActionDialog({
             </div>
           </div>
         </DialogBody>
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>

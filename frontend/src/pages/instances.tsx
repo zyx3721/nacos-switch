@@ -140,11 +140,17 @@ export function InstancesPage() {
   const { allPagedSelected } = planSelection;
   const toggleOne = (instance: Instance) => {
     if (!planSelection.toggleOne(instance)) return;
-    if (hideUnselected) setSelectedOnlyMode(true);
+    if (hideUnselected) {
+      setSelectedOnlyMode(true);
+      setQuery('');
+    }
   };
   const toggleAll = () => {
     planSelection.toggleAll();
-    if (hideUnselected) setSelectedOnlyMode(true);
+    if (hideUnselected) {
+      setSelectedOnlyMode(true);
+      setQuery('');
+    }
   };
 
   useEffect(() => {
